@@ -1,4 +1,5 @@
 @preconcurrency import AVFoundation
+import BokkiEncoderCore
 import AudioToolbox
 import CoreMedia
 import CoreVideo
@@ -6,13 +7,14 @@ import Foundation
 import ImageIO
 import VideoToolbox
 
+/// The offline hardware-encode speed settings. They are the shared encoder core's now
+/// (`BokkiEncoderCore.EncoderPerformanceHints`, the one copy BOKKI Editor and FINALiER also read); what stays here is
+/// this app's rule for when to use them: only the performance profile.
 enum TaptionHEVCWriterPerformanceHints {
-    static let prioritizeEncodingSpeedKey =
-        kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality as String
-    static let realTimeKey = kVTCompressionPropertyKey_RealTime as String
-    static let maximizePowerEfficiencyKey =
-        kVTCompressionPropertyKey_MaximizePowerEfficiency as String
-    static let sourceFrameCountKey = kVTCompressionPropertyKey_SourceFrameCount as String
+    static let prioritizeEncodingSpeedKey = EncoderPerformanceHints.prioritizeEncodingSpeedKey
+    static let realTimeKey = EncoderPerformanceHints.realTimeKey
+    static let maximizePowerEfficiencyKey = EncoderPerformanceHints.maximizePowerEfficiencyKey
+    static let sourceFrameCountKey = EncoderPerformanceHints.sourceFrameCountKey
 
     static func apply(
         to compressionProperties: inout [String: Any],
@@ -20,16 +22,7 @@ enum TaptionHEVCWriterPerformanceHints {
         sourceFrameCount: Int? = nil
     ) {
         guard optimizationProfile == .performance else { return }
-        compressionProperties[realTimeKey] = false
-        compressionProperties[maximizePowerEfficiencyKey] = false
-        if let sourceFrameCount, sourceFrameCount > 0 {
-            compressionProperties[sourceFrameCountKey] = sourceFrameCount
-        }
-        #if targetEnvironment(simulator)
-        return
-        #else
-        compressionProperties[prioritizeEncodingSpeedKey] = true
-        #endif
+        EncoderPerformanceHints.apply(to: &compressionProperties, sourceFrameCount: sourceFrameCount)
     }
 }
 
@@ -452,7 +445,7 @@ enum HW_AppleHEVCCodecAlgorithm {
             AVVideoExpectedSourceFrameRateKey: Int(frameRate.rounded()),
             AVVideoAllowFrameReorderingKey: false,
             AVVideoMaxKeyFrameIntervalKey: Int(frameRate.rounded()),
-            AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main_AutoLevel
+            AVVideoProfileLevelKey: EncoderProfile.profileLevel(codec: .hevc, tenBit: false)
         ]
         TaptionHEVCWriterPerformanceHints.apply(
             to: &compressionProperties,
@@ -806,9 +799,7 @@ enum HW_AppleHEVCCodecAlgorithm {
             AVVideoAverageBitRateKey: targetBitrate,
             AVVideoExpectedSourceFrameRateKey: Int(frameRate.rounded()),
             AVVideoMaxKeyFrameIntervalKey: Int(frameRate.rounded()),
-            AVVideoProfileLevelKey: writesHighBitDepth
-                ? kVTProfileLevel_HEVC_Main10_AutoLevel
-                : kVTProfileLevel_HEVC_Main_AutoLevel
+            AVVideoProfileLevelKey: EncoderProfile.profileLevel(codec: .hevc, tenBit: writesHighBitDepth)
         ]
         TaptionHEVCWriterPerformanceHints.apply(
             to: &compressionProperties,
@@ -1345,7 +1336,7 @@ enum HW_AppleHEVCCodecAlgorithm {
     ) -> [String: Any] {
         var compressionProperties: [String: Any] = [
             AVVideoAverageBitRateKey: targetBitrate,
-            AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main_AutoLevel
+            AVVideoProfileLevelKey: EncoderProfile.profileLevel(codec: .hevc, tenBit: false)
         ]
         TaptionHEVCWriterPerformanceHints.apply(
             to: &compressionProperties,

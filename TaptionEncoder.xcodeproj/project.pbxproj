@@ -58,6 +58,7 @@
 		4A2B3C4D5E6F701000000017 /* QueuePreviewViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2B3C4D5E6F701000000117 /* QueuePreviewViews.swift */; };
 		6F06A8B20000000000000010 /* NativeQueueVideoPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F06A8B20000000000000110 /* NativeQueueVideoPreviewView.swift */; };
 		5A2B3C4D5E6F701000000001 /* SwiftVLC in Frameworks */ = {isa = PBXBuildFile; productRef = 5A2B3C4D5E6F701000000102 /* SwiftVLC */; };
+		EC0DEC0DEC0DE00000000001 /* BokkiEncoderCore in Frameworks */ = {isa = PBXBuildFile; productRef = EC0DEC0DEC0DE00000000102 /* BokkiEncoderCore */; };
 		61307C1F20466F17394D6B86 /* TaptionEncoderLiveActivityExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = ACC87F4CD4CF9E262B4F4A5D /* TaptionEncoderLiveActivityExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6A2B3C4D5E6F701000000001 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = 6A2B3C4D5E6F701000000102 /* GoogleMobileAds */; };
 		6A2B3C4D5E6F701000000002 /* GoogleUserMessagingPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = 6A2B3C4D5E6F701000000103 /* GoogleUserMessagingPlatform */; };
@@ -283,6 +284,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5A2B3C4D5E6F701000000001 /* SwiftVLC in Frameworks */,
+				EC0DEC0DEC0DE00000000001 /* BokkiEncoderCore in Frameworks */,
 				6A2B3C4D5E6F701000000001 /* GoogleMobileAds in Frameworks */,
 				6A2B3C4D5E6F701000000002 /* GoogleUserMessagingPlatform in Frameworks */,
 				6E3CA325DB23DCB818FBC523 /* TaptionFFmpegDecodeBridge.xcframework in Frameworks */,
@@ -736,6 +738,7 @@
 			name = TaptionEncoder;
 			packageProductDependencies = (
 				5A2B3C4D5E6F701000000102 /* SwiftVLC */,
+				EC0DEC0DEC0DE00000000102 /* BokkiEncoderCore */,
 				6A2B3C4D5E6F701000000102 /* GoogleMobileAds */,
 				6A2B3C4D5E6F701000000103 /* GoogleUserMessagingPlatform */,
 			);
@@ -831,6 +834,7 @@
 			mainGroup = 1A2B3C4D5E6F701000000300;
 			packageReferences = (
 				5A2B3C4D5E6F701000000101 /* XCRemoteSwiftPackageReference "SwiftVLC" */,
+				EC0DEC0DEC0DE00000000101 /* XCLocalSwiftPackageReference "../bokki-encoder-kit" */,
 				6A2B3C4D5E6F701000000101 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
 				6A2B3C4D5E6F701000000104 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */,
 			);
@@ -1448,6 +1452,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		EC0DEC0DEC0DE00000000101 /* XCLocalSwiftPackageReference "../bokki-encoder-kit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../bokki-encoder-kit";
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		5A2B3C4D5E6F701000000101 /* XCRemoteSwiftPackageReference "SwiftVLC" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -1476,6 +1487,10 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		EC0DEC0DEC0DE00000000102 /* BokkiEncoderCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BokkiEncoderCore;
+		};
 		5A2B3C4D5E6F701000000102 /* SwiftVLC */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 5A2B3C4D5E6F701000000101 /* XCRemoteSwiftPackageReference "SwiftVLC" */;
