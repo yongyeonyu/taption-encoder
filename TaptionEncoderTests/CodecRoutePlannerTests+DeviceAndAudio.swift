@@ -854,7 +854,12 @@ extension CodecRoutePlannerTests {
             )
         ]
 
-        XCTAssertEqual(Set(pinsByIdentity.keys), Set(expectations.map(\.identity)))
+        // BokkiEncoderCore is this company's own shared package, not a third-party component, so it has no notice.
+        let firstPartyIdentities: Set<String> = ["bokki-encoder-kit"]
+        XCTAssertEqual(
+            Set(pinsByIdentity.keys).subtracting(firstPartyIdentities),
+            Set(expectations.map(\.identity))
+        )
 
         let noticesByID = Dictionary(
             uniqueKeysWithValues: TaptionOpenSourceNoticeCatalog.shippedComponents.map { ($0.id, $0) }

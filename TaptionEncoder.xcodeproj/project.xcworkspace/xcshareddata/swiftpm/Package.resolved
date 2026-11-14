@@ -1,6 +1,15 @@
 {
-  "originHash" : "d04765cc9e6e95a4f090d3cf879a6c4faadb2b7d34532322d91afce666761aaf",
+  "originHash" : "27e587dc59e403de0f5a21f0ae3d7cc585cef888ad82e7c317f4e3d7e62eb93a",
   "pins" : [
+    {
+      "identity" : "bokki-encoder-kit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/yongyeonyu/bokki-encoder-kit.git",
+      "state" : {
+        "revision" : "d07b3e2a59704f1e840ade1ebedfad72c6bbed1b",
+        "version" : "1.0.0"
+      }
+    },
     {
       "identity" : "swift-package-manager-google-mobile-ads",
       "kind" : "remoteSourceControl",

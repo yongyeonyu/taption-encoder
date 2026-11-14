@@ -834,7 +834,7 @@
 			mainGroup = 1A2B3C4D5E6F701000000300;
 			packageReferences = (
 				5A2B3C4D5E6F701000000101 /* XCRemoteSwiftPackageReference "SwiftVLC" */,
-				EC0DEC0DEC0DE00000000101 /* XCLocalSwiftPackageReference "../bokki-encoder-kit" */,
+				EC0DEC0DEC0DE00000000101 /* XCRemoteSwiftPackageReference "bokki-encoder-kit" */,
 				6A2B3C4D5E6F701000000101 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
 				6A2B3C4D5E6F701000000104 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */,
 			);
@@ -1452,14 +1452,15 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCLocalSwiftPackageReference section */
-		EC0DEC0DEC0DE00000000101 /* XCLocalSwiftPackageReference "../bokki-encoder-kit" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = "../bokki-encoder-kit";
-		};
-/* End XCLocalSwiftPackageReference section */
-
 /* Begin XCRemoteSwiftPackageReference section */
+		EC0DEC0DEC0DE00000000101 /* XCRemoteSwiftPackageReference "bokki-encoder-kit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/yongyeonyu/bokki-encoder-kit.git";
+			requirement = {
+				kind = exactVersion;
+				version = 1.0.0;
+			};
+		};
 		5A2B3C4D5E6F701000000101 /* XCRemoteSwiftPackageReference "SwiftVLC" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/harflabs/SwiftVLC.git";
@@ -1489,6 +1490,7 @@
 /* Begin XCSwiftPackageProductDependency section */
 		EC0DEC0DEC0DE00000000102 /* BokkiEncoderCore */ = {
 			isa = XCSwiftPackageProductDependency;
+			package = EC0DEC0DEC0DE00000000101 /* XCRemoteSwiftPackageReference "bokki-encoder-kit" */;
 			productName = BokkiEncoderCore;
 		};
 		5A2B3C4D5E6F701000000102 /* SwiftVLC */ = {
