@@ -1927,7 +1927,7 @@ extension CodecRoutePlannerTests {
         let copy = copyDirectory.appendingPathComponent("clip.mp4")
         try FileManager.default.copyItem(at: file, to: copy)
         let modified = try XCTUnwrap(
-            try file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date
         )
         try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: copy.path)
         XCTAssertEqual(first, QueueVideoThumbnailRenderer.thumbnailCacheKey(for: copy, pixelSize: size))

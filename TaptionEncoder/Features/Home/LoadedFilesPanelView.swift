@@ -1607,10 +1607,12 @@ enum QueueVideoThumbnailRenderer {
     /// for from its original folder and again from the queue's working copy, and both should hit.
     /// An edited file changes size or date, so it never shows a stale frame.
     static func thumbnailCacheKey(for sourceURL: URL, pixelSize: CGSize) -> NSString {
-        let values = try? sourceURL.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
-        let modified = values?.contentModificationDate?.timeIntervalSince1970 ?? 0
-        let bytes = values?.fileSize ?? 0
-        return "\(sourceURL.lastPathComponent)|\(bytes)|\(modified)|\(Int(pixelSize.width))x\(Int(pixelSize.height))" as NSString
+        // `attributesOfItem` reads the file system every time; `URL.resourceValues` would hand back
+        // values cached on the URL instance and miss an edit made after the first read.
+        let attributes = try? FileManager.default.attributesOfItem(atPath: sourceURL.path)
+        let modifiedMilliseconds = Int(((attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0) * 1000)
+        let bytes = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+        return "\(sourceURL.lastPathComponent)|\(bytes)|\(modifiedMilliseconds)|\(Int(pixelSize.width))x\(Int(pixelSize.height))" as NSString
     }
 
     @MainActor
