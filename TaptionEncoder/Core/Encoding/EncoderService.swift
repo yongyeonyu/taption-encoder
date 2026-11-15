@@ -1,4 +1,5 @@
 @preconcurrency import AVFoundation
+import BokkiEncoderCore
 import CoreGraphics
 import Foundation
 
@@ -280,7 +281,6 @@ enum TaptionLosslessCopyExecutor {
         let asset = AVURLAsset(url: sourceURL)
         let assetDuration = try await asset.load(.duration)
         let duration = assetDuration.seconds
-        let tracks = try await asset.load(.tracks)
 
         try FileManager.default.createDirectory(
             at: outputURL.deletingLastPathComponent(),
@@ -288,70 +288,12 @@ enum TaptionLosslessCopyExecutor {
         )
         try? FileManager.default.removeItem(at: outputURL)
 
-        let reader = try AVAssetReader(asset: asset)
-        let writer = try AVAssetWriter(
-            outputURL: outputURL,
-            fileType: container == .mov ? .mov : .mp4
-        )
-        writer.shouldOptimizeForNetworkUse = false
-        if assetDuration.timescale > 0 {
-            writer.movieTimeScale = assetDuration.timescale
-        }
-        if container == .mov {
-            writer.metadata = try await asset.load(.metadata)
-        }
-
-        var pipes: [Pipe] = []
-        for track in tracks {
-            let type = track.mediaType
-            guard type == .video || type == .audio else { continue }
-            let formats = try await track.load(.formatDescriptions)
-            let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
-            output.alwaysCopiesSampleData = false
-            guard reader.canAdd(output) else { continue }
-
-            let input = AVAssetWriterInput(
-                mediaType: type,
-                outputSettings: nil,
-                sourceFormatHint: formats.first
-            )
-            input.expectsMediaDataInRealTime = false
-            if type == .video {
-                // The writer otherwise defaults to a 600 timescale, which rounds frame times like 1001/30000 s.
-                let timescale = try await track.load(.naturalTimeScale)
-                if timescale > 0 {
-                    input.mediaTimeScale = timescale
-                }
-                input.transform = try await track.load(.preferredTransform)
-            }
-            if let tag = try? await track.load(.extendedLanguageTag) {
-                input.extendedLanguageTag = tag
-            }
-            guard writer.canAdd(input) else { continue }
-
-            reader.add(output)
-            writer.add(input)
-            pipes.append(Pipe(output: output, input: input, isVideo: type == .video))
-        }
-        guard !pipes.isEmpty else {
-            throw TaptionVideoCoreError.exportFailed("There are no video or audio tracks to copy.")
-        }
-
         progress(TaptionEncodingProgress(
             stage: .preparing,
             fractionCompleted: 0,
             elapsedTime: 0,
             estimatedRemainingTime: nil
         ))
-
-        guard reader.startReading() else {
-            throw reader.error ?? TaptionVideoCoreError.exportFailed("The source could not be read for a lossless copy.")
-        }
-        guard writer.startWriting() else {
-            reader.cancelReading()
-            throw writer.error ?? TaptionVideoCoreError.exportFailed("The lossless copy output could not be created.")
-        }
-        writer.startSession(atSourceTime: .zero)
 
         let emitter = EncodingProgressEmitter(
             coalescer: EncodingProgressCoalescer(minimumFractionDelta: 0.01, minimumTimeInterval: 0.25),
@@ -362,60 +304,34 @@ enum TaptionLosslessCopyExecutor {
             }
         )
 
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                let group = DispatchGroup()
-                for pipe in pipes {
-                    group.enter()
-                    let queue = DispatchQueue(label: "taption.losslessCopy.\(pipe.input.mediaType.rawValue)")
-                    pipe.input.requestMediaDataWhenReady(on: queue) {
-                        while pipe.input.isReadyForMoreMediaData {
-                            guard let sample = pipe.output.copyNextSampleBuffer() else {
-                                pipe.input.markAsFinished()
-                                group.leave()
-                                return
-                            }
-                            if pipe.isVideo, duration > 0 {
-                                let seconds = CMSampleBufferGetPresentationTimeStamp(sample).seconds
-                                if seconds.isFinite {
-                                    emitter.submit(TaptionEncodingProgress(
-                                        stage: .encoding,
-                                        fractionCompleted: min(max(seconds / duration, 0), 0.99)
-                                    ))
-                                }
-                            }
-                            if !pipe.input.append(sample) {
-                                pipe.input.markAsFinished()
-                                group.leave()
-                                return
-                            }
-                        }
-                    }
-                }
-                group.notify(queue: .global()) {
-                    continuation.resume()
-                }
+        // The copy itself is the shared encoder core's (BokkiEncoderCore.LosslessCopy), the routine BOKKI Editor's
+        // remuxer uses too. This app's side stays here: where the file goes, the progress stages and the wording.
+        do {
+            try await LosslessCopy.copy(
+                source: sourceURL,
+                destination: outputURL,
+                fileType: container == .mov ? .mov : .mp4
+            ) { seconds in
+                guard duration > 0, seconds.isFinite else { return }
+                emitter.submit(TaptionEncodingProgress(
+                    stage: .encoding,
+                    fractionCompleted: min(max(seconds / duration, 0), 0.99)
+                ))
             }
-        } onCancel: {
-            reader.cancelReading()
+        } catch let failure as LosslessCopy.Failure {
+            switch failure {
+            case .nothingToCopy:
+                throw TaptionVideoCoreError.exportFailed("There are no video or audio tracks to copy.")
+            case .cannotStartReading(let reason), .readFailed(let reason):
+                throw TaptionVideoCoreError.exportFailed(reason ?? "The source could not be read for a lossless copy.")
+            case .cannotStartWriting(let reason):
+                throw TaptionVideoCoreError.exportFailed(reason ?? "The lossless copy output could not be created.")
+            case .writeFailed(let reason):
+                throw TaptionVideoCoreError.exportFailed(reason ?? "The lossless copy could not be finished.")
+            }
         }
-
-        if reader.status == .cancelled || Task.isCancelled {
-            writer.cancelWriting()
-            try? FileManager.default.removeItem(at: outputURL)
-            throw CancellationError()
-        }
-        if reader.status == .failed {
-            writer.cancelWriting()
-            try? FileManager.default.removeItem(at: outputURL)
-            throw reader.error ?? TaptionVideoCoreError.exportFailed("The source could not be read for a lossless copy.")
-        }
-
-        await writer.finishWriting()
-        guard writer.status == .completed,
-              FileManager.default.fileExists(atPath: outputURL.path) else {
-            try? FileManager.default.removeItem(at: outputURL)
-            throw writer.error ?? TaptionVideoCoreError.exportFailed("The lossless copy could not be finished.")
+        guard FileManager.default.fileExists(atPath: outputURL.path) else {
+            throw TaptionVideoCoreError.exportFailed("The lossless copy could not be finished.")
         }
 
         progress(TaptionEncodingProgress(
@@ -426,11 +342,6 @@ enum TaptionLosslessCopyExecutor {
         ))
     }
 
-    private struct Pipe: @unchecked Sendable {
-        let output: AVAssetReaderTrackOutput
-        let input: AVAssetWriterInput
-        let isVideo: Bool
-    }
 }
 
 struct DisabledSourcePreservingOutputVerifier: SourcePreservingOutputVerifying {    func verify(
