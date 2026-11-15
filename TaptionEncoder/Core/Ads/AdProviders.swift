@@ -940,6 +940,7 @@ struct AdMobBannerSlotView: View {
         }
     }
 
+    @ViewBuilder
     private var bannerSlot: some View {
         let clampedScale = min(max(displayScale, 0.72), 1)
         ZStack {
