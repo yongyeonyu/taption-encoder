@@ -2025,4 +2025,70 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(balance, 0)
     }
 
+    /// Swaps the global unlock flag for one test and restores it afterwards.
+    private func withLifetimeUnlock(_ unlocked: Bool, _ body: () async throws -> Void) async rethrows {
+        let previous = LifetimeUnlock.store
+        LifetimeUnlock.store = InMemoryLifetimeUnlockStore(unlocked: unlocked)
+        defer { LifetimeUnlock.store = previous }
+        try await body()
+    }
+
+    @MainActor
+    func testLifetimeUnlockSkipsEveryNonBannerAdRequest() async {
+        await withLifetimeUnlock(true) {
+            XCTAssertTrue(
+                AdMobBootstrapper.shouldSkipNonBannerAdRequest(placement: "test", action: "show")
+            )
+        }
+        await withLifetimeUnlock(false) {
+            XCTAssertFalse(
+                AdMobBootstrapper.shouldSkipNonBannerAdRequest(placement: "test", action: "show")
+            )
+        }
+    }
+
+    func testLifetimeUnlockAllowsSaveWithoutRewardedAd() async throws {
+        let state = TaptionPendingSaveState(
+            planID: UUID(),
+            temporaryOutputURL: URL(fileURLWithPath: "/tmp/unlock-test.mp4"),
+            saveDestination: .temporaryOnly,
+            requiresRewardedAd: true
+        )
+        try await withLifetimeUnlock(true) {
+            let decision = try await AdMobRewardedSaveAdGate().requestSaveAuthorization(for: state)
+            XCTAssertEqual(decision, .allowed)
+        }
+    }
+
+    @MainActor
+    func testLifetimeUnlockShowsProBadgeAndDisablesStarAd() async {
+        let viewModel = HomeViewModel(
+            environment: makeHomeViewModelTestEnvironment(pendingSaveStore: FakePendingSaveStore())
+        )
+        await withLifetimeUnlock(true) {
+            XCTAssertEqual(viewModel.starBalanceDisplayText, "PRO")
+            XCTAssertEqual(viewModel.watchAdButtonTitle, "Unlimited")
+            viewModel.watchAdForStar()
+            XCTAssertFalse(viewModel.isWatchingStarAd)
+        }
+        await withLifetimeUnlock(false) {
+            XCTAssertNotEqual(viewModel.starBalanceDisplayText, "PRO")
+            XCTAssertNotEqual(viewModel.watchAdButtonTitle, "Unlimited")
+        }
+    }
+
+}
+
+private final class InMemoryLifetimeUnlockStore: LifetimeUnlockStoring, @unchecked Sendable {
+    private var unlocked: Bool
+
+    init(unlocked: Bool) {
+        self.unlocked = unlocked
+    }
+
+    var isUnlocked: Bool { unlocked }
+
+    func setUnlocked(_ unlocked: Bool) {
+        self.unlocked = unlocked
+    }
 }

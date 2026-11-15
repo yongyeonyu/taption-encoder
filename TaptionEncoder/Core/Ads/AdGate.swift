@@ -28,6 +28,9 @@ struct AdMobRewardedSaveAdGate: AdGate {
     }
 
     func requestSaveAuthorization(for state: TaptionPendingSaveState) async throws -> AdGateDecision {
+        guard !LifetimeUnlock.isActive else {
+            return .allowed
+        }
         guard state.requiresRewardedAd else {
             AppLogger.info(
                 "Rewarded save authorization skipped because flag is already cleared",

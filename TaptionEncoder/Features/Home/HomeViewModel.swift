@@ -188,7 +188,7 @@ final class HomeViewModel: ObservableObject {
     }
 
     var starBalanceDisplayText: String {
-        starWalletSnapshot.badgeText
+        LifetimeUnlock.isActive ? "PRO" : starWalletSnapshot.badgeText
     }
 
     var canStartEncodingNow: Bool {
@@ -280,6 +280,9 @@ final class HomeViewModel: ObservableObject {
     }
 
     var watchAdButtonTitle: String {
+        if LifetimeUnlock.isActive {
+            return "Unlimited"
+        }
         if isWatchingStarAd {
             return "Watching Ad..."
         }
@@ -399,7 +402,7 @@ final class HomeViewModel: ObservableObject {
     }
 
     private func estimatedStartStarCost(for review: PreparedEncodingReview) -> Int {
-        guard review.videoInfo.isRouteEncodable else {
+        guard !LifetimeUnlock.isActive, review.videoInfo.isRouteEncodable else {
             return 0
         }
         guard let folderBatch else {
@@ -453,7 +456,7 @@ final class HomeViewModel: ObservableObject {
             return batch
         }
 
-        var remainingStarSlots = max(starWalletSnapshot.balance, 0)
+        var remainingStarSlots = LifetimeUnlock.isActive ? Int.max : max(starWalletSnapshot.balance, 0)
         var updatedBatch = batch
         for url in updatedBatch.fileURLs {
             var item = updatedBatch.itemStates[url] ?? .queued
@@ -2984,6 +2987,10 @@ final class HomeViewModel: ObservableObject {
     }
 
     func watchAdForStar() {
+        guard !LifetimeUnlock.isActive else {
+            AppLogger.info("Watch ad ignored because the lifetime unlock is owned", category: .ads)
+            return
+        }
         guard !state.isBusy, !isStartingEncoding else {
             AppLogger.info("Watch ad ignored because state is busy", category: .ads)
             return
@@ -4652,6 +4659,7 @@ final class HomeViewModel: ObservableObject {
     }
 
     private func requestSessionEndAd(reason: SessionEndAdReason) {
+        guard !LifetimeUnlock.isActive else { return }
         AppLogger.info(
             "Session end ad requested",
             category: .ads,
@@ -5324,6 +5332,20 @@ final class HomeViewModel: ObservableObject {
 
         if let reason = currentBatteryEncodingBlockReason() {
             blockEncodingStart(for: review, reason: reason)
+            return
+        }
+
+        if LifetimeUnlock.isActive {
+            AppLogger.info(
+                "Encoding start skipped the Star charge because the lifetime unlock is owned",
+                category: .encoding,
+                metadata: ["name": review.source.displayName]
+            )
+            shouldAutoResumeBatchAfterStarEarn = false
+            startEncoding(
+                review: reviewWithSaveGate(.none, for: review),
+                allowsBusyState: true
+            )
             return
         }
 

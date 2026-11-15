@@ -56,6 +56,16 @@ struct UserDefaultsLifetimeUnlockStore: LifetimeUnlockStoring, @unchecked Sendab
     }
 }
 
+/// The single place the app asks whether the lifetime unlock is owned.
+/// Ads and the Star charge read it synchronously; tests swap `store`.
+enum LifetimeUnlock {
+    nonisolated(unsafe) static var store: LifetimeUnlockStoring = UserDefaultsLifetimeUnlockStore.shared
+
+    static var isActive: Bool {
+        store.isUnlocked
+    }
+}
+
 /// Consumable transactions already credited, so a redelivered transaction never grants twice.
 protocol ProcessedTransactionStoring: Sendable {
     func contains(_ transactionID: UInt64) -> Bool
