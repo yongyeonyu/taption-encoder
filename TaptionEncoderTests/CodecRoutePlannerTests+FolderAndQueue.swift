@@ -202,6 +202,9 @@ extension CodecRoutePlannerTests {
             return snapshot
         }
         func earnStar(source: String) async throws -> StarWalletSnapshot { try await store.earnStar(source: source) }
+        func purchaseStars(count: Int, source: String) async throws -> StarWalletSnapshot {
+            try await store.purchaseStars(count: count, source: source)
+        }
         func refundStar(source: String) async throws -> StarWalletSnapshot {
             wasRefundCancelled = Task.isCancelled
             let snapshot = try await store.refundStar(source: source)

@@ -75,6 +75,8 @@ protocol StarWalletManaging {
     func earnStar(source: String) async throws -> StarWalletSnapshot
     func consumeStar(source: String) async throws -> StarWalletSnapshot
     func refundStar(source: String) async throws -> StarWalletSnapshot
+    /// Credits Stars bought with an in-app purchase. Counted in `totalPurchased`, not `totalEarned`.
+    func purchaseStars(count: Int, source: String) async throws -> StarWalletSnapshot
 }
 
 protocol StarEarningServing {
@@ -161,6 +163,10 @@ actor FakeStarWalletStore: StarWalletManaging {
         applyEvent(kind: .failureRefund, delta: 1, note: source)
     }
 
+    func purchaseStars(count: Int, source: String) async throws -> StarWalletSnapshot {
+        applyEvent(kind: .purchase, delta: max(count, 0), note: source)
+    }
+
     @discardableResult
     private func applyEvent(
         kind: StarLedgerEventKind,
@@ -179,7 +185,9 @@ actor FakeStarWalletStore: StarWalletManaging {
         snapshot.lastUpdatedAt = now
         snapshot.events.append(event)
         snapshot.events = Array(snapshot.events.suffix(120))
-        if delta > 0 {
+        if kind == .purchase {
+            snapshot.totalPurchased += delta
+        } else if delta > 0 {
             snapshot.totalEarned += delta
         } else if delta < 0 {
             snapshot.totalSpent += abs(delta)
@@ -382,6 +390,10 @@ actor StarWalletStore: StarWalletManaging {
         try await mutate(kind: .failureRefund, delta: 1, note: source)
     }
 
+    func purchaseStars(count: Int, source: String) async throws -> StarWalletSnapshot {
+        try await mutate(kind: .purchase, delta: max(count, 0), note: source)
+    }
+
     private func mutate(
         kind: StarLedgerEventKind,
         delta: Int,
@@ -392,7 +404,9 @@ actor StarWalletStore: StarWalletManaging {
         snapshot.sequence += 1
         snapshot.lastUpdatedAt = now
         snapshot.balance = max(snapshot.balance + delta, 0)
-        if delta > 0 {
+        if kind == .purchase {
+            snapshot.totalPurchased += delta
+        } else if delta > 0 {
             snapshot.totalEarned += delta
         } else if delta < 0 {
             snapshot.totalSpent += abs(delta)

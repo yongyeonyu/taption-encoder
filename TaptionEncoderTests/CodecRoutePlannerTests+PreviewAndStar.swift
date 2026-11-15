@@ -1959,4 +1959,70 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(deactivations, 1)
     }
 
+    // MARK: - In-app purchases
+
+    func testFirstStarPackPurchaseCarriesBonusOnlyOnce() {
+        XCTAssertEqual(PurchaseGrantPolicy.starsToGrant(for: .stars20, totalPurchasedBefore: 0), 30)
+        XCTAssertEqual(PurchaseGrantPolicy.starsToGrant(for: .stars20, totalPurchasedBefore: 30), 20)
+        XCTAssertEqual(PurchaseGrantPolicy.starsToGrant(for: .stars100, totalPurchasedBefore: 0), 100)
+        XCTAssertEqual(PurchaseGrantPolicy.starsToGrant(for: .lifetimeUnlock, totalPurchasedBefore: 0), 0)
+    }
+
+    func testPurchasedStarsCountAsPurchasedNotEarned() async throws {
+        let wallet = FakeStarWalletStore()
+        let snapshot = try await wallet.purchaseStars(count: 20, source: "test")
+
+        XCTAssertEqual(snapshot.balance, 20)
+        XCTAssertEqual(snapshot.totalPurchased, 20)
+        XCTAssertEqual(snapshot.totalEarned, 0)
+        XCTAssertEqual(snapshot.events.last?.kind, .purchase)
+    }
+
+    func testPurchaseFulfillmentGrantsEachTransactionOnce() async throws {
+        let suite = "purchase-tests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let wallet = FakeStarWalletStore()
+        let unlock = UserDefaultsLifetimeUnlockStore(defaults: defaults)
+        let fulfillment = PurchaseFulfillment(
+            walletStore: wallet,
+            unlockStore: unlock,
+            processedStore: UserDefaultsProcessedTransactionStore(defaults: defaults)
+        )
+
+        let first = try await fulfillment.fulfill(product: .stars20, transactionID: 1, isRevoked: false)
+        let redelivered = try await fulfillment.fulfill(product: .stars20, transactionID: 1, isRevoked: false)
+        let second = try await fulfillment.fulfill(product: .stars20, transactionID: 2, isRevoked: false)
+        let balance = await wallet.currentSnapshot().balance
+
+        XCTAssertEqual(first, .starsGranted(30))
+        XCTAssertEqual(redelivered, .starsGranted(0))
+        XCTAssertEqual(second, .starsGranted(20))
+        XCTAssertEqual(balance, 50)
+        XCTAssertFalse(unlock.isUnlocked)
+    }
+
+    func testLifetimeUnlockFollowsPurchaseAndRevocation() async throws {
+        let suite = "purchase-tests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let wallet = FakeStarWalletStore()
+        let unlock = UserDefaultsLifetimeUnlockStore(defaults: defaults)
+        let fulfillment = PurchaseFulfillment(
+            walletStore: wallet,
+            unlockStore: unlock,
+            processedStore: UserDefaultsProcessedTransactionStore(defaults: defaults)
+        )
+
+        let bought = try await fulfillment.fulfill(product: .lifetimeUnlock, transactionID: 7, isRevoked: false)
+        XCTAssertEqual(bought, .lifetimeUnlocked)
+        XCTAssertTrue(unlock.isUnlocked)
+
+        let refunded = try await fulfillment.fulfill(product: .lifetimeUnlock, transactionID: 7, isRevoked: true)
+        let balance = await wallet.currentSnapshot().balance
+        XCTAssertEqual(refunded, .cancelled)
+        XCTAssertFalse(unlock.isUnlocked)
+        XCTAssertEqual(balance, 0)
+    }
+
 }
