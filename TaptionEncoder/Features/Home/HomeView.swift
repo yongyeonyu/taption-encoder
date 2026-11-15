@@ -437,9 +437,18 @@ struct HomeView: View {
         )
     }
 
+    // Nothing is queued yet, so there is nothing to title or clear: the empty state below speaks
+    // for the screen instead of "0 videos" beside a Clear All that does nothing.
+    @ViewBuilder
     private func queueHeading(metrics: HomeLayoutMetrics) -> some View {
         let count = viewModel.fileCardSnapshots.count
-        return HStack {
+        if count > 0 {
+            queueHeadingRow(count: count, metrics: metrics)
+        }
+    }
+
+    private func queueHeadingRow(count: Int, metrics: HomeLayoutMetrics) -> some View {
+        HStack {
             Text(count == 1 ? "1 video" : "\(count) videos")
                 .font(.system(size: 20 * metrics.contentScale, weight: .semibold))
                 .foregroundStyle(TaptionTheme.primaryText)
@@ -1038,6 +1047,10 @@ struct HomeView: View {
     }
 
     private func starBadge(metrics: HomeLayoutMetrics) -> some View {
+        starBalanceButton(metrics: metrics)
+    }
+
+    private func starBalanceButton(metrics: HomeLayoutMetrics) -> some View {
         Button {
             watchAdFromStarBadge()
         } label: {
@@ -1047,32 +1060,42 @@ struct HomeView: View {
                     .foregroundStyle(TaptionTheme.reward)
 
                 Text(viewModel.starBalanceDisplayText)
-                    .font((metrics.contentScale < 0.84 ? Font.caption : Font.subheadline).monospacedDigit().weight(.semibold))
+                    .font(Font.subheadline.monospacedDigit().weight(.semibold))
                     .foregroundStyle(TaptionTheme.primaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
+
                 Rectangle()
                     .fill(TaptionTheme.strongBorder)
-                    .frame(width: 1, height: 24 * metrics.contentScale)
-                Text(viewModel.watchAdButtonTitle == "Watch Ad (+1 Star)" ? "Watch Ad\n(+1 Star)" : viewModel.watchAdButtonTitle)
-                    .font(.system(size: 11 * metrics.contentScale, weight: .medium))
+                    .frame(width: 1, height: 20 * metrics.contentScale)
+
+                Label(starBadgeActionText, systemImage: "play.rectangle.fill")
+                    .labelStyle(.titleAndIcon)
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(TaptionTheme.accent)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
+            .padding(.horizontal, 12 * metrics.contentScale)
             .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 10 * metrics.contentScale)
         .frame(height: max(44, 34 * metrics.contentScale))
         .background(TaptionTheme.elevatedSurface)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(TaptionTheme.focusBorder, lineWidth: 1)
-        )
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(TaptionTheme.focusBorder, lineWidth: 1))
         .accessibilityLabel("Watch Ad for Star. Balance \(viewModel.starBalanceDisplayText)")
+    }
+
+    /// The ad button used to print "Watch Ad (+1 Star)" over two lines. The star is already
+    /// beside it, so the ready state only needs the reward.
+    private var starBadgeActionText: String {
+        switch viewModel.watchAdButtonTitle {
+        case "Watch Ad (+1 Star)": return "+1"
+        case "Ad Loading": return "Loading"
+        default: return viewModel.watchAdButtonTitle
+        }
     }
 
     private func outputDisclosure(metrics: HomeLayoutMetrics) -> some View {

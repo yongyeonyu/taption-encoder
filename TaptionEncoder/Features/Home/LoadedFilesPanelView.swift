@@ -196,17 +196,26 @@ struct LoadedFilesPanelView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 8 * contentScale) {
-            Image(systemName: "rectangle.stack.badge.plus")
-                .font(.system(size: 24 * contentScale, weight: .semibold))
-                .foregroundStyle(TaptionTheme.mutedText)
-            Text("Add videos from File, Album or Folder.")
-                .font(contentScale < 0.9 ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
+        VStack(spacing: 12 * contentScale) {
+            Image(systemName: "plus.rectangle.on.rectangle")
+                .font(.system(size: 30 * contentScale, weight: .semibold))
+                .foregroundStyle(TaptionTheme.accent)
+                .frame(width: 64 * contentScale, height: 64 * contentScale)
+                .background(TaptionTheme.elevatedSurface)
+                .clipShape(Circle())
+                .accessibilityHidden(true)
+            Text("Add videos to compress")
+                .font((contentScale < 0.9 ? Font.subheadline : Font.title3).weight(.semibold))
+                .foregroundStyle(TaptionTheme.primaryText)
+                .multilineTextAlignment(.center)
+            Text("Choose from File, Album or Folder. Everything stays on this device.")
+                .font(contentScale < 0.9 ? .caption : .subheadline)
                 .foregroundStyle(TaptionTheme.mutedText)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(12 * contentScale)
+        .accessibilityElement(children: .combine)
     }
 }
 
