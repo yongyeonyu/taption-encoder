@@ -1594,11 +1594,69 @@ private struct QueueFileThumbnailView: View {
 enum QueueVideoThumbnailRenderer {
     static let defaultPixelSize = CGSize(width: 384, height: 216)
 
+    /// Rows and the folder grid re-ask for the same frame every time they scroll back on screen.
+    /// Thumbnails are ~330 KB each, so the count limit keeps the worst case near 40 MB, and
+    /// `NSCache` drops entries itself under memory pressure.
+    private static let thumbnailCache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 120
+        return cache
+    }()
+
+    /// Keyed by name, byte size and modification date rather than by path: the same video is asked
+    /// for from its original folder and again from the queue's working copy, and both should hit.
+    /// An edited file changes size or date, so it never shows a stale frame.
+    static func thumbnailCacheKey(for sourceURL: URL, pixelSize: CGSize) -> NSString {
+        let values = try? sourceURL.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        let modified = values?.contentModificationDate?.timeIntervalSince1970 ?? 0
+        let bytes = values?.fileSize ?? 0
+        return "\(sourceURL.lastPathComponent)|\(bytes)|\(modified)|\(Int(pixelSize.width))x\(Int(pixelSize.height))" as NSString
+    }
+
+    @MainActor
+    private static var inFlightThumbnails: [String: Task<UIImage, Error>] = [:]
+
+    static func clearThumbnailCache() {
+        thumbnailCache.removeAllObjects()
+    }
+
     @MainActor
     static func thumbnailImage(
         for sourceURL: URL,
         pixelSize: CGSize = defaultPixelSize,
         timeout: Duration = .seconds(6)
+    ) async throws -> UIImage {
+        let cacheKey = thumbnailCacheKey(for: sourceURL, pixelSize: pixelSize)
+        if let cached = thumbnailCache.object(forKey: cacheKey) {
+            return cached
+        }
+        // The folder grid and the queue ask for the same frame within the same instant, so a
+        // second caller joins the render already running instead of starting its own.
+        if let running = inFlightThumbnails[cacheKey as String] {
+            return try await running.value
+        }
+        let task = Task { @MainActor () throws -> UIImage in
+            let started = ContinuousClock.now
+            let image = try await renderThumbnailImage(for: sourceURL, pixelSize: pixelSize, timeout: timeout)
+            thumbnailCache.setObject(image, forKey: cacheKey)
+            let elapsed = ContinuousClock.now - started
+            AppLogger.info(
+                "Queue thumbnail rendered",
+                category: .ui,
+                metadata: ["name": sourceURL.lastPathComponent, "ms": "\(Int(elapsed / .milliseconds(1)))"]
+            )
+            return image
+        }
+        inFlightThumbnails[cacheKey as String] = task
+        defer { inFlightThumbnails[cacheKey as String] = nil }
+        return try await task.value
+    }
+
+    @MainActor
+    private static func renderThumbnailImage(
+        for sourceURL: URL,
+        pixelSize: CGSize,
+        timeout: Duration
     ) async throws -> UIImage {
         if let sampleThumbnail = SampleThumbnailCatalog.image(for: sourceURL) {
             return sampleThumbnail

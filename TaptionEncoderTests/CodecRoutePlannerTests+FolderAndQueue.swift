@@ -1907,4 +1907,36 @@ extension CodecRoutePlannerTests {
         XCTAssertFalse(phoneLandscape.usesPadLandscapeColumns)
     }
 
+    func testQueueThumbnailCacheKeyTracksSizeAndModificationDateNotPath() throws {
+        let directory = temporaryDirectoryURL()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("clip.mp4")
+        try Data([0]).write(to: file)
+        let size = QueueVideoThumbnailRenderer.defaultPixelSize
+
+        let first = QueueVideoThumbnailRenderer.thumbnailCacheKey(for: file, pixelSize: size)
+        XCTAssertEqual(first, QueueVideoThumbnailRenderer.thumbnailCacheKey(for: file, pixelSize: size))
+        XCTAssertNotEqual(
+            first,
+            QueueVideoThumbnailRenderer.thumbnailCacheKey(for: file, pixelSize: CGSize(width: 96, height: 54))
+        )
+
+        let copyDirectory = directory.appendingPathComponent("copy", isDirectory: true)
+        try FileManager.default.createDirectory(at: copyDirectory, withIntermediateDirectories: true)
+        let copy = copyDirectory.appendingPathComponent("clip.mp4")
+        try FileManager.default.copyItem(at: file, to: copy)
+        let modified = try XCTUnwrap(
+            try file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        )
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: copy.path)
+        XCTAssertEqual(first, QueueVideoThumbnailRenderer.thumbnailCacheKey(for: copy, pixelSize: size))
+
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1_000)],
+            ofItemAtPath: file.path
+        )
+        XCTAssertNotEqual(first, QueueVideoThumbnailRenderer.thumbnailCacheKey(for: file, pixelSize: size))
+    }
+
 }
