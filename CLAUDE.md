@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Working rules for AI coding sessions in this repo (BOKKI Encoder, `com.taption.encoder`). Read
-[`README.md`](README.md) for build and test, [`CONTRIBUTING.md`](CONTRIBUTING.md) for the PR flow,
+[`README.md`](README.md) for build and test, [`CONTRIBUTING.md`](CONTRIBUTING.md) for the commit flow,
 [`docs/code-review/`](docs/code-review/) for the review standard and
 [`docs/release/README.md`](docs/release/README.md) for releases. Do not repeat them here; link.
 
@@ -46,14 +46,14 @@ The repository is public. Never commit internal notes, tokens, keys or device id
 - Manual `xcodebuild` needs `OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'` and
   `-parallel-testing-enabled NO`.
 
-## PRs
+## Work on `main`
 
-- Never push to `main`; branch + PR, squash merge.
-- PRs ≤ 400 lines; split otherwise, or say why in the description.
-- T1 and T2 PRs wait 24 h after opening before merge (owner confirmed on 2026-11-16 to keep this),
-  counted per PR. T1 also needs a real-device check.
-- Stacked PRs: base each on the previous branch; merge bottom-up. Details in `CONTRIBUTING.md`.
-- State in the PR what was AI-generated and what you verified and did not.
+- Owner's rule since 2026-11-16: work directly on `main` in the main checkout. No `git worktree`, no
+  feature branches, no PRs; do not give subagents worktree isolation either.
+- Commit on `main` and push to `origin/main` through the verify hook. Small, focused commits.
+- T1 changes still need a real-device check before release, and the overnight self-review in
+  `CONTRIBUTING.md` still applies.
+- State in the commit message what you verified and what you did not.
 
 ## Ask first
 
