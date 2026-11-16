@@ -73,14 +73,14 @@
 
 - [ ] 没有把用户媒体外发
 - [ ] 新增权限 key 有用途说明文案
-- [ ] 新增 required-reason API（`UserDefaults`、文件时间戳等）已同步 `PrivacyInfo.xcprivacy`
+- [ ] 新增 required-reason API（`UserDefaults`、文件时间戳、磁盘空间、开机时间等）已同步 `PrivacyInfo.xcprivacy`
 - [ ] 日志不含用户内容（文件路径可接受，画面 / 元数据内容不可）
 
 ## I. 可读性 [T3]
 
 - [ ] 命名说清"是什么"，而不是"怎么做的"
 - [ ] 注释解释"为什么"，不是复述代码
-- [ ] 新逻辑没有被塞进已经超长的文件（`HomeViewModel` 7,296 行、`CodecRoutePlannerTests` 18,266 行）
+- [ ] 新逻辑没有被塞进已经超长的文件（`HomeViewModel.swift` 7,445 行；测试文件已按主题拆开，新用例放进对应主题的文件）
 - [ ] 删掉的复杂度没有换个地方长回来
 
 ---

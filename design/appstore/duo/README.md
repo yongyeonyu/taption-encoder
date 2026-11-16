@@ -71,12 +71,17 @@ then fails outright; the script erases and reboots it.
 
 ```bash
 python3 scripts/upload-appstore-screenshots.py --dir design/appstore/duo --dry-run
-python3 scripts/upload-appstore-screenshots.py --dir design/appstore/duo --version 1.1.14
+python3 scripts/upload-appstore-screenshots.py --dir design/appstore/duo --version <next-version>   # e.g. 1.1.15
 ```
 
 The upload needs a version in `PREPARE_FOR_SUBMISSION`; a released version is read-only, which is
 why the command names the next version to create. A set containing only the outer pose validates —
-the missing inner pose is a warning, not an error.
+the missing inner pose is a warning, not an error. Sets are per localization: pass `--locale` once
+for each (`en-US`, `ko`), or the second locale ships without them (1.1.14 did, until mirrored).
+
+The listing images in the store as of 1.1.14 show the **empty queue** with ad placeholders
+("Advertisement", "Ad Loading" on the star badge) — the same state the real capture warns about.
+Better images need the product change below.
 
 ## If a repeatable pipeline matters
 

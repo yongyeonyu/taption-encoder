@@ -1,7 +1,7 @@
 # 代码审查标准与流程
 
-> 仓库：`yongyeonyu/taption-encoder`（iOS / Swift，Taption Encoder 与 BOKKI Encoder）
-> 版本：1.0 · 2026-10-24
+> 仓库：`yongyeonyu/taption-encoder`（iOS / Swift；App Store 名 BOKKI Encoder，工程名 TaptionEncoder）
+> 版本：1.1 · 2026-11-16（1.0 · 2026-10-24）
 > 维护：每季度回顾一次；修改本文档本身也要走 PR。
 
 本文档分两部分：**标准**（什么算合格、什么必须拦住）和**流程**（谁来审、什么时候审、怎么合并）。
@@ -9,27 +9,16 @@
 
 ---
 
-## 0. 现状：问题不在水平，在闸门
+## 0. 为什么要有闸门
 
-先看实测数据，因为它决定了标准该往哪里用力。
+2026-10-24 制定本文档时，仓库有 221 个提交、0 个 PR、没有 CI，两个巨型文件让审查在物理上无法进行；
+但 0 强制解包、0 遗留 `TODO`、478 个测试说明纪律本身存在。所以下面的标准**不**从"加强自律"入手，
+而从"减少依赖自律"入手。当天的完整实测表和四周落地路线见
+[`docs/archive/code-review-baseline-2026-10-24.md`](../archive/code-review-baseline-2026-10-24.md)。
 
-| 指标 | 实测 | 说明 |
-| --- | --- | --- |
-| 提交数 / 作者数 | 221 / 1 | 全部直接进入 `main` |
-| Pull Request | **0** | 没有审查记录，也没有变更说明可查 |
-| CI | 无 | 478 个单元测试只在本机跑 |
-| 格式 / 静态检查 | 无 | 风格取决于提交当天 |
-| 应用代码 | 82 文件 / 46,239 行 | |
-| 最大应用文件 | `HomeViewModel.swift` **7,296 行** | 一个类型同时承担导入、队列、编码、广告、持久化 |
-| 测试代码 | 4 文件 / 19,905 行，其中 **490 个用例集中在 `CodecRoutePlannerTests.swift`（18,266 行）** | 一个文件装下全部回归 |
-| 强制解包 / `TODO` | **0 / 0** | 这两项其实很干净 |
-| 隐私清单 | 已补齐（`TaptionEncoder/PrivacyInfo.xcprivacy`） | 2026-10-24 新增：`UserDefaults` → `CA92.1`，未声明追踪 |
-
-结论三条：
-
-1. **质量波动来自没有闸门，不是有人不会写。** 零 PR 意味着任何改动都没有第二双眼睛；`codex/` 分支的存在说明还有 AI 直接产出的代码进来。
-2. **两个巨型文件让审查在物理上无法进行。** 一次改动可能只碰 20 行，但审查者无法判断这 20 行与另外 7,200 行的关系。PR 再小，语境是整份文件。
-3. **底子是好的。** 0 强制解包、0 遗留 `TODO`、478 个测试——说明纪律存在，缺的是把它固定下来的机制。所以下面的标准**不要**从"加强自律"入手，要从"减少依赖自律"入手。
+隐私清单（`TaptionEncoder/PrivacyInfo.xcprivacy`）当前声明：`UserDefaults` → `CA92.1`，
+另有 FileTimestamp（`C617.1`、`3B52.1`）、DiskSpace（`E174.1`）与 SystemBootTime（`35F9.1`）
+（在 1.1.15 审查修复中加入）；未声明追踪。
 
 ---
 
@@ -74,18 +63,14 @@
 | 阶段 | 触发 | 负责 | 出口条件 | 时限 |
 | --- | --- | --- | --- | --- |
 | 1. 开草稿 PR | 有第一个可编译的提交 | 作者 | 标题、描述、风险级别、自检清单已填 | — |
-| 2. 自动检查 | PR 推送 | CI | 构建通过、478 个测试全过、无新增警告 | ≤ 15 分钟 |
+| 2. 自动检查 | PR 推送 | CI | 构建通过、全部测试通过、无新增警告 | ≤ 15 分钟（负载高时更久） |
 | 3. 转正式 | CI 绿 | 作者 | 点 Ready for review，@ 审查者 | 当日 |
 | 4. 审查 | 收到请求 | 审查者 | 清单走完，每条意见带级别 | **24 小时内首轮** |
 | 5. 修改 | 收到意见 | 作者 | 每条意见都有回应：改 / 解释 / 反对并说明理由 | 当日 |
 | 6. 合并 | 通过 | 作者 | Squash merge，`main` 上一条提交对应一个 PR | — |
 | 7. 事后 | T1 变更合并后 | 作者 | 7 天内真机回归一次，结果补在 PR 里 | 7 天 |
 
-**分支与提交约定**（沿用仓库现状，不额外发明）：
-
-- 分支：`feat/`、`fix/`、`refactor/`、`docs/`、`chore/`；AI 产出保留 `codex/` 前缀，便于识别。
-- 提交：继续用 `feat:` / `fix:` / `build:` / `docs:` 前缀——现有历史已经在这么做。
-- 合并：一律 squash。`main` 不接受直接推送（分支保护见 §6 第 4 周）。
+分支命名、提交前缀、堆叠 PR 与合并方式见 [`CONTRIBUTING.md`](../../CONTRIBUTING.md)。`main` 不接受直接推送（分支保护见 §6）。
 
 ---
 
@@ -150,7 +135,7 @@
 
 ### 5.6 扩展 target
 
-- Live Activity / Thumbnail 扩展与主 App 共享的模型，两边都能编译吗？改了共享模型必须同时构建全部 target（本项目共 14 个 target）。
+- Live Activity / Thumbnail 扩展与主 App 共享的模型，两边都能编译吗？改了共享模型必须同时构建全部 target（本项目共 4 个 target：App、两个扩展、单元测试）。
 
 ### 5.7 测试
 
@@ -185,7 +170,7 @@ Video 1、RealVideo、RoQ、ASUS V1）。用本机 FFmpeg 造出来的文件证�
 ### 必须绿（否则不允许合并）
 
 1. `xcodebuild build` 无**新增**警告。
-2. 单元测试全过（当前 478 个，4 个 skip 属预期）。
+2. 单元测试全过（1.1.15 时约 496 个，7 个 skip 属预期；以 `verify.sh` 输出的 `Executed N tests` 为准）。
 3. 无新增 `print(`、无新增 `try!` / `as!` / 强制解包。
 
 ### 为什么必须自托管（2026-10-24 实测）
@@ -218,14 +203,8 @@ Xcode 里的 Apple ID 全在里面。三道防线：
 
 ### 本地闸门（保留）
 
-仓库自带 `scripts/verify.sh`（构建 + 全量测试，用本机 Xcode 27）和 `.githooks/pre-push`
-（测试不通过就拒绝推送）。每个 clone 启用一次：
-
-```bash
-git config core.hooksPath .githooks
-```
-
-紧急情况用 `SKIP_VERIFY=1 git push` 绕过，并在 PR 里写明原因。
+`scripts/verify.sh`（构建 + 全量测试）和 `.githooks/pre-push`（测试不通过就拒绝推送）。启用方法、
+`SKIP_VERIFY` 的使用条件和底层 `xcodebuild` 参数只写在 [`README.md`](../../README.md#build-and-test)。
 
 CI 和钩子**调同一个脚本**，这是故意的：「验证通过」只能有一个定义，否则迟早出现本地绿、CI 红，
 然后没人再相信任何一边。
@@ -325,23 +304,23 @@ runner 在启动时就把 `.path` 和进程环境缓存下来了，而它不是�
 会让前一次在构建中途被取消，后一次紧接着在它上面开始。实测见过 `verify.log` 0 字节 + exit 2 的失败。
 同一个 ref 连续推送时，等前一个 run 结束更稳。
 
+### runner 掉线、被外部终止（2026-10-26 实测）
+
+- runner 死掉时 job 只会一直 queued，不会变红。手动恢复：`cd ~/actions-runner && ./run.sh`；
+  作为服务常驻要由维护者执行 `./svc.sh start`。
+- `~/actions-runner/.path` 必须是**一行、冒号分隔**。存成多行时，`runsvc.sh` 的 `export PATH=$(cat .path)`
+  会得到一整块无效值，重启后服务 7 秒内以 `tar: command not found` 死掉（`run.sh` 不读 `.path`，所以平时看不出来）。
+- `xcodebuild exited 143` + `Could not determine the result`、日志里没有失败用例、也没有 verify.sh 的超时信息
+  = 外部 SIGTERM，不是代码问题。判别：本地跑一次 `CI=true ./scripts/verify.sh`（DerivedData 指向工作卷），通过即重跑 CI。
+- CI 只对目标分支为 `main` 的 PR 触发，所以堆叠 PR 要手动触发：`gh workflow run ci.yml --ref <branch>`。
+
 ### 长期出路
 
 1. 等 GitHub 托管镜像带上 Xcode 27，把 `runs-on` 改回 `macos-26`，runner 降级为可选加速；
 2. 仓库转回 private + 升级 GitHub Pro，然后自托管 runner 的风险面会小很多（没有陌生 fork）；
 3. 自建一台专用机器跑 runner，与开发机隔离。
 
-
-### 按顺序引入，一次只加一层
-
-| 周次 | 内容 | 为什么这个顺序 |
-| --- | --- | --- |
-| 第 1 周 | CI（`.github/workflows/ci.yml` 已备好）+ PR 模板 + 分支保护 | 先有闸门，再谈规则 |
-| 第 2 周 | SwiftFormat 全仓库格式化一次，之后 CI 拦截 | 纯机械，无争议，先做掉 |
-| 第 3 周 | SwiftLint，**只开少量规则** | 见下 |
-| 第 4 周 | 收紧直推：见下方"分支保护的现实" | 需要前 3 周已经稳定 |
-
-**分支保护（已启用，2026-10-24）。** 仓库已转为 public，免费计划下也能启用保护。`main` 当前规则：
+### 分支保护（2026-11-16 核对）
 
 | 规则 | 状态 |
 | --- | --- |
@@ -349,11 +328,11 @@ runner 在启动时就把 `.path` 和进程环境缓存下来了，而它不是�
 | 管理员同样受限 | **启用**（`enforce_admins`） |
 | 禁止强制推送 | **启用** |
 | 禁止删除分支 | **启用** |
-| 必需状态检查（CI） | **未启用**——等 CI 在真实 runner 上跑通一次再加 |
+| 必需状态检查（CI） | **故意不启用**——runner 掉线时排队不能卡死合并（见上文"三道防线"第 3 条） |
 
-最后一行是接下来唯一要做的事：`.github/workflows/ci.yml` 还没推送过，检查名在 GitHub 上不存在，现在设成必需会把所有合并永久卡死。顺序必须是"先推送 → 手动跑通 → 再设为必需"。
+副作用要记住：仓库公开后 commit 邮箱会进入公开历史，且已经被别人 clone 的内容无法收回。
 
-副作用要记住：公开后 commit 邮箱会进入公开历史，且已经被别人 clone 的内容无法收回。
+SwiftFormat / SwiftLint 尚未引入。引入时按下面的起步规则集，一次只加一层。
 
 **SwiftLint 起步规则集**（不要一次全开，否则会得到几千条警告，然后所有人学会忽略它）：
 
@@ -366,7 +345,7 @@ force_try: error
 todo: warning
 ```
 
-前三条会立刻让两个巨型文件报错——这是预期的，它们本来就在 §9 的拆分计划里。
+前三条会立刻让 `HomeViewModel.swift`（7,445 行）报错——这是预期的，它本来就该拆。
 
 ---
 
@@ -383,7 +362,7 @@ todo: warning
 - 编造不存在的 API（尤其是 AVFoundation / SwiftVLC 的冷门方法）。
 - 忽略 `@MainActor` 与 `Sendable` 约束，靠 `@unchecked` 蒙混。
 - 用 `try?` 把错误吞掉，让失败看起来像成功。
-- 往已经超长的文件里继续堆代码（`HomeViewModel` 7,296 行就是这样长出来的）。
+- 往已经超长的文件里继续堆代码（`HomeViewModel` 7,445 行就是这样长出来的）。
 
 另外：AI 生成的注释如果只是复述代码，删掉。注释应该解释"为什么"。
 
@@ -405,26 +384,11 @@ todo: warning
 
 ---
 
-## 9. 落地路线（4 周）
+## 9. 落地路线
 
-| 周 | 动作 | 验收 |
-| --- | --- | --- |
-| W1 | 落地 PR 模板、CI；分支保护已启用（见 §6）；清走根目录的 `temp.md` / `test.md` / `ui-proposal.md` | 第一个 PR 走完全流程 |
-
-> **W1 已完成（2026-10-24）。** `ui-proposal.md` 移入 `design/`；`temp.md` / `test.md` 移到仓库
-> 之外的 `~/Documents/taption_encoder-notes/`，并在 `.gitignore` 里加了 `/temp.md`、`/test.md`，
-> 防止以后又在根目录生成同名文件被误提交。
->
-> 注意：这两个文件在移出前已经在公开历史里存在过（`test.md` 32 个提交、`temp.md` 31 个）。
-> `git rm` 只影响 HEAD，历史里仍然可读。实测扫描过它们的内容，暴露的是 **7 个模拟器 UUID 和
-> 本地 `/private/tmp/...` 路径**，没有 token、邮箱、真机 UDID 或签名资产。如果要连历史一起清，
-> 需要 `git filter-repo` + 强推（所有 SHA 变化、所有 clone 失效），这是另一个决定。
-
-| W2 | 拆两个巨型文件的第一刀：`HomeViewModel` 按职责切出导入 / 编码 / 预览三个协调者（**先只搬不改**）；`CodecRoutePlannerTests` 按主题拆成 8–10 个文件（含 pbxproj 注册） | 两个文件都 < 2,000 行，测试数量不变 |
-| W3 | SwiftFormat + SwiftLint 基线，全仓库格式化一次 | CI 能拦住新增违规 |
-| W4 | 第一次回顾：看 4 周数据，调整级别定义与清单 | 输出修订版本文档 |
-
-W2 的"先只搬不改"是关键：拆分和改逻辑放在同一个 PR 里，等于把两个高风险变更叠在一起，审查者无法分辨回归来自哪一半。
+2026-10-24 的四周路线（W1–W4）已归档到
+[`docs/archive/code-review-baseline-2026-10-24.md`](../archive/code-review-baseline-2026-10-24.md)。
+仍然有效的一条：拆大文件时**先只搬不改**，拆分和改逻辑不放在同一个 PR 里。
 
 ---
 

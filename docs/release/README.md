@@ -3,8 +3,14 @@
 How a build gets from `main` to App Store review. Written from the 1.1.14 (57) run on 2026-10-26,
 with the measured numbers from that run rather than estimates.
 
-Status: **1.1.14 (57) submitted 2026-10-26T16:41Z**, `WAITING_FOR_REVIEW`. Last released:
-1.1.13 (56).
+Status (2026-11-16): **1.1.15 (58) uploaded**; build 59 is planned to add the in-app purchases (§6).
+Last released: 1.1.14 (57), approved 2026-10-27.
+
+**Every outward-facing step — archive for distribution, upload, editing the App Store Connect record,
+submitting for review — needs the owner's explicit OK each time.** A previous OK does not carry over.
+
+Build products go on the work volume, not the internal disk (see [`CLAUDE.md`](../../CLAUDE.md)); the
+commands below use `WORK=/Volumes/TaptionEncoderWork2`.
 
 ---
 
@@ -22,8 +28,8 @@ edited by hand — but that also means a partial bump silently produces an archi
 disagree with the app. Bump all sixteen lines or none.
 
 ```bash
-grep -c "MARKETING_VERSION = 1.1.13;"   TaptionEncoder.xcodeproj/project.pbxproj   # expect 8
-grep -c "CURRENT_PROJECT_VERSION = 56;" TaptionEncoder.xcodeproj/project.pbxproj   # expect 8
+grep -c "MARKETING_VERSION = 1.1.15;"   TaptionEncoder.xcodeproj/project.pbxproj   # expect 8
+grep -c "CURRENT_PROJECT_VERSION = 58;" TaptionEncoder.xcodeproj/project.pbxproj   # expect 8
 ```
 
 ## 1. Check App Store Connect before bumping
@@ -79,17 +85,17 @@ xcodebuild archive \
   -scheme TaptionEncoder \
   -configuration Release \
   -destination 'generic/platform=iOS' \
-  -archivePath  build/release/1.1.14/TaptionEncoder.xcarchive \
-  -derivedDataPath /tmp/taption-release/1.1.14/dd \
+  -archivePath  "$WORK/release/<version>/TaptionEncoder.xcarchive" \
+  -derivedDataPath "$WORK/release/<version>/dd" \
   -allowProvisioningUpdates \
   -skipPackagePluginValidation \
   COMPILER_INDEX_STORE_ENABLE=NO \
   OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'
 
 xcodebuild -exportArchive \
-  -archivePath build/release/1.1.14/TaptionEncoder.xcarchive \
+  -archivePath "$WORK/release/<version>/TaptionEncoder.xcarchive" \
   -exportOptionsPlist ExportOptions.plist \
-  -exportPath build/release/1.1.14/export \
+  -exportPath "$WORK/release/<version>/export" \
   -allowProvisioningUpdates
 ```
 
@@ -120,9 +126,9 @@ see §7.
 ## 4. Verify the IPA before uploading
 
 ```bash
-unzip -q "export/Taption Encoder.ipa" -d /tmp/ipacheck
-/usr/libexec/PlistBuddy -c "Print:CFBundleShortVersionString" "/tmp/ipacheck/Payload/Taption Encoder.app/Info.plist"
-/usr/libexec/PlistBuddy -c "Print:CFBundleVersion"            "/tmp/ipacheck/Payload/Taption Encoder.app/Info.plist"
+unzip -q "export/Taption Encoder.ipa" -d "$WORK/tmp/ipacheck"
+/usr/libexec/PlistBuddy -c "Print:CFBundleShortVersionString" "$WORK/tmp/ipacheck/Payload/Taption Encoder.app/Info.plist"
+/usr/libexec/PlistBuddy -c "Print:CFBundleVersion"            "$WORK/tmp/ipacheck/Payload/Taption Encoder.app/Info.plist"
 ```
 
 Expect the marketing version, the build number, and `com.taption.encoder`. `DistributionSummary.plist`
@@ -156,6 +162,26 @@ not appear in `ko`, and 1.1.14 shipped with the Duo set only in `en-US` until it
 | What's New | `PATCH /v1/appStoreVersionLocalizations/{id}` | one call per locale |
 | Review notes | `PATCH /v1/appStoreReviewDetails/{id}` | keep the previous release line, prepend the new one |
 | Screenshots | `POST /v1/appScreenshotSets` then the reserve/upload/commit flow in `scripts/upload-appstore-screenshots.py` | pass `--locale` |
+
+**Write What's New from a feature diff against the previous release's build commit, not from the
+last few PRs.** 1.1.14's notes described only #20–#23 ("accessibility and consistency"), while the 26
+commits since 1.1.13's build commit `2e0070c` also brought the Duo wide layout, two-engine preview
+routing, `TaptionTheme`, the privacy manifest and encoder-core changes. A released version's
+`whatsNew` answers `409 STATE_ERROR`, so a wrong note stays until the next version. Check scope by
+presence, not by commit list: `git show <previous build commit>:<file> | grep <symbol>` — zero hits
+means the feature is new in this release.
+
+**In-app purchases (from build 59).** The app is free with ads and Stars; build 59 adds:
+
+| Product ID | Type | Price |
+| --- | --- | --- |
+| `com.taption.encoder.stars.20` | consumable | 20 Stars, $0.99 (+10 bonus Stars on the first Star purchase) |
+| `com.taption.encoder.stars.100` | consumable | 100 Stars, $2.99 |
+| `com.taption.encoder.unlock.lifetime` | non-consumable | $4.99 launch price, $7.99 from 2027; removes ads and makes conversion free of Stars |
+
+The products have to exist in App Store Connect before the build that uses them is reviewed, and
+first-time in-app purchases are submitted together with an app version — attach them to that
+version's submission. Review notes should say where the Store sheet and Restore Purchases are.
 
 **A relationship `PATCH` answers `204 No Content`.** It is a success. Checking only for 200/201 makes
 a build that did attach look like it failed, which is exactly what happened on the first 1.1.14 run.
@@ -201,7 +227,8 @@ that changes nothing about the license obligations.
 
 ## 9. Artifacts
 
-`build/release/<version>/` is gitignored and is where the run above left its evidence:
+`$WORK/release/<version>/` holds the evidence (1.1.14 used the gitignored `build/release/<version>/`
+in the checkout; keep new runs off the internal disk):
 
 | File | Size |
 | --- | --- |
