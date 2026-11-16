@@ -22,6 +22,8 @@
 		3A2B3C4D5E6F701000000003 /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000103 /* AppEnvironment.swift */; };
 		3A2B3C4D5E6F701000000004 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000201 /* HomeView.swift */; };
 		3A2B3C4D5E6F701000000005 /* HomeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000202 /* HomeViewModel.swift */; };
+		9E6F1C3C52E55B21F4D7A650 /* HomeViewModel+OutputPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E8212B2AA727E3471B32F0B /* HomeViewModel+OutputPresentation.swift */; };
+		9E8B28CE842D1BD3D72EDCD1 /* HomeViewModel+SaveFinalization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ED26A0C6A0E066B614E94BB /* HomeViewModel+SaveFinalization.swift */; };
 		3A2B3C4D5E6F701000000006 /* HomeScreenState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000203 /* HomeScreenState.swift */; };
 		3A2B3C4D5E6F701000000007 /* EncoderService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000301 /* EncoderService.swift */; };
 		3A2B3C4D5E6F701000000008 /* MediaInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000302 /* MediaInspector.swift */; };
@@ -187,6 +189,8 @@
 		1AB0CC1EC0DE000000000202 /* Purchases.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Purchases.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000201 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000202 /* HomeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViewModel.swift; sourceTree = "<group>"; };
+		9E8212B2AA727E3471B32F0B /* HomeViewModel+OutputPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+OutputPresentation.swift"; sourceTree = "<group>"; };
+		9ED26A0C6A0E066B614E94BB /* HomeViewModel+SaveFinalization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+SaveFinalization.swift"; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000203 /* HomeScreenState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeScreenState.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000301 /* EncoderService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncoderService.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000302 /* MediaInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaInspector.swift; sourceTree = "<group>"; };
@@ -447,6 +451,8 @@
 				4DF727E59A43D8DC20D08992 /* LoadedVideoInfoFactory.swift */,
 				3A2B3C4D5E6F701000000201 /* HomeView.swift */,
 				3A2B3C4D5E6F701000000202 /* HomeViewModel.swift */,
+				9E8212B2AA727E3471B32F0B /* HomeViewModel+OutputPresentation.swift */,
+				9ED26A0C6A0E066B614E94BB /* HomeViewModel+SaveFinalization.swift */,
 				3A2B3C4D5E6F701000000203 /* HomeScreenState.swift */,
 				4A2B3C4D5E6F701000000101 /* SourceActionBar.swift */,
 				4A2B3C4D5E6F701000000109 /* HomeLayoutMetrics.swift */,
@@ -932,6 +938,8 @@
 				AA2B3C4D5E6F701000000001 /* TestVideoSeeder.swift in Sources */,
 				3A2B3C4D5E6F701000000004 /* HomeView.swift in Sources */,
 				3A2B3C4D5E6F701000000005 /* HomeViewModel.swift in Sources */,
+				9E6F1C3C52E55B21F4D7A650 /* HomeViewModel+OutputPresentation.swift in Sources */,
+				9E8B28CE842D1BD3D72EDCD1 /* HomeViewModel+SaveFinalization.swift in Sources */,
 				3A2B3C4D5E6F701000000006 /* HomeScreenState.swift in Sources */,
 				3A2B3C4D5E6F701000000007 /* EncoderService.swift in Sources */,
 				3A2B3C4D5E6F701000000008 /* MediaInspector.swift in Sources */,

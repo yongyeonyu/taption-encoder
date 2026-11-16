@@ -225,9 +225,13 @@ extension CodecRoutePlannerTests {
         let homeViewURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeView.swift")
         let homeLayoutMetricsURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeLayoutMetrics.swift")
         let homeViewModelURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeViewModel.swift")
+        // HomeViewModel is split across extension files; a "must not come back" check covers all of them.
+        let homeViewModelExtensionTexts = try ["HomeViewModel+OutputPresentation.swift", "HomeViewModel+SaveFinalization.swift"]
+            .map { try String(contentsOf: rootURL.appendingPathComponent("TaptionEncoder/Features/Home/\($0)"), encoding: .utf8) }
         let homeViewText = try String(contentsOf: homeViewURL, encoding: .utf8)
         let homeLayoutMetricsText = try String(contentsOf: homeLayoutMetricsURL, encoding: .utf8)
-        let homeViewModelText = try String(contentsOf: homeViewModelURL, encoding: .utf8)
+        let homeViewModelText = try ([String(contentsOf: homeViewModelURL, encoding: .utf8)] + homeViewModelExtensionTexts)
+            .joined(separator: "\n")
         let metrics = HomeLayoutMetrics(size: CGSize(width: 393, height: 852))
 
         XCTAssertGreaterThan(metrics.footerAdSeparationHeight, 0)

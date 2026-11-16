@@ -3,7 +3,7 @@ import Photos
 import UIKit
 import UniformTypeIdentifiers
 
-private enum PendingSaveConflictResolution: Equatable {
+enum PendingSaveConflictResolution: Equatable {
     case prompt
     case overwrite
     case saveAsUnique
@@ -75,7 +75,7 @@ final class HomeViewModel: ObservableObject {
     @Published private var singleFilePreviewContext: SingleFilePreviewContext?
     @Published private(set) var batteryEncodingAlert: BatteryEncodingAlert?
 
-    private let environment: AppEnvironment
+    let environment: AppEnvironment
     private let sourceDownloader: any VideoSourceDownloading
     private let photoVideoLoader: any PhotoVideoLoading
     private let resourceMonitor: EncodingResourceMonitoring
@@ -89,17 +89,17 @@ final class HomeViewModel: ObservableObject {
     private var preparationOperationID: UUID?
     private var resourceMonitorTask: Task<Void, Never>?
     private var latestResourceUsage: EncodingResourceUsageSnapshot?
-    private var folderBatch: FolderEncodingBatch?
+    private(set) var folderBatch: FolderEncodingBatch?
     private var currentReview: PreparedEncodingReview?
     private var standaloneSelectedQueueIDs: Set<String> = []
-    private var pendingSaveQueue: [PendingSaveJob] = []
+    private(set) var pendingSaveQueue: [PendingSaveJob] = []
     private var lastBatchFileCards: [EncodingFileCardSnapshot] = []
     private var selectionInspectionTask: Task<Void, Never>?
     private var previewInspectionTask: Task<Void, Never>?
     private var inspectedMediaCache = TaptionInspectedMediaCache()
     private var hasRestoredPendingSaves = false
     private var hasLoadedStarWallet = false
-    private var pendingSaveAccessURLs: [UUID: URL] = [:]
+    private(set) var pendingSaveAccessURLs: [UUID: URL] = [:]
     private let securityScopedAccess = SecurityScopedAccessStore()
     private var importBrowserMode: HomeImportBrowserMode?
     private var importBrowserRootURL: URL?
@@ -543,233 +543,6 @@ final class HomeViewModel: ObservableObject {
         return "\(sign)\(absoluteValue) \(noun)"
     }
 
-    var progressDetailText: String {
-        switch state {
-        case .readyToStart, .encoding:
-            return "\(backgroundSummary) \(state.detail)"
-        default:
-            return state.detail
-        }
-    }
-
-    var outputSummary: String {
-        "\(selectedOutput.summary) / same folder + \(environment.configuration.outputSuffix)"
-    }
-
-    var selectedVideoCodecText: String {
-        "Video: \(selectedOutput.videoCodec.displayName)"
-    }
-
-    var selectedAudioCodecText: String {
-        "Audio: \(selectedOutput.audioCodec.displayName)"
-    }
-
-    var selectedEncodingOptimizationTitle: String {
-        selectedOutput.optimizationProfile.menuTitle
-    }
-
-    var selectedEncodingOptimizationDetail: String {
-        selectedOutput.optimizationProfile.detailText
-    }
-
-    var outputCodecOptions: [TaptionVideoCodec] {
-        TaptionOutputSelection.videoCodecOptions
-    }
-
-    var outputAudioCodecOptions: [TaptionAudioCodec] {
-        TaptionOutputSelection.audioCodecOptions
-    }
-
-    var outputContainerOptions: [TaptionVideoContainer] {
-        TaptionOutputSelection.containerOptions
-    }
-
-    var outputResolutionOptions: [TaptionOutputResolutionPreset] {
-        let asset = selectedAssetForOutputConfiguration
-        let supported = TaptionOutputSelection.resolutionOptions.filter { resolutionPresetIsAvailable($0, for: asset) }
-        let unsupported = TaptionOutputSelection.resolutionOptions.filter { !resolutionPresetIsAvailable($0, for: asset) }
-        return supported + unsupported
-    }
-
-    var selectedOutputTargetSizeText: String {
-        let value = selectedOutput.normalizedTargetSizeMB(for: selectedAssetForOutputConfiguration)
-        return "\(Int(value.rounded())) MB"
-    }
-
-    var selectedResolutionAspectRatioText: String {
-        let sourceSize = selectedAssetForOutputConfiguration?.videoTrack?.displaySize
-        // Show the shape of the frame that will actually be written, so a fit/fill/stretch difference is visible
-        // before the file is encoded.
-        let size = selectedOutput.resolutionPreset.standardSize(for: sourceSize) ?? sourceSize
-        guard let size, size.width > 0, size.height > 0 else {
-            return "--"
-        }
-
-        let divisor = greatestCommonDivisor(size.width, size.height)
-        return "\(size.width / divisor):\(size.height / divisor)"
-    }
-
-    var outputTargetSizeRangeMB: ClosedRange<Double> {
-        selectedOutput.targetSizeRangeMB(for: selectedAssetForOutputConfiguration)
-    }
-
-    var selectedOutputTargetSizeValueMB: Double {
-        selectedOutput.normalizedTargetSizeMB(for: selectedAssetForOutputConfiguration)
-    }
-
-    var outputSizeDisplayText: String {
-        if let encodedOutputSizeText {
-            return encodedOutputSizeText
-        }
-        if selectedOutput.sizePreset != .manual {
-            return selectedOutput.sizePreset.menuTitle
-        }
-        return selectedOutputTargetSizeText
-    }
-
-    var outputSizeSecondaryText: String? {
-        if outputSizeShowsWarning {
-            return "Low Space"
-        }
-        if encodedOutputSizeText != nil {
-            return "Encoded"
-        }
-        if selectedOutput.sizePreset != .manual {
-            return "~\(selectedOutputTargetSizeText)"
-        }
-        return nil
-    }
-
-    var outputSizeShowsWarning: Bool {
-        currentStorageIssue != nil
-    }
-
-    var outputSizeStatusMessage: String? {
-        if let issue = currentStorageIssue {
-            return storageWarningMessage(
-                requiredBytes: issue.requiredBytes,
-                availableBytes: issue.availableBytes
-            )
-        }
-        if let encodedOutputSizeText {
-            return "Encoded output: \(encodedOutputSizeText)."
-        }
-        return "Estimated output: \(selectedOutputTargetSizeText)."
-    }
-
-    var selectedOutputStatusText: String {
-        selectedOutput.implementationState.shortDisplayName
-    }
-
-    var selectedVideoOutputStatusText: String {
-        selectedOutput.videoImplementationState.shortDisplayName
-    }
-
-    var selectedAudioOutputStatusText: String {
-        selectedOutput.audioImplementationState.shortDisplayName
-    }
-
-    var canChangeOutputSelection: Bool {
-        !state.isBusy && pendingSaveQueue.isEmpty
-    }
-
-    var canChangeOutputSizeSelection: Bool {
-        pendingSaveQueue.isEmpty
-            && (!state.isBusy || isRefreshingPreparedSourceForOutputChange)
-    }
-
-    var encoderPathTitle: String {
-        if let output = state.completedTemporaryOutput {
-            return codecPathTitle(mode: output.usedEncoderMode)
-        }
-        if case .completed = state {
-            return "Codec Path: Complete"
-        }
-        return "Codec Path: Automatic"
-    }
-
-    var encoderPathDetail: String {
-        if let output = state.completedTemporaryOutput {
-            return codecPathDetail(mode: output.usedEncoderMode, backend: output.usedBackend)
-        }
-        return "The app checks this device and automatically uses hardware first, then software fallback when needed."
-    }
-
-    var encoderPathSystemImage: String {
-        if let output = state.completedTemporaryOutput {
-            switch output.usedEncoderMode {
-            case .hardware:
-                return "cpu"
-            case .software:
-                return "gearshape.2"
-            case .automatic:
-                return "wand.and.stars"
-            }
-        }
-        return "wand.and.stars"
-    }
-
-    var backgroundSummary: String {
-        HomeBackgroundReliabilityPresenter.message(
-            currentOSMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
-            backgroundEncodingMinimumMajorVersion: environment.configuration.backgroundEncodingMinimumMajorVersion,
-            liveActivitiesEnabled: environment.liveActivityCoordinator.areActivitiesEnabled
-        )
-    }
-
-    var showsSaveAction: Bool {
-        if let pendingSaveJob = state.pendingSaveJob,
-           pendingSaveJob.state.requiresRewardedAd {
-            return false
-        }
-        if state.completedTemporaryOutput != nil || state.pendingSaveJob != nil {
-            return true
-        }
-        if case .completed = state,
-           !pendingSaveQueue.isEmpty {
-            return true
-        }
-        return false
-    }
-
-    var saveActionTitle: String {
-        if case .completed = state,
-           !pendingSaveQueue.isEmpty {
-            return "Save Next"
-        }
-        return "Save"
-    }
-
-    var bannerAdUnitID: String {
-        environment.bannerAdProvider.bannerAdUnitID
-    }
-
-    private var currentStorageIssue: StorageIssue? {
-        if case .storageBlocked(let issue) = state {
-            return issue
-        }
-        return nil
-    }
-
-    private var encodedOutputSizeText: String? {
-        currentEncodedOutputSizeBytes.map(formattedByteCount)
-    }
-
-    private var currentEncodedOutputSizeBytes: Int64? {
-        if case .completed(let output) = state,
-           let fileSizeBytes = output.fileSizeBytes {
-            return fileSizeBytes
-        }
-
-        let pendingState = state.pendingSaveJob?.state
-            ?? state.completedTemporaryOutput?.pendingSaveState
-            ?? pendingSaveRecoveryJob?.state
-        guard let pendingState else {
-            return nil
-        }
-        return fileSizeInBytes(at: pendingState.temporaryOutputURL)
-    }
-
     func selectOutputCodec(_ codec: TaptionVideoCodec) {
         guard canChangeOutputSelection else {
             AppLogger.warning(
@@ -948,117 +721,6 @@ final class HomeViewModel: ObservableObject {
     }
     #endif
 
-    func outputCodecMenuTitle(_ codec: TaptionVideoCodec) -> String {
-        "\(codec.displayName) - \(outputCodecStatusText(codec))"
-    }
-
-    func outputAudioCodecMenuTitle(_ codec: TaptionAudioCodec) -> String {
-        "\(codec.displayName) - \(outputAudioCodecStatusText(codec))"
-    }
-
-    func outputContainerMenuTitle(_ container: TaptionVideoContainer) -> String {
-        container.defaultFileExtension.uppercased()
-    }
-
-    func outputResolutionMenuTitle(_ preset: TaptionOutputResolutionPreset) -> String {
-        guard preset != .source,
-              let size = preset.standardSize(
-                for: selectedAssetForOutputConfiguration?.videoTrack?.displaySize
-              ) else {
-            return preset.menuTitle
-        }
-        let sizeText = "\(size.width)x\(size.height)"
-        if resolutionPresetUpscales(preset) {
-            return "\(preset.menuTitle) · \(sizeText) · Upscale"
-        }
-        return "\(preset.menuTitle) · \(sizeText)"
-    }
-
-    func outputSizeMenuTitle(_ preset: TaptionOutputSizePreset) -> String {
-        preset.menuTitle
-    }
-
-    private func outputCodecStatusText(_ codec: TaptionVideoCodec) -> String {
-        TaptionCodecOutputCatalog.implementationState(
-            videoCodec: codec,
-            container: selectedOutput.container
-        ).shortDisplayName
-    }
-
-    private func outputAudioCodecStatusText(_ codec: TaptionAudioCodec) -> String {
-        TaptionAudioCodecOutputCatalog.implementationState(
-            audioCodec: codec,
-            container: selectedOutput.container
-        ).shortDisplayName
-    }
-
-    private func outputContainerStatusText(_ container: TaptionVideoContainer) -> String {
-        let videoState = TaptionCodecOutputCatalog.implementationState(
-            videoCodec: selectedOutput.videoCodec,
-            container: container
-        )
-        let audioState = TaptionAudioCodecOutputCatalog.implementationState(
-            audioCodec: selectedOutput.audioCodec,
-            container: container
-        )
-        if videoState == audioState {
-            return videoState.shortDisplayName
-        }
-        return "\(videoState.shortDisplayName) / \(audioState.shortDisplayName)"
-    }
-
-    func outputContainerIsAvailableNow(_ container: TaptionVideoContainer) -> Bool {
-        let videoState = TaptionCodecOutputCatalog.implementationState(
-            videoCodec: selectedOutput.videoCodec,
-            container: container
-        )
-        let audioState = TaptionAudioCodecOutputCatalog.implementationState(
-            audioCodec: selectedOutput.audioCodec,
-            container: container
-        )
-        return videoState == .implemented && audioState == .implemented
-    }
-
-    func resolutionPresetIsAvailable(
-        _ preset: TaptionOutputResolutionPreset,
-        for asset: TaptionVideoAsset? = nil
-    ) -> Bool {
-        // Every standard preset is now reachable. Refusing the presets that were larger than the source hid the
-        // only way to turn an odd-sized video into 1080p or 4K, and the encoder can enlarge a picture perfectly
-        // well. `resolutionPresetUpscales` marks the ones that enlarge so the menu can say so.
-        true
-    }
-
-    func resolutionPresetUpscales(
-        _ preset: TaptionOutputResolutionPreset,
-        for asset: TaptionVideoAsset? = nil
-    ) -> Bool {
-        preset.upscales(sourceSize: (asset ?? selectedAssetForOutputConfiguration)?.videoTrack?.displaySize)
-    }
-
-    var selectedScaleMode: TaptionVideoScaleMode {
-        selectedOutput.scaleMode
-    }
-
-    var selectedScaleModeDetail: String {
-        selectedOutput.scaleMode.detailText
-    }
-
-    /// The fit/fill/stretch choice only exists when the target frame has a different shape than the source.
-    var showsScaleModeControl: Bool {
-        selectedOutput.resolutionPreset.needsScaleModeChoice(
-            for: selectedAssetForOutputConfiguration?.videoTrack?.displaySize
-        )
-    }
-
-    var selectedOutputFrameSizeText: String? {
-        guard let size = selectedOutput.resolutionPreset.standardSize(
-            for: selectedAssetForOutputConfiguration?.videoTrack?.displaySize
-        ) else {
-            return nil
-        }
-        return "\(size.width)x\(size.height)"
-    }
     func selectScaleMode(_ mode: TaptionVideoScaleMode) {
         guard canChangeOutputSelection,
               selectedOutput.scaleMode != mode else {
@@ -6493,7 +6155,7 @@ final class HomeViewModel: ObservableObject {
 
     private func fileSizeText(_ bytes: Int64?) -> String { MediaDisplayFormatting.byteCount(bytes) }
 
-    private func formattedByteCount(_ bytes: Int64) -> String { MediaDisplayFormatting.byteCount(bytes) }
+    func formattedByteCount(_ bytes: Int64) -> String { MediaDisplayFormatting.byteCount(bytes) }
 
     private func finalizedOutputURL(
         savedURL: URL,
@@ -6510,7 +6172,7 @@ final class HomeViewModel: ObservableObject {
         return savedURL
     }
 
-    private func fileSizeInBytes(at url: URL) -> Int64? {
+    func fileSizeInBytes(at url: URL) -> Int64? {
         guard let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
               let fileSize = values.fileSize else {
             return nil
@@ -6518,7 +6180,7 @@ final class HomeViewModel: ObservableObject {
         return Int64(fileSize)
     }
 
-    private func storageWarningMessage(
+    func storageWarningMessage(
         requiredBytes: Int64,
         availableBytes: Int64?
     ) -> String {
@@ -6916,7 +6578,7 @@ final class HomeViewModel: ObservableObject {
         }
     }
 
-    private var selectedAssetForOutputConfiguration: TaptionVideoAsset? {
+    var selectedAssetForOutputConfiguration: TaptionVideoAsset? {
         if let asset = currentReview?.job.asset {
             return asset
         }
@@ -6979,7 +6641,7 @@ final class HomeViewModel: ObservableObject {
         )
     }
 
-    private var isRefreshingPreparedSourceForOutputChange: Bool {
+    var isRefreshingPreparedSourceForOutputChange: Bool {
         guard currentReview != nil else {
             return false
         }
@@ -6989,453 +6651,6 @@ final class HomeViewModel: ObservableObject {
             return true
         default:
             return false
-        }
-    }
-
-    private func greatestCommonDivisor(_ lhs: Int, _ rhs: Int) -> Int {
-        var a = abs(lhs)
-        var b = abs(rhs)
-        while b != 0 {
-            let remainder = a % b
-            a = b
-            b = remainder
-        }
-        return max(a, 1)
-    }
-
-    private func finalizeSave(
-        for state: TaptionPendingSaveState,
-        conflictResolution: PendingSaveConflictResolution = .prompt
-    ) async throws -> URL {
-        let fileManager = FileManager.default
-        let usesFolderBatchNaming = folderBatch?.sourceKind == .folder
-        guard fileManager.fileExists(atPath: state.temporaryOutputURL.path) else {
-            AppLogger.error(
-                "Final save failed because temporary output is missing",
-                category: .saving,
-                metadata: ["temporary": state.temporaryOutputURL.lastPathComponent]
-            )
-            throw TaptionVideoCoreError.finalSaveFailed("The temporary H.265 output is missing. Please encode again.")
-        }
-
-        switch state.saveDestination {
-        case .sourceFolder:
-            guard var finalOutputURL = state.finalOutputURL else {
-                AppLogger.error("Final save failed because final output path is missing", category: .saving)
-                throw TaptionVideoCoreError.finalSaveFailed("The final output path is missing.")
-            }
-            let securityScopedURL = pendingSaveAccessURLs[state.id]
-                ?? resolveSecurityScopedAccessURL(from: state.accessBookmarkData)
-            let hasActiveSecurityScope = securityScopedURL.map(hasActiveSecurityScopedAccess(for:)) ?? false
-            let didStartSecurityScope = hasActiveSecurityScope
-                ? false
-                : (securityScopedURL?.startAccessingSecurityScopedResource() ?? false)
-            defer {
-                if didStartSecurityScope {
-                    securityScopedURL?.stopAccessingSecurityScopedResource()
-                }
-            }
-            AppLogger.info(
-                "Writing final output to source folder",
-                category: .saving,
-                metadata: [
-                    "temporary": state.temporaryOutputURL.lastPathComponent,
-                    "final": finalOutputURL.lastPathComponent,
-                    "securityScope": "\(hasActiveSecurityScope || didStartSecurityScope)"
-                ]
-            )
-            try fileManager.createDirectory(
-                at: finalOutputURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            if fileManager.fileExists(atPath: finalOutputURL.path) {
-                switch conflictResolution {
-                case .prompt:
-                    AppLogger.warning(
-                        "Final save destination already exists",
-                        category: .saving,
-                        metadata: ["final": finalOutputURL.lastPathComponent]
-                    )
-                    throw TaptionFinalSaveConflictError.destinationAlreadyExists(finalOutputURL)
-                case .overwrite:
-                    AppLogger.info(
-                        "Overwriting existing final output",
-                        category: .saving,
-                        metadata: ["final": finalOutputURL.lastPathComponent]
-                    )
-                    finalOutputURL = try overwriteFinalOutputOrSaveUnique(
-                        temporaryURL: state.temporaryOutputURL,
-                        destinationURL: finalOutputURL,
-                        fileManager: fileManager
-                    )
-                    return finalOutputURL
-                case .saveAsUnique:
-                    let uniqueURL = uniqueDestinationURL(
-                        preferred: finalOutputURL,
-                        fileManager: fileManager,
-                        usesParenthesizedCounter: usesFolderBatchNaming
-                    )
-                    AppLogger.info(
-                        "Saving final output with unique name",
-                        category: .saving,
-                        metadata: [
-                            "original": finalOutputURL.lastPathComponent,
-                            "unique": uniqueURL.lastPathComponent
-                        ]
-                    )
-                    finalOutputURL = uniqueURL
-                }
-            }
-            do {
-                let writeResult = try writeFinalOutputFastPath(
-                    temporaryURL: state.temporaryOutputURL,
-                    destinationURL: finalOutputURL,
-                    fileManager: fileManager
-                )
-                finalOutputURL = writeResult.url
-            } catch where TaptionFinalSaveConflictError.isDestinationAlreadyExistsError(error) {
-                AppLogger.warning(
-                    "Final save write collided with an existing destination",
-                    category: .saving,
-                    metadata: [
-                        "temporary": state.temporaryOutputURL.lastPathComponent,
-                        "final": finalOutputURL.lastPathComponent,
-                        "resolution": "\(conflictResolution)"
-                    ]
-                )
-                switch conflictResolution {
-                case .prompt:
-                    throw TaptionFinalSaveConflictError.destinationAlreadyExists(finalOutputURL)
-                case .overwrite:
-                    finalOutputURL = try overwriteFinalOutputOrSaveUnique(
-                        temporaryURL: state.temporaryOutputURL,
-                        destinationURL: finalOutputURL,
-                        fileManager: fileManager
-                    )
-                case .saveAsUnique:
-                    let uniqueURL = uniqueDestinationURL(
-                        preferred: finalOutputURL,
-                        fileManager: fileManager,
-                        usesParenthesizedCounter: usesFolderBatchNaming
-                    )
-                    let writeResult = try writeFinalOutputFastPath(
-                        temporaryURL: state.temporaryOutputURL,
-                        destinationURL: uniqueURL,
-                        fileManager: fileManager
-                    )
-                    finalOutputURL = writeResult.url
-                }
-            }
-            return finalOutputURL
-        case .photosLibrary:
-            AppLogger.info(
-                "Saving final output to Photos",
-                category: .saving,
-                metadata: ["temporary": state.temporaryOutputURL.lastPathComponent]
-            )
-            try await saveVideoToPhotos(state.temporaryOutputURL)
-            return state.finalOutputURL ?? state.temporaryOutputURL
-        case .temporaryOnly:
-            AppLogger.info(
-                "Final output remains in temporary storage",
-                category: .saving,
-                metadata: ["temporary": state.temporaryOutputURL.lastPathComponent]
-            )
-            return state.temporaryOutputURL
-        }
-    }
-
-    private func uniqueDestinationURL(
-        preferred url: URL,
-        fileManager: FileManager,
-        usesParenthesizedCounter: Bool = false
-    ) -> URL {
-        let directoryURL = url.deletingLastPathComponent()
-        let baseName = url.deletingPathExtension().lastPathComponent
-        let pathExtension = url.pathExtension
-
-        for index in 2...999 {
-            let numberedBaseName = usesParenthesizedCounter
-                ? "\(baseName) (\(index))"
-                : "\(baseName) \(index)"
-            let candidate = directoryURL
-                .appendingPathComponent(numberedBaseName)
-                .appendingPathExtension(pathExtension)
-            if !fileManager.fileExists(atPath: candidate.path) {
-                return candidate
-            }
-        }
-
-        return directoryURL
-            .appendingPathComponent("\(baseName) \(UUID().uuidString.prefix(8))")
-            .appendingPathExtension(pathExtension)
-    }
-
-    private func writeFinalOutputFastPath(
-        temporaryURL: URL,
-        destinationURL: URL,
-        fileManager: FileManager
-    ) throws -> (url: URL, method: String) {
-        let startedAt = Date()
-        do {
-            try fileManager.moveItem(at: temporaryURL, to: destinationURL)
-            AppLogger.info(
-                "Final output moved to destination",
-                category: .saving,
-                metadata: [
-                    "final": destinationURL.lastPathComponent,
-                    "method": "move",
-                    "elapsedMs": TaptionEncodingPerformanceTrace.milliseconds(Date().timeIntervalSince(startedAt))
-                ]
-            )
-            return (destinationURL, "move")
-        } catch {
-            AppLogger.warning(
-                "Final output move fast path failed; falling back to copy",
-                category: .saving,
-                metadata: [
-                    "final": destinationURL.lastPathComponent,
-                    "error": error.localizedDescription
-                ]
-            )
-            try fileManager.copyItem(at: temporaryURL, to: destinationURL)
-            AppLogger.info(
-                "Final output copied to destination",
-                category: .saving,
-                metadata: [
-                    "final": destinationURL.lastPathComponent,
-                    "method": "copy_after_move_fallback",
-                    "elapsedMs": TaptionEncodingPerformanceTrace.milliseconds(Date().timeIntervalSince(startedAt))
-                ]
-            )
-            return (destinationURL, "copy_after_move_fallback")
-        }
-    }
-
-    private func overwriteFinalOutputOrSaveUnique(
-        temporaryURL: URL,
-        destinationURL: URL,
-        fileManager: FileManager
-    ) throws -> URL {
-        let startedAt = Date()
-        do {
-            let resultingURL = try fileManager.replaceItemAt(
-                destinationURL,
-                withItemAt: temporaryURL,
-                backupItemName: nil,
-                options: []
-            )
-            AppLogger.info(
-                "Existing final output replaced",
-                category: .saving,
-                metadata: [
-                    "final": destinationURL.lastPathComponent,
-                    "method": "replace",
-                    "elapsedMs": TaptionEncodingPerformanceTrace.milliseconds(Date().timeIntervalSince(startedAt))
-                ]
-            )
-            return resultingURL ?? destinationURL
-        } catch where isFileProviderWritePermissionDenied(error) {
-            let uniqueURL = uniqueDestinationURL(
-                preferred: destinationURL,
-                fileManager: fileManager
-            )
-            AppLogger.warning(
-                "Overwrite was denied by the file provider; saving with a unique name",
-                category: .saving,
-                metadata: [
-                    "original": destinationURL.lastPathComponent,
-                    "unique": uniqueURL.lastPathComponent
-                ]
-            )
-            try fileManager.copyItem(at: temporaryURL, to: uniqueURL)
-            AppLogger.info(
-                "Final output copied after replace denial",
-                category: .saving,
-                metadata: [
-                    "final": uniqueURL.lastPathComponent,
-                    "method": "copy_after_replace_denied",
-                    "elapsedMs": TaptionEncodingPerformanceTrace.milliseconds(Date().timeIntervalSince(startedAt))
-                ]
-            )
-            return uniqueURL
-        }
-    }
-
-    private func isFileProviderWritePermissionDenied(_ error: Error) -> Bool {
-        let nsError = error as NSError
-        if nsError.domain == NSCocoaErrorDomain {
-            let cocoaCode = CocoaError.Code(rawValue: nsError.code)
-            if cocoaCode == .fileWriteNoPermission || cocoaCode == .fileReadNoPermission {
-                return true
-            }
-        }
-
-        let permissionDeniedPOSIXCodes = [
-            Int(POSIXErrorCode.EPERM.rawValue),
-            Int(POSIXErrorCode.EACCES.rawValue)
-        ]
-        if nsError.domain == NSPOSIXErrorDomain,
-           permissionDeniedPOSIXCodes.contains(nsError.code) {
-            return true
-        }
-
-        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? NSError {
-            return isFileProviderWritePermissionDenied(underlying)
-        }
-
-        return false
-    }
-
-    private func saveVideoToPhotos(_ videoURL: URL) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-                AppLogger.info(
-                    "Photos save authorization completed",
-                    category: .saving,
-                    metadata: ["status": "\(status.rawValue)"]
-                )
-                guard status == .authorized || status == .limited else {
-                    continuation.resume(throwing: TaptionVideoCoreError.finalSaveFailed(
-                        "Photos save permission was not granted."
-                    ))
-                    return
-                }
-
-                PHPhotoLibrary.shared().performChanges {
-                    let request = PHAssetCreationRequest.forAsset()
-                    let options = PHAssetResourceCreationOptions()
-                    options.shouldMoveFile = false
-                    request.addResource(with: .video, fileURL: videoURL, options: options)
-                } completionHandler: { isSuccess, error in
-                    if let error {
-                        AppLogger.error(
-                            "Photos save failed",
-                            category: .saving,
-                            metadata: ["error": error.localizedDescription]
-                        )
-                        continuation.resume(throwing: error)
-                    } else if isSuccess {
-                        AppLogger.info("Photos save completed", category: .saving)
-                        continuation.resume()
-                    } else {
-                        AppLogger.error("Photos did not save the encoded video", category: .saving)
-                        continuation.resume(throwing: TaptionVideoCoreError.finalSaveFailed(
-                            "Photos did not save the encoded video."
-                        ))
-                    }
-                }
-            }
-        }
-    }
-
-    private func makePendingSaveJob(from state: TaptionPendingSaveState) -> PendingSaveJob {
-        let sourceName = state.finalOutputURL?.lastPathComponent
-            ?? state.temporaryOutputURL.lastPathComponent
-        return PendingSaveJob(sourceName: sourceName, state: state)
-    }
-
-    private func restorablePendingStates(
-        _ states: [TaptionPendingSaveState]
-    ) -> [TaptionPendingSaveState] {
-        states
-    }
-
-    private func pendingSaveStateWithAccessBookmark(
-        _ state: TaptionPendingSaveState,
-        source: HomeSelectedSource
-    ) async -> TaptionPendingSaveState {
-        var updatedState = state
-        guard source.kind != .photos else {
-            return updatedState
-        }
-        if updatedState.accessBookmarkData == nil {
-            let bookmarkURL = securityBookmarkSourceURL(for: source)
-            updatedState.accessBookmarkData = makeSecurityScopedBookmarkData(for: bookmarkURL)
-        }
-
-        do {
-            try await environment.pendingSaveStore.savePendingState(updatedState)
-        } catch {
-            AppLogger.error(
-                "Failed to persist pending save state with access bookmark",
-                category: .saving,
-                metadata: [
-                    "source": source.displayName,
-                    "error": error.localizedDescription
-                ]
-            )
-        }
-
-        return updatedState
-    }
-
-    private func securityBookmarkSourceURL(for source: HomeSelectedSource) -> URL {
-        if source.kind == .folder,
-           let folderURL = folderBatch?.folderURL {
-            return folderURL
-        }
-        if source.kind == .files {
-            return source.url.deletingLastPathComponent()
-        }
-        return source.url
-    }
-
-    private func makeSecurityScopedBookmarkData(for url: URL) -> Data? {
-        do {
-            let data = try url.bookmarkData(
-                options: [],
-                includingResourceValuesForKeys: nil,
-                relativeTo: nil
-            )
-            AppLogger.info(
-                "Access bookmark created",
-                category: .fileImport,
-                metadata: ["name": url.lastPathComponent]
-            )
-            return data
-        } catch {
-            AppLogger.warning(
-                "Access bookmark creation failed",
-                category: .fileImport,
-                metadata: [
-                    "name": url.lastPathComponent,
-                    "error": error.localizedDescription
-                ]
-            )
-            return nil
-        }
-    }
-
-    private func resolveSecurityScopedAccessURL(from bookmarkData: Data?, withoutUI: Bool = false) -> URL? {
-        guard let bookmarkData else {
-            return nil
-        }
-
-        do {
-            var isStale = false
-            let url = try URL(
-                resolvingBookmarkData: bookmarkData,
-                options: withoutUI ? [.withoutUI] : [],
-                relativeTo: nil,
-                bookmarkDataIsStale: &isStale
-            )
-            AppLogger.info(
-                "Access bookmark resolved",
-                category: .fileImport,
-                metadata: [
-                    "name": url.lastPathComponent,
-                    "isStale": "\(isStale)"
-                ]
-            )
-            return url
-        } catch {
-            AppLogger.warning(
-                "Access bookmark resolve failed",
-                category: .fileImport,
-                metadata: ["error": error.localizedDescription]
-            )
-            return nil
         }
     }
 
@@ -7466,19 +6681,7 @@ final class HomeViewModel: ObservableObject {
         beginSecurityScopedAccessIfNeeded(for: urls)
     }
 
-    private func removeTemporaryOutput(for state: TaptionPendingSaveState) throws {
-        guard FileManager.default.fileExists(atPath: state.temporaryOutputURL.path) else {
-            return
-        }
-        try FileManager.default.removeItem(at: state.temporaryOutputURL)
-        AppLogger.info(
-            "Temporary encoded output removed after save",
-            category: .saving,
-            metadata: ["temporary": state.temporaryOutputURL.lastPathComponent]
-        )
-    }
-
-    private func codecPathTitle(mode: TaptionEncoderMode) -> String {
+    func codecPathTitle(mode: TaptionEncoderMode) -> String {
         switch mode {
         case .hardware:
             return "Codec Path: Hardware"
@@ -7489,7 +6692,7 @@ final class HomeViewModel: ObservableObject {
         }
     }
 
-    private func codecPathDetail(mode: TaptionEncoderMode, backend: TaptionEncodingBackend) -> String {
+    func codecPathDetail(mode: TaptionEncoderMode, backend: TaptionEncodingBackend) -> String {
         switch (mode, backend) {
         case (.hardware, .appleVideoToolbox):
             return "This file was converted with the device H.265 hardware encoder."
@@ -7530,7 +6733,7 @@ final class HomeViewModel: ObservableObject {
         securityScopedAccess.releaseAll()
     }
 
-    private func hasActiveSecurityScopedAccess(for url: URL) -> Bool {
+    func hasActiveSecurityScopedAccess(for url: URL) -> Bool {
         securityScopedAccess.contains(url)
     }
 

@@ -861,11 +861,15 @@ extension CodecRoutePlannerTests {
             .deletingLastPathComponent()
         let homeViewURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeView.swift")
         let homeViewModelURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeViewModel.swift")
+        // HomeViewModel is split across extension files; a "must not come back" check covers all of them.
+        let homeViewModelExtensionTexts = try ["HomeViewModel+OutputPresentation.swift", "HomeViewModel+SaveFinalization.swift"]
+            .map { try String(contentsOf: rootURL.appendingPathComponent("TaptionEncoder/Features/Home/\($0)"), encoding: .utf8) }
         let homeStateURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeScreenState.swift")
         let menuURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeMenuSheetView.swift")
         let storeURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/StoreSheetView.swift")
         let homeViewText = try String(contentsOf: homeViewURL, encoding: .utf8)
-        let viewModelText = try String(contentsOf: homeViewModelURL, encoding: .utf8)
+        let viewModelText = try ([String(contentsOf: homeViewModelURL, encoding: .utf8)] + homeViewModelExtensionTexts)
+            .joined(separator: "\n")
         let stateText = try String(contentsOf: homeStateURL, encoding: .utf8)
         let menuText = try String(contentsOf: menuURL, encoding: .utf8)
         let storeText = try String(contentsOf: storeURL, encoding: .utf8)
