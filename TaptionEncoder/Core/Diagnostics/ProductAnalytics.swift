@@ -99,7 +99,7 @@ enum ProductAnalytics {
     }
 }
 
-/// The "Share Anonymous Diagnostics" switch. On by default.
+/// The "Share Diagnostics" switch. On by default.
 struct DiagnosticsConsent {
     static let defaultsKey = "diagnostics.shareAnonymous"
 

@@ -424,7 +424,7 @@ struct DiagnosticsSettingsSection: View {
                     ProductAnalytics.setSharingEnabled(newValue)
                 }
             )) {
-                Text("Share Anonymous Diagnostics")
+                Text("Share Diagnostics")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
             }

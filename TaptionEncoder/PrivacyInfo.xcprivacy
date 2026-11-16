@@ -40,7 +40,7 @@
 	<key>NSPrivacyCollectedDataTypes</key>
 	<!--
 	  All media processing happens on device; no video is uploaded. While
-	  "Share Anonymous Diagnostics" is on (the default), PostHog receives
+	  "Share Diagnostics" is on (the default), PostHog receives
 	  anonymous product-interaction events (encoding started/completed/failed,
 	  ad gate results) and error/warning logs with codec names, resolution
 	  buckets, HW/SW path, durations and error domains/codes. No file names,

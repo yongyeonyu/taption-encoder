@@ -543,7 +543,7 @@ enum TaptionOpenSourceNoticeCatalog {
             TaptionOpenSourceNoticeEntry(
                 id: "posthog-ios",
                 name: "PostHog iOS SDK 3.97.2 (MIT License)",
-                summary: "MIT License. Sends anonymous diagnostics only while Share Anonymous Diagnostics is on. Includes vendored PLCrashReporter and libwebp, whose notices are in the same text.",
+                summary: "MIT License. Sends anonymous diagnostics only while Share Diagnostics is on. Includes vendored PLCrashReporter and libwebp, whose notices are in the same text.",
                 category: .shippedComponent,
                 isShippedInCurrentBuild: true,
                 requiresFinalLicenseText: true,
