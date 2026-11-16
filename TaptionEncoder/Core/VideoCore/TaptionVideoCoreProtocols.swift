@@ -53,6 +53,19 @@ protocol TaptionBackgroundEncodingCoordinating {
     func beginBackgroundEncoding(plan: TaptionEncodingPlan) async throws
     func updateBackgroundEncoding(planID: UUID, snapshot: TaptionBackgroundEncodingSnapshot) async
     func endBackgroundEncoding(planID: UUID) async
+    /// Ends the lease with the real outcome; `endBackgroundEncoding(planID:)` means `success: true`.
+    func endBackgroundEncoding(planID: UUID, success: Bool) async
+    /// Called on the main actor when the system takes a plan's background time away (expiry or the
+    /// user's stop in the system UI) so the owner can cancel that encode. `nil` makes it a no-op.
+    func setExpirationHandler(_ handler: (@MainActor (UUID) -> Void)?)
+}
+
+extension TaptionBackgroundEncodingCoordinating {
+    func endBackgroundEncoding(planID: UUID, success: Bool) async {
+        await endBackgroundEncoding(planID: planID)
+    }
+
+    func setExpirationHandler(_ handler: (@MainActor (UUID) -> Void)?) {}
 }
 
 protocol TaptionVideoProjectPersisting {
