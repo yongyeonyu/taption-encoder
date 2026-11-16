@@ -872,7 +872,7 @@ extension CodecRoutePlannerTests {
 
         XCTAssertTrue(homeViewText.contains("activeMenuSheet = .store"))
         XCTAssertTrue(homeViewText.contains("await viewModel.startObservingPurchases()"))
-        XCTAssertTrue(menuText.contains("StoreSheetView(service: purchaseService"))
+        XCTAssertTrue(menuText.contains("StoreSheetView(") && menuText.contains("service: purchaseService"))
         XCTAssertTrue(storeText.contains("Restore Purchases"))
         XCTAssertTrue(storeText.contains("isStoreUnavailable"))
         XCTAssertTrue(homeViewText.contains("private func watchAdFromStarBadge()"))
@@ -1070,7 +1070,7 @@ extension CodecRoutePlannerTests {
         XCTAssertFalse(try Data(contentsOf: walletFileURL).isEmpty)
     }
 
-    func testStarWalletStoreResetsWhenCiphertextIsTampered() async throws {
+    func testStarWalletStoreRecoversWhenCiphertextIsTampered() async throws {
         let directoryURL = temporaryDirectoryURL()
         defer {
             try? FileManager.default.removeItem(at: directoryURL)
@@ -1086,7 +1086,7 @@ extension CodecRoutePlannerTests {
             secureStore: secureStore
         )
 
-        _ = try await store.earnStar(source: "rewarded_ad")
+        let lastGood = try await store.earnStar(source: "rewarded_ad")
 
         var ciphertext = try Data(contentsOf: walletFileURL)
         XCTAssertFalse(ciphertext.isEmpty)
@@ -1100,8 +1100,11 @@ extension CodecRoutePlannerTests {
         )
         let snapshot = await reloadedStore.currentSnapshot()
 
-        XCTAssertEqual(snapshot, .empty)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: walletFileURL.path))
+        // The bad file is quarantined and the Keychain copy of the last good wallet comes back.
+        XCTAssertEqual(snapshot.balance, lastGood.balance)
+        XCTAssertEqual(snapshot.sequence, lastGood.sequence)
+        XCTAssertEqual(snapshot.events.map(\.id), lastGood.events.map(\.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: walletFileURL.path))
         let quarantinedFiles = try FileManager.default.contentsOfDirectory(
             at: quarantineURL,
             includingPropertiesForKeys: nil
@@ -1109,7 +1112,7 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(quarantinedFiles.count, 1)
     }
 
-    func testStarWalletStoreRejectsRollbackPayload() async throws {
+    func testStarWalletStoreRejectsRollbackPayloadAndRecoversLatest() async throws {
         let directoryURL = temporaryDirectoryURL()
         defer {
             try? FileManager.default.removeItem(at: directoryURL)
@@ -1127,7 +1130,7 @@ extension CodecRoutePlannerTests {
 
         _ = try await store.earnStar(source: "first_reward")
         let rollbackCiphertext = try Data(contentsOf: walletFileURL)
-        _ = try await store.earnStar(source: "second_reward")
+        let lastGood = try await store.earnStar(source: "second_reward")
 
         try rollbackCiphertext.write(to: walletFileURL, options: [.atomic])
 
@@ -1138,8 +1141,11 @@ extension CodecRoutePlannerTests {
         )
         let snapshot = await reloadedStore.currentSnapshot()
 
-        XCTAssertEqual(snapshot, .empty)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: walletFileURL.path))
+        // The bad file is quarantined and the Keychain copy of the last good wallet comes back.
+        XCTAssertEqual(snapshot.balance, lastGood.balance)
+        XCTAssertEqual(snapshot.sequence, lastGood.sequence)
+        XCTAssertEqual(snapshot.events.map(\.id), lastGood.events.map(\.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: walletFileURL.path))
         let quarantinedFiles = try FileManager.default.contentsOfDirectory(
             at: quarantineURL,
             includingPropertiesForKeys: nil
