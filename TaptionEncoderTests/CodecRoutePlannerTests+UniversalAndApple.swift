@@ -395,6 +395,7 @@ extension CodecRoutePlannerTests {
             .deletingLastPathComponent()
         let migratedSources = [
             "TaptionEncoder/Features/Preview/QueuePreviewViews.swift",
+            "TaptionEncoder/Features/Preview/QueuePreviewGestures.swift",
             "TaptionEncoder/Features/Home/HomeView.swift",
             "TaptionEncoder/Features/Home/LoadedFilesPanelView.swift",
             "TaptionEncoder/Features/Encoding/EncodingProgressView.swift",
@@ -429,6 +430,7 @@ extension CodecRoutePlannerTests {
             "TaptionEncoder/Features/Home/HomeView.swift",
             "TaptionEncoder/Features/Home/LoadedFilesPanelView.swift",
             "TaptionEncoder/Features/Preview/QueuePreviewViews.swift",
+            "TaptionEncoder/Features/Preview/QueuePreviewGestures.swift",
             "TaptionEncoder/Features/Preview/NativeQueueVideoPreviewView.swift",
         ]
         // Same line only. A gated transition wraps onto the next line, which is the shape that is

@@ -62,9 +62,10 @@ extension CodecRoutePlannerTests {
     func testPreviewAudioUsesOffMainWorkerAndCompatibleOptions() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let text = try String(contentsOf: root.appendingPathComponent("TaptionEncoder/Features/Preview/QueuePreviewViews.swift"), encoding: .utf8)
-        let worker = try XCTUnwrap(text.range(of: "private enum QueuePreviewAudioSessionWorker"))
-        let end = try XCTUnwrap(text.range(of: "enum QueuePreviewDemuxMode"))
-        let body = String(text[worker.lowerBound..<end.lowerBound])
+        // The worker is the last declaration in the audio session file.
+        let audioText = try String(contentsOf: root.appendingPathComponent("TaptionEncoder/Features/Preview/QueuePreviewAudioSession.swift"), encoding: .utf8)
+        let worker = try XCTUnwrap(audioText.range(of: "private enum QueuePreviewAudioSessionWorker"))
+        let body = String(audioText[worker.lowerBound...])
         XCTAssertTrue(body.contains("DispatchQueue(label:"))
         XCTAssertTrue(body.contains("try session.setCategory(.playback, mode: .moviePlayback, options: [])"))
         XCTAssertFalse(body.contains(".allowAirPlay"))
