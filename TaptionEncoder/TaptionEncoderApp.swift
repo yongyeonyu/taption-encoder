@@ -196,6 +196,7 @@ struct TaptionEncoderApp: App {
     init() {
         AppLogger.configure()
         AppLogger.info("Application init", category: .app)
+        ProductAnalytics.start()
         #if DEBUG
         // The seeder replaces Documents/test video wholesale, so it must never run for users.
         TaptionTestVideoSeeder.seedBundledSamplesIntoDocuments()

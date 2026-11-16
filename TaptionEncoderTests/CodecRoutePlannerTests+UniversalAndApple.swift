@@ -365,7 +365,7 @@ extension CodecRoutePlannerTests {
         let decorativeStrokeBudget: [String: Int] = [
             "TaptionEncoder/Shared/UI/StatusBanner.swift": 1,
             "TaptionEncoder/Shared/UI/ProgressCard.swift": 1,
-            "TaptionEncoder/Features/Home/HomeMenuSheetView.swift": 8,
+            "TaptionEncoder/Features/Home/HomeMenuSheetView.swift": 9,
             "TaptionEncoder/Features/Encoding/OutputSummaryView.swift": 1,
             "TaptionEncoder/Features/Encoding/EncodingProgressView.swift": 1,
         ]

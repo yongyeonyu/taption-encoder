@@ -8,6 +8,23 @@ struct AppConfiguration: Equatable {
     static let supportEmail = "support@bokkiyaw.com"
     static let supportEmailURL = URL(string: "mailto:support@bokkiyaw.com")!
 
+    /// Info.plist key filled from the `POSTHOG_API_KEY` build setting (`Config/PostHog.xcconfig`).
+    static let postHogProjectTokenInfoKey = "POSTHOG_API_KEY"
+
+    /// The PostHog project token, or `nil` when the build has none, which keeps analytics off.
+    static func postHogProjectToken(bundle: Bundle = .main) -> String? {
+        postHogProjectToken(from: bundle.object(forInfoDictionaryKey: postHogProjectTokenInfoKey))
+    }
+
+    static func postHogProjectToken(from value: Any?) -> String? {
+        guard let token = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !token.isEmpty,
+              !token.hasPrefix("$(") else {
+            return nil
+        }
+        return token
+    }
+
     let appName: String
     let bundleIdentifier: String
     let minimumOSDescription: String

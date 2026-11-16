@@ -1,5 +1,5 @@
 {
-  "originHash" : "27e587dc59e403de0f5a21f0ae3d7cc585cef888ad82e7c317f4e3d7e62eb93a",
+  "originHash" : "9bc7d150f46cc9eb32500d3b65e3ba3d68001e83414215828316ec33766c3249",
   "pins" : [
     {
       "identity" : "bokki-encoder-kit",
@@ -8,6 +8,15 @@
       "state" : {
         "revision" : "d07b3e2a59704f1e840ade1ebedfad72c6bbed1b",
         "version" : "1.0.0"
+      }
+    },
+    {
+      "identity" : "posthog-ios",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PostHog/posthog-ios.git",
+      "state" : {
+        "revision" : "8db6e5dcaa52365257d2f443cf50bfc438f3dd6d",
+        "version" : "3.97.2"
       }
     },
     {

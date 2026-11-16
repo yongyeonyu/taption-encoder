@@ -79,6 +79,7 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
                 category: .encoding,
                 metadata: ["plan": plan.id.uuidString]
             )
+            ProductAnalytics.log(.warn, "background encoding not started", attributes: ["task": "background_task"])
             return
         }
 
@@ -141,6 +142,7 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
             category: .encoding,
             metadata: ["plan": planID.uuidString, "continuedTask": "\(hasContinuedTask)"]
         )
+        ProductAnalytics.log(.warn, "background encoding expired", attributes: ["task": "background_task"])
         if BackgroundEncodingLeasePolicy.shouldNotifyOwnerOnBackgroundTimeExpiry(
             hasContinuedTask: hasContinuedTask
         ) {
@@ -184,6 +186,9 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
                 category: .encoding,
                 metadata: ["plan": plan.id.uuidString, "error": error.localizedDescription]
             )
+            var attributes: [String: Any] = ["task": "continued_processing"]
+            attributes.merge(EncodingAnalyticsContext.errorAttributes(error), uniquingKeysWith: { _, new in new })
+            ProductAnalytics.log(.warn, "background encoding not started", attributes: attributes)
         }
     }
 
@@ -260,6 +265,7 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
             category: .encoding,
             metadata: ["plan": planID.uuidString]
         )
+        ProductAnalytics.log(.warn, "background encoding expired", attributes: ["task": "continued_processing"])
         // Expiry and the user's stop button in the system UI both land here; the encode itself
         // is still running until the owner cancels it.
         expirationHandler?(planID)

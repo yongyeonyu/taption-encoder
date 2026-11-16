@@ -539,6 +539,16 @@ enum TaptionOpenSourceNoticeCatalog {
                 requiresFinalLicenseText: true,
                 licenseTextResourcePath: "OpenSourceNotices/GoogleUserMessagingPlatform.txt",
                 relatedBackend: nil
+            ),
+            TaptionOpenSourceNoticeEntry(
+                id: "posthog-ios",
+                name: "PostHog iOS SDK 3.97.2 (MIT License)",
+                summary: "MIT License. Sends anonymous diagnostics only while Share Anonymous Diagnostics is on. Includes vendored PLCrashReporter and libwebp, whose notices are in the same text.",
+                category: .shippedComponent,
+                isShippedInCurrentBuild: true,
+                requiresFinalLicenseText: true,
+                licenseTextResourcePath: "OpenSourceNotices/PostHog-iOS-MIT.txt",
+                relatedBackend: nil
             )
         ]
     }

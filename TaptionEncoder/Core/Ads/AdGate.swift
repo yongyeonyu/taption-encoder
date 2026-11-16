@@ -57,12 +57,17 @@ struct AdMobRewardedSaveAdGate: AdGate {
                 "result": showResult.rawValue
             ]
         )
+        let gate = ["gate": "rewarded_save"]
         switch showResult {
         case .earnedReward:
+            ProductAnalytics.capture(.adGateShown, properties: gate)
+            ProductAnalytics.capture(.adGatePassed, properties: gate)
             return .allowed
         case .closedWithoutReward:
+            ProductAnalytics.capture(.adGateShown, properties: gate)
             return .skipped
         case .unavailable:
+            ProductAnalytics.capture(.adGateUnavailable, properties: gate)
             return .unavailable
         }
         #else

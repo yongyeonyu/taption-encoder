@@ -802,7 +802,8 @@ extension CodecRoutePlannerTests {
                 "libvlc",
                 "ffmpeg-lgpl-decode-bridge",
                 "google-mobile-ads",
-                "google-user-messaging-platform"
+                "google-user-messaging-platform",
+                "posthog-ios"
             ])
         )
 
@@ -851,6 +852,12 @@ extension CodecRoutePlannerTests {
                 "google-user-messaging-platform",
                 "3.1.0",
                 "13b248eaa73b7826f0efb1bcf455e251d65ecb1b"
+            ),
+            (
+                "posthog-ios",
+                "posthog-ios",
+                "3.97.2",
+                "8db6e5dcaa52365257d2f443cf50bfc438f3dd6d"
             )
         ]
 
