@@ -205,6 +205,9 @@ extension CodecRoutePlannerTests {
         func creditPurchase(product: StoreProduct, transactionID: UInt64) async throws -> Int {
             try await store.creditPurchase(product: product, transactionID: transactionID)
         }
+        func revokePurchase(transactionID: UInt64) async throws -> Int {
+            try await store.revokePurchase(transactionID: transactionID)
+        }
         func refundStar(source: String) async throws -> StarWalletSnapshot {
             wasRefundCancelled = Task.isCancelled
             let snapshot = try await store.refundStar(source: source)

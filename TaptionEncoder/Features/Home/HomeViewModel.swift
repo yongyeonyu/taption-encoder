@@ -1760,7 +1760,8 @@ final class HomeViewModel: ObservableObject {
         startFilesFlow(
             url: url,
             autoStartAfterPrepare: false,
-            autoOpenPreviewAfterPrepare: true
+            autoOpenPreviewAfterPrepare: true,
+            presentsPreviewAfterPrepare: false
         )
     }
 
@@ -1792,6 +1793,7 @@ final class HomeViewModel: ObservableObject {
         url: URL,
         autoStartAfterPrepare: Bool,
         autoOpenPreviewAfterPrepare: Bool = false,
+        presentsPreviewAfterPrepare: Bool? = nil,
         securityScopedRootURL: URL? = nil,
         knownPreviewURLs: [URL]? = nil
     ) {
@@ -1826,7 +1828,8 @@ final class HomeViewModel: ObservableObject {
         prepareEncodingFlow(
             source: source,
             autoStartAfterPrepare: autoStartAfterPrepare,
-            autoOpenPreviewAfterPrepare: autoOpenPreviewAfterPrepare
+            autoOpenPreviewAfterPrepare: autoOpenPreviewAfterPrepare,
+            presentsPreviewAfterPrepare: presentsPreviewAfterPrepare
         )
     }
 
@@ -2064,6 +2067,7 @@ final class HomeViewModel: ObservableObject {
                 try await self.photoVideoLoader.loadVideo(selected, to: selectedURL)
                 guard !Task.isCancelled, self.singleFilePreviewContext?.id == context.id else { return }
                 self.prepareEncodingFlow(source: source, autoOpenPreviewAfterPrepare: true,
+                                         presentsPreviewAfterPrepare: false,
                                          deferEncodingPreparationUntilStart: true, allowsBusyState: true)
             } catch is CancellationError {
                 if self.singleFilePreviewContext?.id == context.id { self.state = .cancelled }
@@ -2256,8 +2260,8 @@ final class HomeViewModel: ObservableObject {
            let batch = folderBatch, let folder = batch.folderURL,
            let url = batch.fileURLs.first(where: { $0.absoluteString == id }) {
             startFilesFlow(url: url, autoStartAfterPrepare: false,
-                           autoOpenPreviewAfterPrepare: true, securityScopedRootURL: folder,
-                           knownPreviewURLs: batch.fileURLs)
+                           autoOpenPreviewAfterPrepare: true, presentsPreviewAfterPrepare: false,
+                           securityScopedRootURL: folder, knownPreviewURLs: batch.fileURLs)
             return
         }
         _ = openBatchPreviewForFileCard(id: id)
@@ -3555,9 +3559,17 @@ final class HomeViewModel: ObservableObject {
 
     /// The caller's intent for a preparation run, bundled so the stage helpers below can share it
     /// without repeating four flags in every signature.
+    /// Tests only: restores the old "open the player as soon as a video is added" behaviour, so the
+    /// playlist and folder-access tests can keep driving the player. The app never sets it.
+    nonisolated(unsafe) static var presentsPreviewAfterAddingForTesting = false
+
     private struct PreparationRequest {
         let autoStartAfterPrepare: Bool
+        /// Prepares for playback (lighter inspection). Does not by itself open the player.
         let autoOpenPreviewAfterPrepare: Bool
+        /// Opens the player when ready. Off for every way of adding a video: playback starts only
+        /// when the user taps play.
+        let presentsPreviewAfterPrepare: Bool
         let deferEncodingPreparationUntilStart: Bool
         let allowsBusyState: Bool
     }
@@ -3580,6 +3592,7 @@ final class HomeViewModel: ObservableObject {
         source: HomeSelectedSource,
         autoStartAfterPrepare: Bool = false,
         autoOpenPreviewAfterPrepare: Bool = false,
+        presentsPreviewAfterPrepare: Bool? = nil,
         deferEncodingPreparationUntilStart: Bool = false,
         allowsBusyState: Bool = false,
         preinspectedAsset: TaptionVideoAsset? = nil
@@ -3587,6 +3600,7 @@ final class HomeViewModel: ObservableObject {
         let request = PreparationRequest(
             autoStartAfterPrepare: autoStartAfterPrepare,
             autoOpenPreviewAfterPrepare: autoOpenPreviewAfterPrepare,
+            presentsPreviewAfterPrepare: presentsPreviewAfterPrepare ?? autoOpenPreviewAfterPrepare,
             deferEncodingPreparationUntilStart: deferEncodingPreparationUntilStart,
             allowsBusyState: allowsBusyState
         )
@@ -3984,7 +3998,8 @@ final class HomeViewModel: ObservableObject {
             }
             state = .readyToStart(review)
             trace.finish("ready")
-            if request.autoOpenPreviewAfterPrepare {
+            if request.autoOpenPreviewAfterPrepare,
+               request.presentsPreviewAfterPrepare || Self.presentsPreviewAfterAddingForTesting {
                 openPreviewAfterImportIfAvailable(for: review)
             }
         }

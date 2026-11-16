@@ -325,7 +325,7 @@ extension CodecRoutePlannerTests {
             encoding: .utf8
         )
         XCTAssertTrue(themeText.contains("0x628391"), "the measured focus step must be in the palette")
-        XCTAssertTrue(themeText.contains("static let focusBorder"))
+        XCTAssertTrue(themeText.contains("static var focusBorder"))
 
         let decorativeStroke = "stroke(TaptionTheme.border,"
 
@@ -365,7 +365,7 @@ extension CodecRoutePlannerTests {
         let decorativeStrokeBudget: [String: Int] = [
             "TaptionEncoder/Shared/UI/StatusBanner.swift": 1,
             "TaptionEncoder/Shared/UI/ProgressCard.swift": 1,
-            "TaptionEncoder/Features/Home/HomeMenuSheetView.swift": 9,
+            "TaptionEncoder/Features/Home/HomeMenuSheetView.swift": 7,
             "TaptionEncoder/Features/Encoding/OutputSummaryView.swift": 1,
             "TaptionEncoder/Features/Encoding/EncodingProgressView.swift": 1,
         ]
@@ -479,7 +479,7 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(source.contains("return isBundledByGroupPress ? 0.46 : baseOpacity"))
     }
 
-    func testHelpSheetIntegratesVersionDeviceInfoAndOpenSourceNotices() throws {
+    func testHelpSheetKeepsVersionSupportAndDiagnosticsWithLicensesInTheirOwnMenu() throws {
         let rootURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -499,15 +499,17 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(helpText.contains("CFBundleShortVersionString"))
         XCTAssertTrue(helpText.contains("CFBundleVersion"))
         XCTAssertTrue(helpText.contains("title: \"Version\""))
-        XCTAssertTrue(helpText.contains("DeviceInfoContentView()"))
-        XCTAssertTrue(helpText.contains("OpenSourceNoticesContentView()"))
+        // Help is version, support and diagnostics only. Device info and codec tables are gone,
+        // and the licenses are their own menu item.
+        XCTAssertTrue(helpText.contains("DiagnosticsSettingsSection()"))
+        XCTAssertFalse(helpText.contains("DeviceInfoContentView()"))
+        XCTAssertFalse(helpText.contains("OpenSourceNoticesContentView()"))
+        XCTAssertFalse(menuText.contains("struct DeviceInfoContentView"))
+        XCTAssertTrue(menuText.contains("case openSourceLicenses"))
         XCTAssertTrue(menuText.contains("TaptionOpenSourceNoticeCatalog.shippedComponents"))
         XCTAssertTrue(menuText.contains("Required notice text is unavailable in this build."))
-        XCTAssertFalse(menuText.contains("case openSource"))
-        XCTAssertFalse(menuText.contains("case deviceInfo"))
-        XCTAssertFalse(homeText.contains("activeMenuSheet = .openSource"))
-        XCTAssertFalse(homeText.contains("activeMenuSheet = .deviceInfo"))
-        XCTAssertFalse(homeText.contains("Label(\"Open Source Notices\""))
+        XCTAssertTrue(homeText.contains("activeMenuSheet = .openSourceLicenses"))
+        XCTAssertTrue(homeText.contains("Label(\"Open Source Licenses\""))
         XCTAssertFalse(homeText.contains("Label(\"Device Info\""))
     }
 

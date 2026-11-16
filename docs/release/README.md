@@ -175,9 +175,16 @@ means the feature is new in this release.
 
 | Product ID | Type | Price |
 | --- | --- | --- |
-| `com.taption.encoder.stars.20` | consumable | 20 Stars, $0.99 (+10 bonus Stars on the first Star purchase) |
-| `com.taption.encoder.stars.100` | consumable | 100 Stars, $2.99 |
-| `com.taption.encoder.unlock.lifetime` | non-consumable | $4.99 launch price, $7.99 from 2027; removes ads and makes conversion free of Stars |
+| `com.taption.encoder.stars.10` | consumable | 10 Stars, $0.99 |
+| `com.taption.encoder.stars.50` | consumable | 50 Stars, $2.99 |
+| `com.taption.encoder.stars.100` | consumable | 100 Stars, $4.99 |
+| `com.taption.encoder.unlock.lifetime` | non-consumable | Unlimited, $9.99; removes ads and makes conversion free of Stars |
+
+The first Star purchase of any pack adds 10 bonus Stars. Refunds: Apple refunds the payment, and the
+app then removes only the refunded pack's unused Stars (never below zero); a refunded Unlimited turns
+ads back on. Restore Purchases restores Unlimited only; Star packs are consumables and are not
+restored. A "Get Stars" promotion opens once a day at launch (never for Unlimited owners) and from
+the Star badge.
 
 The products have to exist in App Store Connect before the build that uses them is reviewed, and
 first-time in-app purchases are submitted together with an app version — attach them to that

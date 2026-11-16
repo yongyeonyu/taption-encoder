@@ -117,6 +117,10 @@ struct NativeQueueVideoPreviewView: View {
             gestureFeedback = nil
             gestureFeedbackTask?.cancel()
             playback.onPlaybackUnavailable = onPlaybackUnavailable
+            // A folder or sibling playlist plays straight through: the next video starts on its own.
+            playback.onReachedEnd = {
+                if preview.playlist?.hasNext == true { onNext() }
+            }
             await playback.start(preview: preview, isMiniPlayer: isMiniPlayer)
             #if DEBUG
             await debugHandoffIfRequested()
@@ -392,7 +396,10 @@ private final class NativeQueuePreviewPlayback: ObservableObject {
     @Published private(set) var errorMessage: String?
     /// Set by the view. Called when this engine cannot present the file, so the parent can switch.
     var onPlaybackUnavailable: (() -> Void)?
+    /// Set by the view. Called when the current video plays to its end.
+    var onReachedEnd: (() -> Void)?
     private var itemObservation: NSKeyValueObservation?
+    private var endObserver: NSObjectProtocol?
     private var sessionID: String?
     private var displayName = ""
     private var requestedSnapshot: QueuePreviewPlaybackSnapshot?
@@ -432,6 +439,15 @@ private final class NativeQueuePreviewPlayback: ObservableObject {
         player.volume = 1
         let item = AVPlayerItem(url: preview.sourceURL)
         player.replaceCurrentItem(with: item)
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.player.currentItem === item else { return }
+                self.onReachedEnd?()
+            }
+        }
         itemObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             Task { @MainActor [weak self] in
                 guard let self, self.player.currentItem === item else { return }
@@ -543,6 +559,10 @@ private final class NativeQueuePreviewPlayback: ObservableObject {
         restorationTask?.cancel()
         restorationTask = nil
         itemObservation = nil
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+            self.endObserver = nil
+        }
         player.currentItem?.cancelPendingSeeks()
         player.pause()
         player.replaceCurrentItem(with: nil)

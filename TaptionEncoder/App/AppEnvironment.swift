@@ -96,13 +96,24 @@ struct AppEnvironment {
             backgroundCoordinator: UIApplicationBackgroundEncodingCoordinator(),
             liveActivityCoordinator: ActivityKitEncodingLiveActivityCoordinator(),
             projectDocumentStore: FCPXMLProjectDocumentStore(),
-            purchaseService: StoreKitPurchaseService(
+            purchaseService: makePurchaseService(
                 fulfillment: PurchaseFulfillment(
                     walletStore: starWalletStore,
-                    unlockStore: UserDefaultsLifetimeUnlockStore.shared
+                    unlockStore: LifetimeUnlock.store
                 )
             )
         )
+    }
+
+    /// Debug builds launched with `--taption-fake-store` show the store with the real price list
+    /// and no App Store connection, for screenshots and UI checks on the simulator.
+    private static func makePurchaseService(fulfillment: PurchaseFulfillment) -> PurchaseServing {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--taption-fake-store") {
+            return FakePurchaseService(fulfillment: fulfillment)
+        }
+        #endif
+        return StoreKitPurchaseService(fulfillment: fulfillment)
     }
 
     var videoCoreServices: TaptionVideoCoreServices {

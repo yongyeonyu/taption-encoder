@@ -45,6 +45,22 @@ enum TaptionColor {
     static let coral500 = Color(taptionHex: 0xEBA58B)
     static let mint500 = Color(taptionHex: 0x91CBB6)
     static let amber500 = Color(taptionHex: 0xE5C184)
+
+    // Gold-and-black ramp used once Unlimited (Pro) is owned. Same roles, warm hue.
+    static let noir1000 = Color(taptionHex: 0x050505)
+    static let noir900 = Color(taptionHex: 0x0B0A08)
+    static let noir800 = Color(taptionHex: 0x16130E)
+    static let noir700 = Color(taptionHex: 0x1F1A12)
+    static let noir600 = Color(taptionHex: 0x2B2418)
+    static let noir500 = Color(taptionHex: 0x3D3322)
+    static let noir400 = Color(taptionHex: 0x5E4E30)
+    static let noir300 = Color(taptionHex: 0x8C7E66)
+    static let noir200 = Color(taptionHex: 0xC2B59A)
+    static let noir100 = Color(taptionHex: 0xF6EFDF)
+    /// Clears 3:1 against `noir800` for control boundaries, like `focus500`.
+    static let goldFocus500 = Color(taptionHex: 0x9A7B3F)
+    static let gold500 = Color(taptionHex: 0xE2B54E)
+    static let gold300 = Color(taptionHex: 0xF4D27A)
 }
 
 // MARK: - Semantic colours
@@ -55,23 +71,27 @@ enum TaptionColor {
 /// re-pointing it to a different primitive is not a breaking change. Every value here was already
 /// in production; this type only gives the existing palette a name and a place to live.
 enum TaptionTheme {
-    static let appBackground = TaptionColor.ink900
-    static let surface = TaptionColor.ink800
-    static let elevatedSurface = TaptionColor.ink700
-    static let selectedSurface = TaptionColor.ink600
-    static let border = TaptionColor.ink500
-    static let strongBorder = TaptionColor.ink400
+    /// Unlimited (Pro) owners get the gold-and-black variant. Read on every access, so a view
+    /// that redraws after the purchase picks the new colours up (`HomeView` forces that redraw).
+    static var isPro: Bool { LifetimeUnlock.isActive }
+
+    static var appBackground: Color { isPro ? TaptionColor.noir900 : TaptionColor.ink900 }
+    static var surface: Color { isPro ? TaptionColor.noir800 : TaptionColor.ink800 }
+    static var elevatedSurface: Color { isPro ? TaptionColor.noir700 : TaptionColor.ink700 }
+    static var selectedSurface: Color { isPro ? TaptionColor.noir600 : TaptionColor.ink600 }
+    static var border: Color { isPro ? TaptionColor.noir500 : TaptionColor.ink500 }
+    static var strongBorder: Color { isPro ? TaptionColor.noir400 : TaptionColor.ink400 }
     /// The border for anything interactive or focused. `border` stays decorative; this is
     /// the one that carries WCAG 1.4.11's 3:1 control-boundary requirement (§3.4 F1).
-    static let focusBorder = TaptionColor.focus500
-    static let primaryText = TaptionColor.ink100
-    static let mutedText = TaptionColor.ink200
-    static let disabledText = TaptionColor.ink300
-    static let accent = TaptionColor.cyan500
-    static let accentButtonText = TaptionColor.ink1000
+    static var focusBorder: Color { isPro ? TaptionColor.goldFocus500 : TaptionColor.focus500 }
+    static var primaryText: Color { isPro ? TaptionColor.noir100 : TaptionColor.ink100 }
+    static var mutedText: Color { isPro ? TaptionColor.noir200 : TaptionColor.ink200 }
+    static var disabledText: Color { isPro ? TaptionColor.noir300 : TaptionColor.ink300 }
+    static var accent: Color { isPro ? TaptionColor.gold500 : TaptionColor.cyan500 }
+    static var accentButtonText: Color { isPro ? TaptionColor.noir1000 : TaptionColor.ink1000 }
     static let coral = TaptionColor.coral500
     static let success = TaptionColor.mint500
-    static let reward = TaptionColor.amber500
+    static var reward: Color { isPro ? TaptionColor.gold300 : TaptionColor.amber500 }
 
     static let cardContentPadding: CGFloat = 12
 }

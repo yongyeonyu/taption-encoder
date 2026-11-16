@@ -1391,7 +1391,9 @@ extension CodecRoutePlannerTests {
     }
 
     @MainActor
-    func testExternalFileOpenAutomaticallyOpensPreview() async throws {
+    /// Adding a video never starts playback: the player opens only when the user taps play.
+    func testAddingAVideoDoesNotStartPlayback() async throws {
+        HomeViewModel.presentsPreviewAfterAddingForTesting = false
         let directoryURL = temporaryDirectoryURL()
         defer {
             try? FileManager.default.removeItem(at: directoryURL)
@@ -1410,7 +1412,7 @@ extension CodecRoutePlannerTests {
         viewModel.openExternalPlayerFile(url: sourceURL)
         try await waitForReadyToStartState(in: viewModel)
 
-        XCTAssertEqual(viewModel.activePreview?.sourceURL, sourceURL)
+        XCTAssertNil(viewModel.activePreview)
         XCTAssertEqual(viewModel.state.preparedEncodingReview?.requiresEncodingPreparation, true)
         XCTAssertEqual(viewModel.fileCardSnapshots.count, 1)
         XCTAssertEqual(viewModel.fileCardSnapshots.first?.fileName, "external.avi")

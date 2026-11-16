@@ -3,7 +3,10 @@ import UIKit
 
 enum HomeMenuSheet: String, Identifiable {
     case store
+    /// The daily launch promotion and the Star badge: the store plus a free ad option.
+    case starPromotion
     case help
+    case openSourceLicenses
     case batterySettings
     case folderAccess
 
@@ -13,8 +16,12 @@ enum HomeMenuSheet: String, Identifiable {
         switch self {
         case .store:
             return "Store"
+        case .starPromotion:
+            return "Get Stars"
         case .help:
             return "Help"
+        case .openSourceLicenses:
+            return "Open Source Licenses"
         case .batterySettings:
             return "Battery Settings"
         case .folderAccess:
@@ -31,6 +38,7 @@ struct HomeMenuSheetView: View {
     var purchaseService: PurchaseServing?
     var isFirstStarPurchase = true
     var onWalletChanged: () -> Void = {}
+    var onWatchAd: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -62,8 +70,18 @@ struct HomeMenuSheetView: View {
                 isFirstStarPurchase: isFirstStarPurchase,
                 onWalletChanged: onWalletChanged
             )
+        case .starPromotion:
+            StoreSheetView(
+                service: purchaseService,
+                isFirstStarPurchase: isFirstStarPurchase,
+                showsPromotionHeader: true,
+                onWatchAd: onWatchAd,
+                onWalletChanged: onWalletChanged
+            )
         case .help:
             HelpSheetContentView()
+        case .openSourceLicenses:
+            OpenSourceNoticesContentView()
         case .batterySettings:
             BatterySettingsSheetContentView(
                 onOptimizationProfileChanged: onOptimizationProfileChanged
@@ -176,11 +194,7 @@ private struct HelpSheetContentView: View {
 
                 WebsiteSupportContentView()
 
-                DeviceInfoContentView()
-
                 DiagnosticsSettingsSection()
-
-                OpenSourceNoticesContentView()
             }
             .padding(18)
         }
@@ -451,34 +465,25 @@ private struct OpenSourceNoticesContentView: View {
     private let shippedNotices = TaptionOpenSourceNoticeCatalog.shippedComponents
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Open Source Notices")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(.white)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("This app includes the open-source software below. Tap a name to read its license.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.white.opacity(0.72))
+                    .fixedSize(horizontal: false, vertical: true)
 
-            Text("These notices identify open-source components and package metadata used to produce this build. Separately distributed binary SDK terms are identified independently.")
-                .font(.subheadline)
-                .foregroundStyle(Color.white.opacity(0.72))
-                .fixedSize(horizontal: false, vertical: true)
-
-            OpenSourceNoticeSection(
-                title: "Current Build Dependencies",
-                notices: shippedNotices
-            )
+                OpenSourceNoticeSection(notices: shippedNotices)
+            }
+            .padding(18)
         }
     }
 }
 
 private struct OpenSourceNoticeSection: View {
-    var title: String
     var notices: [TaptionOpenSourceNoticeEntry]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.headline)
-                .foregroundStyle(.white)
-
             ForEach(notices) { notice in
                 OpenSourceNoticeRow(notice: notice)
             }
@@ -494,15 +499,6 @@ private struct OpenSourceNoticeRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(notice.name)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-
-            Text(notice.summary)
-                .font(.caption)
-                .foregroundStyle(Color.white.opacity(0.68))
-                .fixedSize(horizontal: false, vertical: true)
-
             DisclosureGroup(isExpanded: $isExpanded) {
                 if let licenseText {
                     Text(licenseText)
@@ -518,9 +514,10 @@ private struct OpenSourceNoticeRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } label: {
-                Text("Notices and Licenses")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(TaptionTheme.accent)
+                Text(notice.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.leading)
             }
             .tint(TaptionTheme.accent)
             .onChange(of: isExpanded) { _, expanded in
@@ -537,491 +534,6 @@ private struct OpenSourceNoticeRow: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .stroke(TaptionTheme.border, lineWidth: 1)
         )
-    }
-}
-
-private struct DeviceInfoContentView: View {
-    @State private var report = HW_CodecCapabilityProbe.makeReport()
-    @State private var reportSaveMessage: ReportSaveMessage?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Device Info")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(.white)
-
-            SheetInfoCard(
-                title: "Device",
-                rows: [
-                    ("Model", report.modelDisplayName),
-                    ("OS", "\(report.systemName) \(report.systemVersion)"),
-                    ("Probe", "\(report.probeResolution.width)x\(report.probeResolution.height)"),
-                    ("Checked", generatedAtText)
-                ]
-            )
-
-            SheetInfoCard(
-                title: "Input Scope",
-                rows: [
-                    ("Now(HW)", "\(runtimeReadiness.nowHardwareVideoCodecs.count) video codecs"),
-                    ("Now(SW)", "\(runtimeReadiness.nowSoftwareVideoCodecs.count) video codecs"),
-                    ("Now(HW/SW)", "\(runtimeReadiness.nowMixedVideoCodecs.count) video codecs"),
-                    ("Needs HW", "\(runtimeReadiness.needsHardwareVideoCodecs.count) hardware-gated codecs"),
-                    ("Plan", "\(TaptionLaunchSupportCatalog.plannedInputVideoCodecs.count) roadmap codecs"),
-                    ("Out", "H.265 / \(TaptionLaunchSupportCatalog.supportedOutputContainerSummary)")
-                ]
-            )
-
-            Button {
-                saveDeviceReport()
-            } label: {
-                Label("Save Device Report", systemImage: "square.and.arrow.down")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(TaptionTheme.accentButtonText)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-            }
-            .buttonStyle(.plain)
-            .background(TaptionTheme.accent)
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(TaptionTheme.accent.opacity(0.65), lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-
-            if let reportSaveMessage {
-                Text(reportSaveMessage.text)
-                    .font(.caption)
-                    .foregroundStyle(reportSaveMessage.isError ? TaptionTheme.coral : TaptionTheme.mutedText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-            }
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Video Codec Paths")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-
-                Text("Now(HW), Now(SW), mixed, hardware-gated, and roadmap-only input states are evaluated for this installed device.")
-                    .font(.caption)
-                    .foregroundStyle(TaptionTheme.mutedText)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                if allVideoCapabilities.isEmpty {
-                    Text("No video codec probe results are available.")
-                        .font(.caption)
-                        .foregroundStyle(TaptionTheme.mutedText)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    ForEach(allVideoCapabilities) { capability in
-                        DeviceVideoCodecCapabilityRow(
-                            capability: capability,
-                            runtimeAvailability: report.runtimeAvailability(for: capability.videoCodec),
-                            routeSelection: report.routeSelection(for: capability.videoCodec)
-                        )
-                    }
-                }
-            }
-            .padding(14)
-            .background(TaptionTheme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(TaptionTheme.border, lineWidth: 1)
-            )
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Audio Codec Paths")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-
-                Text("App and Device badges are evaluated separately for this installed device.")
-                    .font(.caption)
-                    .foregroundStyle(TaptionTheme.mutedText)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                if allAudioCapabilities.isEmpty {
-                    Text("No audio codec probe results are available.")
-                        .font(.caption)
-                        .foregroundStyle(TaptionTheme.mutedText)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    ForEach(allAudioCapabilities) { capability in
-                        DeviceAudioCodecCapabilityRow(capability: capability)
-                    }
-                }
-            }
-            .padding(14)
-            .background(TaptionTheme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(TaptionTheme.border, lineWidth: 1)
-            )
-
-            Text("Device results apply only to this installed device. Planned input rows are roadmap entries and are not runnable in this build.")
-                .font(.footnote)
-                .foregroundStyle(Color.white.opacity(0.58))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var allVideoCapabilities: [TaptionCodecHardwareCapability] {
-        report.videoCapabilities.sorted { lhs, rhs in
-            let lhsPriority = videoSortPriority(lhs)
-            let rhsPriority = videoSortPriority(rhs)
-            if lhsPriority != rhsPriority {
-                return lhsPriority < rhsPriority
-            }
-            if lhs.isSupportedOnInstalledDevice != rhs.isSupportedOnInstalledDevice {
-                return lhs.isSupportedOnInstalledDevice
-                    && !rhs.isSupportedOnInstalledDevice
-            }
-            return lhs.videoCodec.displayName < rhs.videoCodec.displayName
-        }
-    }
-
-    private var runtimeReadiness: TaptionLaunchInputRuntimeReadinessReport {
-        report.runtimeInputReadinessReport
-    }
-
-    private func videoSortPriority(_ capability: TaptionCodecHardwareCapability) -> Int {
-        switch report.runtimeAvailability(for: capability.videoCodec) {
-        case .nowHardware:
-            return 0
-        case .nowMixed:
-            return 1
-        case .nowSoftware:
-            return 2
-        case .needsHardware:
-            return 3
-        case .planned:
-            return 4
-        case .unsupported:
-            return 5
-        }
-    }
-
-    private var allAudioCapabilities: [TaptionAudioCodecHardwareCapability] {
-        report.audioCapabilities.sorted { lhs, rhs in
-            if lhs.isInputSupportedByCurrentBuild != rhs.isInputSupportedByCurrentBuild {
-                return lhs.isInputSupportedByCurrentBuild
-                    && !rhs.isInputSupportedByCurrentBuild
-            }
-            if lhs.isSupportedOnInstalledDevice != rhs.isSupportedOnInstalledDevice {
-                return lhs.isSupportedOnInstalledDevice
-                    && !rhs.isSupportedOnInstalledDevice
-            }
-            return lhs.audioCodec.displayName < rhs.audioCodec.displayName
-        }
-    }
-
-    private var generatedAtText: String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: report.generatedAt)
-    }
-
-    private func saveDeviceReport() {
-        do {
-            let freshReport = HW_CodecCapabilityProbe.makeReport()
-            let snapshot = HW_DeviceCodecReportStore.makeSnapshot(
-                report: freshReport,
-                routeSimulationSummary: HW_CodecRouteSimulator.summary(),
-                createdAt: freshReport.generatedAt
-            )
-            let fileURL = try HW_DeviceCodecReportStore.save(snapshot: snapshot)
-            report = freshReport
-            reportSaveMessage = ReportSaveMessage(
-                text: "Saved \(fileURL.lastPathComponent)",
-                isError: false
-            )
-            AppLogger.info(
-                "Device codec report saved",
-                category: .app,
-                metadata: [
-                    "file": fileURL.lastPathComponent,
-                    "model": freshReport.modelIdentifier
-                ]
-            )
-        } catch {
-            reportSaveMessage = ReportSaveMessage(
-                text: HomeErrorPresenter.cardDetail(
-                    summary: "The device report could not be saved.",
-                    recovery: "Try saving the report again from Help.",
-                    error: error
-                ),
-                isError: true
-            )
-            AppLogger.error(
-                "Device codec report save failed",
-                category: .app,
-                metadata: ["error": error.localizedDescription]
-            )
-        }
-    }
-
-    private struct ReportSaveMessage: Equatable {
-        var text: String
-        var isError: Bool
-    }
-}
-
-private struct DeviceVideoCodecCapabilityRow: View {
-    var capability: TaptionCodecHardwareCapability
-    var runtimeAvailability: TaptionLaunchInputRuntimeAvailability
-    var routeSelection: TaptionCodecRouteSelection
-
-    var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(capability.videoCodec.displayName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(titleColor)
-                    .lineLimit(1)
-
-                HStack(spacing: 6) {
-                    CodecSupportPill(
-                        label: "App",
-                        text: appSupportText,
-                        isActive: runtimeAvailability.isExecutableNow
-                    )
-                    CodecSupportPill(
-                        label: "Device",
-                        text: deviceSupportText,
-                        isActive: capability.isSupportedOnInstalledDevice
-                    )
-                }
-
-                Text(preferredPathSummary)
-                    .font(.caption)
-                    .foregroundStyle(detailColor)
-                    .lineLimit(2)
-            }
-
-            Spacer(minLength: 10)
-
-            CapabilityBadge(label: "Decode", value: capability.hardwareDecodeSupported, trueText: "HW", falseText: "SW")
-            CapabilityBadge(label: "Encode", value: capability.hardwareEncodeSupported, trueText: "HW", falseText: "SW")
-        }
-        .padding(10)
-        .background(rowBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-    }
-
-    private var preferredPathSummary: String {
-        switch runtimeAvailability {
-        case .nowHardware:
-            return "Current app input: \(routeSelection.displayTitle). Hardware path to H.265 output."
-        case .nowSoftware:
-            return "Current app input: \(routeSelection.displayTitle). Software path to H.265 output."
-        case .nowMixed:
-            return "Current app input: \(routeSelection.displayTitle). Mixed HW/SW path to H.265 output."
-        case .needsHardware:
-            return "Current app input: Needs Apple-native hardware for H.265 output on this device."
-        case .planned:
-            return "Roadmap input: H.265 output planned, not executable in this build."
-        case .unsupported:
-            break
-        }
-
-        switch (capability.hardwareDecodeSupported, capability.hardwareEncodeSupported) {
-        case (.some(true), .some(true)):
-            return "Device path: HW decode + HW encode"
-        case (.some(true), .some(false)):
-            return "Device path: HW decode + SW encode"
-        case (.some(false), .some(true)):
-            return "Device path: SW decode + HW encode"
-        case (.some(false), .some(false)):
-            return "Device path: SW only"
-        case (.some(true), .none):
-            return "Device path: HW decode. Encode probe unavailable"
-        case (.none, .some(true)):
-            return "Device path: HW encode. Decode probe unavailable"
-        default:
-            return capability.coreMediaCodecType == nil
-                ? "Device path: Software catalog only"
-                : "Device path: Probe unavailable"
-        }
-    }
-
-    private var appSupportText: String {
-        runtimeAvailability.displayName
-    }
-
-    private var deviceSupportText: String {
-        capability.isSupportedOnInstalledDevice ? "HW" : "No HW"
-    }
-
-    private var rowBackground: Color {
-        runtimeAvailability.isExecutableNow || capability.shouldHighlightInDeviceInfo
-            ? Color.white.opacity(0.045)
-            : Color.white.opacity(0.025)
-    }
-
-    private var titleColor: Color {
-        runtimeAvailability.isExecutableNow || capability.shouldHighlightInDeviceInfo
-            ? .white
-            : Color.white.opacity(0.42)
-    }
-
-    private var detailColor: Color {
-        runtimeAvailability.isExecutableNow || capability.shouldHighlightInDeviceInfo
-            ? Color.white.opacity(0.52)
-            : Color.white.opacity(0.32)
-    }
-}
-
-private struct DeviceAudioCodecCapabilityRow: View {
-    var capability: TaptionAudioCodecHardwareCapability
-
-    var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(capability.audioCodec.displayName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(titleColor)
-                    .lineLimit(1)
-
-                HStack(spacing: 6) {
-                    CodecSupportPill(
-                        label: "App",
-                        text: capability.isInputSupportedByCurrentBuild ? "Now" : "No",
-                        isActive: capability.isInputSupportedByCurrentBuild
-                    )
-                    CodecSupportPill(
-                        label: "Device",
-                        text: capability.isSupportedOnInstalledDevice ? "Native" : "No Native",
-                        isActive: capability.isSupportedOnInstalledDevice
-                    )
-                }
-
-                Text(preferredPathSummary)
-                    .font(.caption)
-                    .foregroundStyle(detailColor)
-                    .lineLimit(2)
-            }
-
-            Spacer(minLength: 10)
-
-            CapabilityBadge(
-                label: "Decode",
-                value: capability.nativeDecodeSupported,
-                trueText: "Native",
-                falseText: "SW"
-            )
-            CapabilityBadge(
-                label: "Encode",
-                value: capability.nativeEncodeSupported,
-                trueText: "Native",
-                falseText: "SW"
-            )
-        }
-        .padding(10)
-        .background(rowBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-    }
-
-    private var preferredPathSummary: String {
-        if capability.isInputSupportedByCurrentBuild {
-            return "Current app input: Supported now"
-        }
-
-        if capability.mp4CopySupported || capability.movCopySupported {
-            return "Device path: Copy \(copyTargets)"
-        }
-        if capability.nativeDecodeSupported && capability.nativeEncodeSupported {
-            return "Device path: Native decode + Native encode"
-        }
-        if capability.nativeDecodeSupported {
-            return "Device path: Native decode + SW encode"
-        }
-        if capability.nativeEncodeSupported {
-            return "Device path: SW decode + Native encode"
-        }
-        return "Device path: SW only"
-    }
-
-    private var copyTargets: String {
-        var containers: [String] = []
-        if capability.mp4CopySupported {
-            containers.append("MP4")
-        }
-        if capability.movCopySupported {
-            containers.append("MOV")
-        }
-        return containers.joined(separator: ", ")
-    }
-
-    private var rowBackground: Color {
-        capability.shouldHighlightInDeviceInfo ? Color.white.opacity(0.045) : Color.white.opacity(0.025)
-    }
-
-    private var titleColor: Color {
-        capability.shouldHighlightInDeviceInfo ? .white : Color.white.opacity(0.42)
-    }
-
-    private var detailColor: Color {
-        capability.shouldHighlightInDeviceInfo ? Color.white.opacity(0.52) : Color.white.opacity(0.32)
-    }
-}
-
-private struct CodecSupportPill: View {
-    var label: String
-    var text: String
-    var isActive: Bool
-
-    var body: some View {
-        Text("\(label) \(text)")
-            .font(.caption2.weight(.bold))
-            .foregroundStyle(isActive ? TaptionTheme.accent : Color.white.opacity(0.46))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(isActive ? TaptionTheme.accent.opacity(0.13) : Color.white.opacity(0.06))
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-    }
-}
-
-private struct CapabilityBadge: View {
-    var label: String
-    var value: Bool?
-    var trueText: String = "HW"
-    var falseText: String = "SW"
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Text(label)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(Color.white.opacity(0.54))
-
-            Text(text)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(color)
-        }
-        .frame(minWidth: 54)
-    }
-
-    private var text: String {
-        switch value {
-        case .some(true):
-            return trueText
-        case .some(false):
-            return falseText
-        case .none:
-            return "N/A"
-        }
-    }
-
-    private var color: Color {
-        switch value {
-        case .some(true):
-            return TaptionTheme.success
-        case .some(false):
-            return Color.white.opacity(0.66)
-        case .none:
-            return Color.white.opacity(0.42)
-        }
     }
 }
 

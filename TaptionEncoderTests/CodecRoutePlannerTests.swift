@@ -79,6 +79,19 @@ enum TaptionOptInProofs {
 //  files, split out of this file for size only. This part keeps the class
 //  declaration, the shared helpers and the defaultTestSuite exclusion lists.
 final class CodecRoutePlannerTests: XCTestCase {
+    /// These tests drive the player straight after a video is added. The app no longer opens it
+    /// on its own (playback waits for the play button), so the old behaviour is switched on here.
+    /// `testAddingAVideoDoesNotStartPlayback` checks the real default.
+    override func setUp() {
+        super.setUp()
+        HomeViewModel.presentsPreviewAfterAddingForTesting = true
+    }
+
+    override func tearDown() {
+        HomeViewModel.presentsPreviewAfterAddingForTesting = false
+        super.tearDown()
+    }
+
     override class var defaultTestSuite: XCTestSuite {
         var excludedMethodNames: Set<String> = []
         let environment = ProcessInfo.processInfo.environment

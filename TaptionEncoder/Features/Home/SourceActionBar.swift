@@ -12,7 +12,7 @@ struct SourceActionBar: View {
             HStack(spacing: 10) {
                 PrimaryActionButton(
                     title: "File",
-                    systemImage: "doc",
+                    systemImage: "doc.badge.plus",
                     isProminent: false,
                     isEnabled: canSelectSource,
                     height: controlHeight,
@@ -22,7 +22,7 @@ struct SourceActionBar: View {
 
                 PrimaryActionButton(
                     title: "Album",
-                    systemImage: "photo.on.rectangle",
+                    systemImage: "photo.badge.plus",
                     isProminent: false,
                     isEnabled: canSelectSource,
                     height: controlHeight,
@@ -32,7 +32,7 @@ struct SourceActionBar: View {
 
                 PrimaryActionButton(
                     title: "Folder",
-                    systemImage: "folder",
+                    systemImage: "folder.badge.plus",
                     isProminent: false,
                     isEnabled: canSelectSource,
                     height: controlHeight,

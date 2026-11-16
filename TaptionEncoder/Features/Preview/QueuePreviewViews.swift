@@ -689,10 +689,20 @@ private struct VLCQueueVideoPreviewView: View {
         .onChange(of: pipController?.isActive) { _, isActive in
             handlePictureInPictureActiveChange(isActive == true)
         }
+        .onChange(of: player.didReachEnd) { _, reachedEnd in
+            advanceToNextIfPlaybackFinished(reachedEnd: reachedEnd)
+        }
         .onDisappear {
             onPictureInPictureActiveChanged(false)
             shutdownPlayer()
         }
+    }
+
+    /// A folder or sibling playlist plays straight through: when a video reaches its end
+    /// (libVLC's end-of-media, not a stop from closing or switching), the next one starts.
+    private func advanceToNextIfPlaybackFinished(reachedEnd: Bool) {
+        guard reachedEnd, !didRequestShutdown, preview.playlist?.hasNext == true else { return }
+        nextItem()
     }
 
     @ViewBuilder

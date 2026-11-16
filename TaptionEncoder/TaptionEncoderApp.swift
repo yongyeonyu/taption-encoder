@@ -198,6 +198,7 @@ struct TaptionEncoderApp: App {
         AppLogger.info("Application init", category: .app)
         ProductAnalytics.start()
         #if DEBUG
+        LifetimeUnlock.applyDebugOverrideIfRequested()
         // The seeder replaces Documents/test video wholesale, so it must never run for users.
         TaptionTestVideoSeeder.seedBundledSamplesIntoDocuments()
         #endif
@@ -233,8 +234,7 @@ struct TaptionEncoderApp: App {
     }
 
     private var rootView: some View {
-        let view = HomeView()
-            .preferredColorScheme(.dark)
+        let view = ThemedHomeRoot()
 
         #if DEBUG
         return view.task {
@@ -243,6 +243,19 @@ struct TaptionEncoderApp: App {
         #else
         return view
         #endif
+    }
+}
+
+/// Gives system controls (toggles, sheets, alerts) the theme's accent, which turns gold with Pro.
+private struct ThemedHomeRoot: View {
+    @AppStorage(UserDefaultsLifetimeUnlockStore.key) private var isProUnlocked = false
+
+    var body: some View {
+        // Reading the flag makes this body re-run on a purchase, so the tint follows Pro.
+        let _ = isProUnlocked
+        HomeView()
+            .preferredColorScheme(.dark)
+            .tint(TaptionTheme.accent)
     }
 }
 

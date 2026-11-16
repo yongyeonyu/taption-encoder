@@ -69,6 +69,8 @@ struct HomeView: View {
     @State private var pendingPhotoLibrarySelection: PhotoLibrarySelection?
     @State private var choosesSinglePhotoVideo = false
     @State private var activeMenuSheet: HomeMenuSheet?
+    /// Unlimited (Pro): no ads, infinite Stars, gold theme. Follows the cached flag live.
+    @AppStorage(UserDefaultsLifetimeUnlockStore.key) private var isProUnlocked = false
     @State private var isOutputSizePopoverPresented = false
     @State private var isOutputSettingsPresented = false
     @State private var outputSizeDraftMB: Double?
@@ -100,14 +102,19 @@ struct HomeView: View {
 
             ZStack {
                 ZStack {
-                    TaptionTheme.appBackground
-                        .ignoresSafeArea()
+                    // Rebuilt when Pro changes so every colour switches theme at once. Only the
+                    // drawing is rebuilt: the view model and the queue live on `HomeView`.
+                    ZStack {
+                        TaptionTheme.appBackground
+                            .ignoresSafeArea()
 
-                    homeContent(
-                        metrics: metrics,
-                        reservesFailureLogArea: reservesFailureLogArea,
-                        showsPlaybackActions: !isFullScreenVideoPlaybackActive
-                    )
+                        homeContent(
+                            metrics: metrics,
+                            reservesFailureLogArea: reservesFailureLogArea,
+                            showsPlaybackActions: !isFullScreenVideoPlaybackActive
+                        )
+                    }
+                    .id(isProUnlocked)
 
                     if let preview = viewModel.miniPlayerPreview {
                         miniPlayerOverlay(
@@ -195,7 +202,8 @@ struct HomeView: View {
                 onConnectVideoFolders: { viewModel.connectVideoFolders($0) },
                 purchaseService: viewModel.purchaseService,
                 isFirstStarPurchase: viewModel.starWalletSnapshot.totalPurchased == 0,
-                onWalletChanged: { Task { await viewModel.refreshStarsIfNeeded() } }
+                onWalletChanged: { Task { await viewModel.refreshStarsIfNeeded() } },
+                onWatchAd: watchAdFromStarPromotion
             )
         }
         .sheet(isPresented: $isOutputSettingsPresented) {
@@ -290,6 +298,7 @@ struct HomeView: View {
             openDebugPreviewSampleIfRequested()
             openDebugSampleLibraryIfRequested()
             #endif
+            showLaunchStarPromotionIfDue()
             canRequestInitialFolderAccess = true
         }
         .videoFolderAccessRequest(
@@ -646,9 +655,36 @@ struct HomeView: View {
         endPhotosPickerAdSuppressionIfNeeded()
     }
 
-    private func watchAdFromStarBadge() {
+    /// The Star badge opens the same promotion as launch; the free ad is a button inside it.
+    private func openStarPromotionFromBadge() {
         AppLogger.info("Star badge tapped", category: .ui)
-        viewModel.watchAdForStar()
+        activeMenuSheet = .starPromotion
+    }
+
+    /// The rewarded ad can't present over a sheet, so the sheet closes first.
+    private func watchAdFromStarPromotion() {
+        AppLogger.info("Watch ad tapped in Star promotion", category: .ui)
+        activeMenuSheet = nil
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            viewModel.watchAdForStar()
+        }
+    }
+
+    /// Once a day at launch, like other paid apps. Skipped while a file handed over at launch
+    /// is open, while anything is busy, for Unlimited owners and under XCTest.
+    private func showLaunchStarPromotionIfDue() {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+              activeMenuSheet == nil,
+              viewModel.activePreview == nil,
+              !viewModel.state.isBusy else { return }
+        let schedule = StarPromotionSchedule()
+        guard schedule.shouldShow(
+            isUnlimited: LifetimeUnlock.isActive,
+            hasStore: viewModel.purchaseService != nil
+        ) else { return }
+        schedule.markShown()
+        activeMenuSheet = .starPromotion
     }
 
     private func resetHome() {
@@ -1046,6 +1082,13 @@ struct HomeView: View {
                 } label: {
                     Label("Battery Settings", systemImage: "battery.100percent")
                 }
+
+                Button {
+                    activeMenuSheet = .openSourceLicenses
+                } label: {
+                    Label("Open Source Licenses", systemImage: "doc.text")
+                }
+                .accessibilityIdentifier("menu.openSourceLicenses")
                 Divider()
                 Button(action: resetHome) {
                     Label("Reset", systemImage: "arrow.counterclockwise")
@@ -1085,29 +1128,33 @@ struct HomeView: View {
 
     private func starBalanceButton(metrics: HomeLayoutMetrics) -> some View {
         Button {
-            watchAdFromStarBadge()
+            openStarPromotionFromBadge()
         } label: {
             HStack(spacing: 6 * metrics.contentScale) {
                 Image(systemName: "star.fill")
                     .font(.system(size: max(13, metrics.headerIconSize - 3), weight: .semibold))
                     .foregroundStyle(TaptionTheme.reward)
 
-                Text(viewModel.starBalanceDisplayText)
-                    .font(Font.subheadline.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(TaptionTheme.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                if isProUnlocked {
+                    Image(systemName: "infinity")
+                        .font(.system(size: max(15, metrics.headerIconSize - 1), weight: .bold))
+                        .foregroundStyle(TaptionTheme.reward)
+                        .accessibilityIdentifier("home.starBadge.unlimited")
+                } else {
+                    Text(viewModel.starBalanceDisplayText)
+                        .font(Font.subheadline.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(TaptionTheme.primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
 
-                Rectangle()
-                    .fill(TaptionTheme.strongBorder)
-                    .frame(width: 1, height: 20 * metrics.contentScale)
+                    Rectangle()
+                        .fill(TaptionTheme.strongBorder)
+                        .frame(width: 1, height: 20 * metrics.contentScale)
 
-                Label(starBadgeActionText, systemImage: "play.rectangle.fill")
-                    .labelStyle(.titleAndIcon)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(TaptionTheme.accent)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: max(13, metrics.headerIconSize - 3), weight: .semibold))
+                        .foregroundStyle(TaptionTheme.accent)
+                }
             }
             .padding(.horizontal, 12 * metrics.contentScale)
             .frame(minHeight: 44)
@@ -1118,17 +1165,8 @@ struct HomeView: View {
         .background(TaptionTheme.elevatedSurface)
         .clipShape(Capsule())
         .overlay(Capsule().stroke(TaptionTheme.focusBorder, lineWidth: 1))
-        .accessibilityLabel("Watch Ad for Star. Balance \(viewModel.starBalanceDisplayText)")
-    }
-
-    /// The ad button used to print "Watch Ad (+1 Star)" over two lines. The star is already
-    /// beside it, so the ready state only needs the reward.
-    private var starBadgeActionText: String {
-        switch viewModel.watchAdButtonTitle {
-        case "Watch Ad (+1 Star)": return "+1"
-        case "Ad Loading": return "Loading"
-        default: return viewModel.watchAdButtonTitle
-        }
+        .accessibilityLabel(isProUnlocked ? "Unlimited Stars" : "Get Stars. Balance \(viewModel.starBalanceDisplayText)")
+        .accessibilityIdentifier("home.starBadge")
     }
 
     private func outputDisclosure(metrics: HomeLayoutMetrics) -> some View {

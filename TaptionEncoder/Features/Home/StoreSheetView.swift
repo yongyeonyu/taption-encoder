@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 
 /// Drives the store sheet. Shows only products the App Store actually returned,
@@ -11,6 +12,8 @@ final class StoreViewModel: ObservableObject {
     @Published private(set) var isRestoring = false
     @Published private(set) var message: String?
     @Published private(set) var isUnlocked: Bool
+    @Published private(set) var refundablePurchases: [RefundablePurchase] = []
+    @Published private(set) var isLoadingRefunds = false
 
     /// Whether the first-purchase bonus is still available. Only then is it advertised.
     let isFirstStarPurchase: Bool
@@ -29,13 +32,20 @@ final class StoreViewModel: ObservableObject {
         self.isUnlocked = LifetimeUnlock.isActive
     }
 
-    /// Pro owners have unlimited Stars, so Star packs would buy nothing.
+    /// Unlimited first, then Star packs from small to large. Unlimited owners see no packs.
     var visibleProducts: [StoreProductInfo] {
-        isUnlocked ? [] : products
+        guard !isUnlocked else { return [] }
+        return products.sorted { lhs, rhs in
+            Self.displayOrder(lhs.product) < Self.displayOrder(rhs.product)
+        }
     }
 
     var isStoreUnavailable: Bool {
         !isLoading && products.isEmpty
+    }
+
+    static func displayOrder(_ product: StoreProduct) -> Int {
+        product == .lifetimeUnlock ? -1 : product.baseStarCount
     }
 
     func load() async {
@@ -56,8 +66,10 @@ final class StoreViewModel: ObservableObject {
             switch try await service.purchase(product) {
             case .starsGranted(let count):
                 message = count > 0 ? "\(count) Stars added." : nil
+            case .starsRevoked:
+                message = nil
             case .lifetimeUnlocked:
-                message = "Pro unlocked. Ads are off and Stars are unlimited."
+                message = "Unlimited is active. Ads are off and Stars are unlimited."
             case .pending:
                 message = "Purchase is waiting for approval."
             case .cancelled:
@@ -76,21 +88,47 @@ final class StoreViewModel: ObservableObject {
         defer { isRestoring = false }
         do {
             let owned = try await service.restorePurchases()
-            message = owned ? "Pro restored." : "No previous Pro purchase was found."
+            message = owned ? "Unlimited restored." : "No previous Unlimited purchase was found."
         } catch {
             message = error.localizedDescription
         }
         isUnlocked = LifetimeUnlock.isActive
         onWalletChanged()
     }
+
+    func loadRefundablePurchases() async {
+        guard let service else { return }
+        isLoadingRefunds = true
+        refundablePurchases = await service.refundablePurchases()
+        isLoadingRefunds = false
+    }
+
+    /// Apple decides the refund; the wallet change arrives later as a revoked transaction.
+    func refundRequestFinished(_ result: Result<StoreKit.Transaction.RefundRequestStatus, StoreKit.Transaction.RefundRequestError>) {
+        switch result {
+        case .success(.success):
+            message = "Refund requested. Apple will email you the result."
+        case .success:
+            message = nil
+        case .failure(let error):
+            message = error.localizedDescription
+        }
+        onWalletChanged()
+    }
 }
 
+/// The store, used three ways: the menu's Store, the daily launch promotion and the Star badge.
 struct StoreSheetView: View {
     @StateObject private var model: StoreViewModel
+    private let showsPromotionHeader: Bool
+    private let onWatchAd: (() -> Void)?
+    @State private var isRefundListPresented = false
 
     init(
         service: PurchaseServing?,
         isFirstStarPurchase: Bool = true,
+        showsPromotionHeader: Bool = false,
+        onWatchAd: (() -> Void)? = nil,
         onWalletChanged: @escaping () -> Void = {}
     ) {
         _model = StateObject(wrappedValue: StoreViewModel(
@@ -98,13 +136,18 @@ struct StoreSheetView: View {
             isFirstStarPurchase: isFirstStarPurchase,
             onWalletChanged: onWalletChanged
         ))
+        self.showsPromotionHeader = showsPromotionHeader
+        self.onWatchAd = onWatchAd
     }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
+                if showsPromotionHeader {
+                    promotionHeader
+                }
                 if model.isUnlocked {
-                    Label("Pro is active. Ads are off and Stars are unlimited.", systemImage: "checkmark.seal.fill")
+                    Label("Unlimited is active. Ads are off and Stars are unlimited.", systemImage: "checkmark.seal.fill")
                         .foregroundStyle(TaptionTheme.accent)
                         .accessibilityIdentifier("store.proActive")
                 }
@@ -120,6 +163,12 @@ struct StoreSheetView: View {
                     }
                     .accessibilityIdentifier("store.retry")
                 }
+                if !model.isUnlocked, model.isFirstStarPurchase, !model.visibleProducts.isEmpty {
+                    Label("First Star purchase: +10 bonus Stars on any pack", systemImage: "gift.fill")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(TaptionTheme.reward)
+                        .accessibilityIdentifier("store.firstPurchaseBonus")
+                }
                 ForEach(model.visibleProducts) { info in
                     productRow(info)
                 }
@@ -127,6 +176,14 @@ struct StoreSheetView: View {
                     Text(message)
                         .font(.footnote)
                         .foregroundStyle(TaptionTheme.primaryText)
+                }
+                if let onWatchAd, !model.isUnlocked {
+                    Button(action: onWatchAd) {
+                        Label("Watch Ad for 1 Star", systemImage: "play.rectangle.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("store.watchAd")
                 }
                 Button {
                     Task { await model.restore() }
@@ -137,27 +194,58 @@ struct StoreSheetView: View {
                 .buttonStyle(.bordered)
                 .disabled(model.isRestoring)
                 .accessibilityIdentifier("store.restore")
-                Text("Stars are used to convert videos. Watching an ad still earns a free Star.")
-                    .font(.footnote)
-                    .foregroundStyle(TaptionTheme.mutedText)
+                policyFooter
             }
             .padding(20)
         }
         .task { await model.load() }
+        .sheet(isPresented: $isRefundListPresented) {
+            RefundRequestListView(model: model)
+        }
+    }
+
+    private var promotionHeader: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Get Stars", systemImage: "star.fill")
+                .font(.title2.weight(.bold))
+                .foregroundStyle(TaptionTheme.reward)
+            Text("One Star converts one video. Go Unlimited to remove ads and never count Stars again.")
+                .font(.subheadline)
+                .foregroundStyle(TaptionTheme.mutedText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityIdentifier("store.promotion")
+    }
+
+    private var policyFooter: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Restore Purchases brings back Unlimited on this Apple ID. Star packs are used up as you convert and are not restored.")
+            Text("Refunds are decided by Apple. When a Star pack is refunded, only its unused Stars are removed; Stars you already used stay used. Refunding Unlimited turns ads back on.")
+            Button("Request a Refund") {
+                isRefundListPresented = true
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(TaptionTheme.accent)
+            .accessibilityIdentifier("store.requestRefund")
+        }
+        .font(.footnote)
+        .foregroundStyle(TaptionTheme.mutedText)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func productRow(_ info: StoreProductInfo) -> some View {
-        Button {
+        let isUnlimited = info.product == .lifetimeUnlock
+        return Button {
             Task { await model.buy(info.product) }
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title(for: info.product))
+                    Text(Self.title(for: info.product))
                         .font(.headline)
                         .foregroundStyle(TaptionTheme.primaryText)
-                    Text(detail(for: info.product))
+                    Text(Self.detail(for: info.product))
                         .font(.footnote)
-                        .foregroundStyle(TaptionTheme.mutedText)
+                        .foregroundStyle(isUnlimited ? TaptionTheme.reward : TaptionTheme.mutedText)
                 }
                 Spacer()
                 if model.busyProduct == info.product {
@@ -170,25 +258,106 @@ struct StoreSheetView: View {
             }
             .padding(16)
             .background(TaptionTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+            .overlay {
+                if isUnlimited {
+                    RoundedRectangle(cornerRadius: 14).stroke(TaptionTheme.reward, lineWidth: 1.5)
+                }
+            }
         }
         .buttonStyle(.plain)
         .disabled(model.busyProduct != nil)
         .accessibilityIdentifier("store.product.\(info.product.rawValue)")
     }
 
-    private func title(for product: StoreProduct) -> String {
+    static func title(for product: StoreProduct) -> String {
         switch product {
-        case .lifetimeUnlock: return "Pro Lifetime"
-        case .stars20: return "20 Stars"
-        case .stars100: return "100 Stars"
+        case .lifetimeUnlock: return "Unlimited"
+        default: return "\(product.baseStarCount) Stars"
         }
     }
 
-    private func detail(for product: StoreProduct) -> String {
+    /// Savings are against the 10-pack's per-Star price ($0.99 / 10).
+    static func detail(for product: StoreProduct) -> String {
         switch product {
-        case .lifetimeUnlock: return "No ads, unlimited Stars, one payment"
-        case .stars20: return model.isFirstStarPurchase ? "+10 bonus Stars if this is your first Star purchase" : "For video conversion"
-        case .stars100: return "Best value per Star"
+        case .lifetimeUnlock: return "Best value: no ads, unlimited Stars, one payment"
+        case .stars10: return "Try it out"
+        case .stars50: return "Save 40%"
+        case .stars100: return "Save 50%"
         }
+    }
+}
+
+/// Lists purchases Apple can still refund and opens Apple's own refund request sheet for one.
+private struct RefundRequestListView: View {
+    @ObservedObject var model: StoreViewModel
+    @State private var selectedTransactionID: UInt64?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if model.isLoadingRefunds {
+                    ProgressView()
+                } else if model.refundablePurchases.isEmpty {
+                    Text("No purchases to refund were found for this Apple ID.")
+                        .foregroundStyle(TaptionTheme.mutedText)
+                }
+                ForEach(model.refundablePurchases) { purchase in
+                    Button {
+                        selectedTransactionID = purchase.transactionID
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(StoreSheetView.title(for: purchase.product))
+                            Text(purchase.purchaseDate.formatted(date: .abbreviated, time: .shortened))
+                                .font(.caption)
+                                .foregroundStyle(TaptionTheme.mutedText)
+                        }
+                    }
+                    .accessibilityIdentifier("store.refund.\(purchase.transactionID)")
+                }
+                Section {
+                    Text("Only unused Stars from a refunded pack are removed.")
+                        .font(.footnote)
+                        .foregroundStyle(TaptionTheme.mutedText)
+                }
+            }
+            .navigationTitle("Request a Refund")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .task { await model.loadRefundablePurchases() }
+            .refundRequestSheet(
+                for: selectedTransactionID ?? 0,
+                isPresented: Binding(
+                    get: { selectedTransactionID != nil },
+                    set: { if !$0 { selectedTransactionID = nil } }
+                )
+            ) { result in
+                model.refundRequestFinished(result)
+                Task { await model.loadRefundablePurchases() }
+            }
+        }
+    }
+}
+
+/// The launch promotion shows at most once per calendar day, never to Unlimited owners,
+/// and never when the store can't sell anything.
+struct StarPromotionSchedule {
+    static let lastShownKey = "store.starPromotion.lastShownAt"
+
+    var defaults: UserDefaults = .standard
+    var calendar: Calendar = .current
+
+    func shouldShow(now: Date = Date(), isUnlimited: Bool, hasStore: Bool) -> Bool {
+        guard hasStore, !isUnlimited else { return false }
+        guard let lastShown = defaults.object(forKey: Self.lastShownKey) as? Date else { return true }
+        return !calendar.isDate(lastShown, inSameDayAs: now)
+    }
+
+    func markShown(now: Date = Date()) {
+        defaults.set(now, forKey: Self.lastShownKey)
     }
 }

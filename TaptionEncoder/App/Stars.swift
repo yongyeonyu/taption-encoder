@@ -8,6 +8,8 @@ enum StarLedgerEventKind: String, Codable, Equatable {
     case encodingStart
     case failureRefund
     case purchase
+    /// Stars taken back after the App Store refunded a pack. Only the unused part is removed.
+    case purchaseRefund
 }
 
 struct StarLedgerEvent: Identifiable, Codable, Equatable {
@@ -43,12 +45,16 @@ struct StarWalletSnapshot: Codable, Equatable {
     /// App Store transactions already credited. Written in the same save as the Stars they added,
     /// so a redelivered or concurrent transaction can never be credited twice.
     var creditedTransactionIDs: [UInt64] = []
+    /// Stars each purchase added, keyed by transaction id, so a refund knows what it may take back.
+    var purchaseGrants: [String: Int] = [:]
+    /// Refunds already applied, so a redelivered revocation takes Stars back only once.
+    var revokedTransactionIDs: [UInt64] = []
 
     static let creditedTransactionLimit = 2_000
 
     private enum CodingKeys: String, CodingKey {
         case balance, totalEarned, totalSpent, totalPurchased, sequence, lastUpdatedAt, events
-        case creditedTransactionIDs
+        case creditedTransactionIDs, purchaseGrants, revokedTransactionIDs
     }
 
     static let empty = StarWalletSnapshot(
@@ -81,6 +87,8 @@ extension StarWalletSnapshot {
         lastUpdatedAt = try container.decode(Date.self, forKey: .lastUpdatedAt)
         events = try container.decode([StarLedgerEvent].self, forKey: .events)
         creditedTransactionIDs = try container.decodeIfPresent([UInt64].self, forKey: .creditedTransactionIDs) ?? []
+        purchaseGrants = try container.decodeIfPresent([String: Int].self, forKey: .purchaseGrants) ?? [:]
+        revokedTransactionIDs = try container.decodeIfPresent([UInt64].self, forKey: .revokedTransactionIDs) ?? []
     }
 
     /// Applies one purchase unless its transaction was already credited. Returns the Stars added.
@@ -96,11 +104,33 @@ extension StarWalletSnapshot {
         }
         balance += count
         totalPurchased += count
+        purchaseGrants[String(transactionID)] = count
         sequence += 1
         lastUpdatedAt = now
         events.append(StarLedgerEvent(kind: .purchase, delta: count, note: product.rawValue, createdAt: now))
         events = Array(events.suffix(120))
         return count
+    }
+
+    /// Applies an App Store refund of a Star pack: takes back only what is still unused,
+    /// so the balance never goes below zero. Returns the Stars removed (0 if already applied).
+    mutating func revokePurchase(transactionID: UInt64, at now: Date) -> Int {
+        guard !revokedTransactionIDs.contains(transactionID) else {
+            return 0
+        }
+        revokedTransactionIDs.append(transactionID)
+        revokedTransactionIDs = Array(revokedTransactionIDs.suffix(Self.creditedTransactionLimit))
+        let granted = purchaseGrants.removeValue(forKey: String(transactionID)) ?? 0
+        let removed = min(granted, max(balance, 0))
+        guard removed > 0 else {
+            return 0
+        }
+        balance -= removed
+        sequence += 1
+        lastUpdatedAt = now
+        events.append(StarLedgerEvent(kind: .purchaseRefund, delta: -removed, note: "app_store_refund", createdAt: now))
+        events = Array(events.suffix(120))
+        return removed
     }
 }
 
@@ -123,6 +153,8 @@ protocol StarWalletManaging {
     /// Credits one App Store transaction exactly once, first-purchase bonus included.
     /// Counted in `totalPurchased`, not `totalEarned`. Returns the Stars added (0 if already credited).
     func creditPurchase(product: StoreProduct, transactionID: UInt64) async throws -> Int
+    /// Applies an App Store refund: removes the refunded pack's Stars that are still unused.
+    func revokePurchase(transactionID: UInt64) async throws -> Int
 }
 
 protocol StarEarningServing {
@@ -211,6 +243,10 @@ actor FakeStarWalletStore: StarWalletManaging {
 
     func creditPurchase(product: StoreProduct, transactionID: UInt64) async throws -> Int {
         snapshot.creditPurchase(product: product, transactionID: transactionID, at: clock())
+    }
+
+    func revokePurchase(transactionID: UInt64) async throws -> Int {
+        snapshot.revokePurchase(transactionID: transactionID, at: clock())
     }
 
     @discardableResult
@@ -458,6 +494,14 @@ actor StarWalletStore: StarWalletManaging {
         try persist(snapshot)
         cachedSnapshot = snapshot
         return count
+    }
+
+    func revokePurchase(transactionID: UInt64) async throws -> Int {
+        var snapshot = try loadedSnapshot()
+        let removed = snapshot.revokePurchase(transactionID: transactionID, at: clock())
+        try persist(snapshot)
+        cachedSnapshot = snapshot
+        return removed
     }
 
     private func mutate(

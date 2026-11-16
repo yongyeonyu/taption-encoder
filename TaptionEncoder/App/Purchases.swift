@@ -2,32 +2,44 @@ import Foundation
 import StoreKit
 
 /// The three in-app purchases. Identifiers must match App Store Connect and `Products.storekit`.
+/// Prices are set in App Store Connect: 10 $0.99, 50 $2.99, 100 $4.99, unlimited $9.99.
 enum StoreProduct: String, CaseIterable, Sendable {
-    case stars20 = "com.taption.encoder.stars.20"
+    case stars10 = "com.taption.encoder.stars.10"
+    case stars50 = "com.taption.encoder.stars.50"
     case stars100 = "com.taption.encoder.stars.100"
     case lifetimeUnlock = "com.taption.encoder.unlock.lifetime"
 
     /// Stars a single purchase adds to the wallet. The lifetime unlock adds none: it removes the need.
     var baseStarCount: Int {
         switch self {
-        case .stars20: return 20
+        case .stars10: return 10
+        case .stars50: return 50
         case .stars100: return 100
         case .lifetimeUnlock: return 0
         }
     }
+
+    static let starPacks: [StoreProduct] = allCases.filter { $0.baseStarCount > 0 }
 }
 
 enum PurchaseGrantPolicy {
-    /// Extra Stars on the very first Star purchase, to lower the first-payment hurdle.
+    /// Extra Stars on the very first Star purchase, whichever pack it is.
     static let firstPurchaseBonus = 10
 
-    /// Only the 20-pack carries the bonus, so the 100-pack stays the better per-Star price.
     static func starsToGrant(for product: StoreProduct, totalPurchasedBefore: Int) -> Int {
         guard product.baseStarCount > 0 else { return 0 }
         let isFirstStarPurchase = totalPurchasedBefore <= 0
-        let bonus = (product == .stars20 && isFirstStarPurchase) ? firstPurchaseBonus : 0
-        return product.baseStarCount + bonus
+        return product.baseStarCount + (isFirstStarPurchase ? firstPurchaseBonus : 0)
     }
+}
+
+/// A past purchase the user can ask Apple to refund from the store sheet.
+struct RefundablePurchase: Identifiable, Equatable, Sendable {
+    let transactionID: UInt64
+    let product: StoreProduct
+    let purchaseDate: Date
+
+    var id: UInt64 { transactionID }
 }
 
 /// Whether the lifetime unlock is owned. Read synchronously by ad code and the encoding start path,
@@ -64,7 +76,29 @@ enum LifetimeUnlock {
     static var isActive: Bool {
         store.isUnlocked
     }
+
+    #if DEBUG
+    static let debugForceLaunchArgument = "--taption-debug-pro"
+
+    /// Debug builds only: launch with `--taption-debug-pro` to see Unlimited (no ads, infinite
+    /// Stars, gold theme) without a purchase. The App Store's entitlement scan can't turn it off.
+    static func applyDebugOverrideIfRequested(arguments: [String] = ProcessInfo.processInfo.arguments) {
+        guard arguments.contains(debugForceLaunchArgument) else { return }
+        store = DebugForcedLifetimeUnlockStore()
+        UserDefaultsLifetimeUnlockStore.shared.setUnlocked(true)
+    }
+    #endif
 }
+
+#if DEBUG
+private struct DebugForcedLifetimeUnlockStore: LifetimeUnlockStoring {
+    var isUnlocked: Bool { true }
+    /// Keeps the cached flag on, because banners read it directly through `@AppStorage`.
+    func setUnlocked(_ unlocked: Bool) {
+        UserDefaultsLifetimeUnlockStore.shared.setUnlocked(true)
+    }
+}
+#endif
 
 extension Notification.Name {
     /// Posted after a transaction that arrived outside a purchase call (Ask to Buy, refund,
@@ -82,6 +116,8 @@ struct StoreProductInfo: Identifiable, Equatable, Sendable {
 
 enum PurchaseOutcome: Equatable, Sendable {
     case starsGranted(Int)
+    /// A refunded Star pack: the unused Stars that were taken back.
+    case starsRevoked(Int)
     case lifetimeUnlocked
     case pending
     case cancelled
@@ -108,6 +144,8 @@ protocol PurchaseServing: Sendable {
     func restorePurchases() async throws -> Bool
     /// Starts listening for transactions that arrive outside a purchase call (Ask to Buy, refunds).
     func startObservingTransactions() async
+    /// Purchases not yet refunded, newest first, for "Request a Refund".
+    func refundablePurchases() async -> [RefundablePurchase]
 }
 
 /// Applies one verified transaction to local state. Split from StoreKit so it can be tested.
@@ -124,10 +162,11 @@ struct PurchaseFulfillment: Sendable {
             unlockStore.setUnlocked(!isRevoked)
             return isRevoked ? .cancelled : .lifetimeUnlocked
         }
-        // A refunded Star pack keeps its Stars: they may already be spent, and StoreKit
-        // does not let the app take consumables back.
+        // Refund policy: Apple refunds the payment; the app takes back only the pack's
+        // Stars that are still unused. Spent Stars stay spent and the balance never goes negative.
         guard !isRevoked else {
-            return .starsGranted(0)
+            let removed = try await walletStore.revokePurchase(transactionID: transactionID)
+            return .starsRevoked(removed)
         }
         // The wallet checks and records the transaction in the same save, so a redelivery
         // after a crash, or two deliveries at once, credit it only once.
@@ -191,6 +230,22 @@ actor StoreKitPurchaseService: PurchaseServing {
     func restorePurchases() async throws -> Bool {
         try await AppStore.sync()
         return await refreshLifetimeEntitlement()
+    }
+
+    /// Needs `SKIncludeConsumableInAppPurchaseHistory` in Info.plist, or finished Star packs are missing.
+    func refundablePurchases() async -> [RefundablePurchase] {
+        var purchases: [RefundablePurchase] = []
+        for await result in Transaction.all {
+            guard case .verified(let transaction) = result,
+                  transaction.revocationDate == nil,
+                  let product = StoreProduct(rawValue: transaction.productID) else { continue }
+            purchases.append(RefundablePurchase(
+                transactionID: transaction.id,
+                product: product,
+                purchaseDate: transaction.purchaseDate
+            ))
+        }
+        return purchases.sorted { $0.purchaseDate > $1.purchaseDate }
     }
 
     func startObservingTransactions() async {
@@ -267,7 +322,17 @@ actor FakePurchaseService: PurchaseServing {
 
     func loadProducts() async -> [StoreProductInfo] {
         StoreProduct.allCases.map {
-            StoreProductInfo(product: $0, displayName: $0.rawValue, displayPrice: "$0.00")
+            StoreProductInfo(product: $0, displayName: $0.rawValue, displayPrice: Self.listPrice($0))
+        }
+    }
+
+    /// The App Store Connect list price, so fake-store screenshots match the real store.
+    static func listPrice(_ product: StoreProduct) -> String {
+        switch product {
+        case .stars10: return "$0.99"
+        case .stars50: return "$2.99"
+        case .stars100: return "$4.99"
+        case .lifetimeUnlock: return "$9.99"
         }
     }
 
@@ -285,4 +350,6 @@ actor FakePurchaseService: PurchaseServing {
     }
 
     func startObservingTransactions() async {}
+
+    func refundablePurchases() async -> [RefundablePurchase] { [] }
 }
