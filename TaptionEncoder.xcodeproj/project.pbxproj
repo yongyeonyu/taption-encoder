@@ -98,6 +98,7 @@
 		7A2B3C4D5E6F701000000018 /* SW_FFmpegCodecCommandPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B3C4D5E6F701000000118 /* SW_FFmpegCodecCommandPlanner.swift */; };
 		7A2B3C4D5E6F701000000019 /* HW_DeviceCodecReportStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B3C4D5E6F701000000119 /* HW_DeviceCodecReportStore.swift */; };
 		7A2B3C4D5E6F701000000020 /* SW_FFmpegCommandExecutor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B3C4D5E6F701000000120 /* SW_FFmpegCommandExecutor.swift */; };
+		9EF859E1B60D0EC8DD28AF98 /* SW_FFmpegDecodeBridgeTranscoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E97FF467249615F3E9D9522 /* SW_FFmpegDecodeBridgeTranscoder.swift */; };
 		7A2B3C4D5E6F701000000021 /* HW_AppleHEVCCodecAlgorithm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B3C4D5E6F701000000121 /* HW_AppleHEVCCodecAlgorithm.swift */; };
 		87A2441498D54AD39173042A /* EncodingLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25F139C19A60E48CE49E88B2 /* EncodingLiveActivityAttributes.swift */; };
 		8A2B3C4D5E6F701000000001 /* CodecRoutePlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2B3C4D5E6F701000000101 /* CodecRoutePlannerTests.swift */; };
@@ -267,6 +268,7 @@
 		7A2B3C4D5E6F701000000118 /* SW_FFmpegCodecCommandPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SW_FFmpegCodecCommandPlanner.swift; sourceTree = "<group>"; };
 		7A2B3C4D5E6F701000000119 /* HW_DeviceCodecReportStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HW_DeviceCodecReportStore.swift; sourceTree = "<group>"; };
 		7A2B3C4D5E6F701000000120 /* SW_FFmpegCommandExecutor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SW_FFmpegCommandExecutor.swift; sourceTree = "<group>"; };
+		9E97FF467249615F3E9D9522 /* SW_FFmpegDecodeBridgeTranscoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SW_FFmpegDecodeBridgeTranscoder.swift"; sourceTree = "<group>"; };
 		7A2B3C4D5E6F701000000121 /* HW_AppleHEVCCodecAlgorithm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HW_AppleHEVCCodecAlgorithm.swift; sourceTree = "<group>"; };
 		8A2B3C4D5E6F701000000100 /* TaptionEncoderTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TaptionEncoderTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		8A2B3C4D5E6F701000000101 /* CodecRoutePlannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodecRoutePlannerTests.swift; sourceTree = "<group>"; };
@@ -682,6 +684,7 @@
 				7A2B3C4D5E6F701000000114 /* SW_UniversalCodecTranscodeAlgorithm.swift */,
 				7A2B3C4D5E6F701000000118 /* SW_FFmpegCodecCommandPlanner.swift */,
 				7A2B3C4D5E6F701000000120 /* SW_FFmpegCommandExecutor.swift */,
+				9E97FF467249615F3E9D9522 /* SW_FFmpegDecodeBridgeTranscoder.swift */,
 				7A2B3C4D5E6F701000000302 /* Audio */,
 				7A2B3C4D5E6F701000000301 /* AV1 */,
 			);
@@ -1037,6 +1040,7 @@
 				7A2B3C4D5E6F701000000017 /* SW_UniversalAudioCodecTranscodeAlgorithm.swift in Sources */,
 				7A2B3C4D5E6F701000000018 /* SW_FFmpegCodecCommandPlanner.swift in Sources */,
 				7A2B3C4D5E6F701000000020 /* SW_FFmpegCommandExecutor.swift in Sources */,
+				9EF859E1B60D0EC8DD28AF98 /* SW_FFmpegDecodeBridgeTranscoder.swift in Sources */,
 				87A2441498D54AD39173042A /* EncodingLiveActivityAttributes.swift in Sources */,
 				F302F927F6EAD26A3B0879EA /* EncodingLiveActivityCoordinator.swift in Sources */,
 			);
