@@ -3,7 +3,7 @@
 How a build gets from `main` to App Store review. Written from the 1.1.14 (57) run on 2026-10-26,
 with the measured numbers from that run rather than estimates.
 
-Status (2026-11-16): **1.1.15 (58) uploaded**; build 59 is planned to add the in-app purchases (§6).
+Status (2026-11-16): **1.1.15 (59) uploaded to TestFlight** with the in-app purchases (§6) and PostHog diagnostics; not submitted for review.
 Last released: 1.1.14 (57), approved 2026-10-27.
 
 **Every outward-facing step — archive for distribution, upload, editing the App Store Connect record,
