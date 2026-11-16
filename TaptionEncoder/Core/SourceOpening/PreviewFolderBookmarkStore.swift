@@ -4,20 +4,27 @@ import Foundation
 struct PreviewFolderBookmarkStore {
     static let key = "preview.authorizedFolderBookmarks"
     struct Resolution { var url: URL; var isStale: Bool }
+    /// `missing` is the only outcome that deletes a grant. An unplugged USB drive or an
+    /// unreachable SMB share is `unavailable`: the bookmark stays and comes back later.
+    enum Outcome { case resolved(Resolution), missing, unavailable }
     var defaults: UserDefaults
-    var resolve: (Data) -> Resolution? = { data in
+    var resolve: (Data) -> Outcome = { data in
         var stale = false
-        guard let url = try? URL(resolvingBookmarkData: data, options: [.withoutUI],
-                                relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
-        return Resolution(url: url, isStale: stale)
+        do {
+            let url = try URL(resolvingBookmarkData: data, options: [.withoutUI],
+                              relativeTo: nil, bookmarkDataIsStale: &stale)
+            return .resolved(Resolution(url: url, isStale: stale))
+        } catch {
+            return PreviewFolderBookmarkStore.outcome(for: error, bookmark: data)
+        }
     }
     var create: (URL) -> Data? = { try? $0.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) }
 
     func folders(containing file: URL) -> [URL] {
-        reconciled().filter { MediaFileIdentity.folder($0.1, contains: file) }.map { $0.1 }
+        authorizedFolders().filter { MediaFileIdentity.folder($0, contains: file) }
     }
 
-    func authorizedFolders() -> [URL] { reconciled().map { $0.1 } }
+    func authorizedFolders() -> [URL] { reconciled().compactMap { $0.1 } }
 
     @discardableResult
     func remember(_ folder: URL) -> Bool {
@@ -36,22 +43,46 @@ struct PreviewFolderBookmarkStore {
             guard let bookmark = create(folder) else { return false }
             bookmarks.append(bookmark)
         }
-        let other = reconciled().filter { !paths.contains(MediaFileIdentity.canonicalURL($0.1)) }.map { $0.0 }
+        let other = reconciled().filter { entry in
+            entry.1.map { !paths.contains(MediaFileIdentity.canonicalURL($0)) } ?? true
+        }.map { $0.0 }
         defaults.set(bookmarks + other, forKey: Self.key)
         return true
     }
 
-    private func reconciled() -> [(Data, URL)] {
+    /// Only a definitive "no such file" on a volume that is itself reachable deletes a grant.
+    static func outcome(for error: Error, bookmark: Data) -> Outcome {
+        let nsError = error as NSError
+        let missingCodes = [NSFileNoSuchFileError, NSFileReadNoSuchFileError]
+        guard nsError.domain == NSCocoaErrorDomain, missingCodes.contains(nsError.code) else {
+            return .unavailable
+        }
+        let values = URL.resourceValues(forKeys: [.volumeURLKey], fromBookmarkData: bookmark)
+        guard let volume = values?.volume else { return .missing }
+        let volumeReachable = (try? volume.checkResourceIsReachable()) ?? false
+        return volumeReachable ? .missing : .unavailable
+    }
+
+    /// Unavailable grants keep their original data and resolve to no URL.
+    private func reconciled() -> [(Data, URL?)] {
         let stored = defaults.array(forKey: Self.key) as? [Data] ?? []
         var seen: Set<URL> = []
-        let resolved = stored.compactMap { data -> (Data, URL)? in
-            guard let result = resolve(data), result.url.isFileURL,
-                  seen.insert(MediaFileIdentity.canonicalURL(result.url)).inserted else { return nil }
-            let renewed = result.isStale ? create(result.url) ?? data : data
-            return (renewed, result.url)
+        var keptUnavailable: Set<Data> = []
+        let entries = stored.compactMap { data -> (Data, URL?)? in
+            switch resolve(data) {
+            case .missing:
+                return nil
+            case .unavailable:
+                return keptUnavailable.insert(data).inserted ? (data, nil) : nil
+            case let .resolved(result):
+                guard result.url.isFileURL,
+                      seen.insert(MediaFileIdentity.canonicalURL(result.url)).inserted else { return nil }
+                let renewed = result.isStale ? create(result.url) ?? data : data
+                return (renewed, result.url)
+            }
         }
-        let updated = resolved.map { $0.0 }
+        let updated = entries.map { $0.0 }
         if updated != stored { defaults.set(updated, forKey: Self.key) }
-        return resolved
+        return entries
     }
 }

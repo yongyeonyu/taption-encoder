@@ -1999,6 +1999,8 @@ final class HomeViewModel: ObservableObject {
         guard canStartNewSourceFlow() else {
             return
         }
+        // The previous import is replaced now, so its copy can go.
+        PhotoImportStorage.sweepStaleImports(keeping: [url])
         dismissPreview()
         beginSecurityScopedAccessIfNeeded(for: [])
         selectionInspectionTask?.cancel()
@@ -2031,6 +2033,7 @@ final class HomeViewModel: ObservableObject {
         resetMultiFileEncodingDecision()
         lastBatchFileCards = []
         beginSecurityScopedAccessIfNeeded(for: [])
+        PhotoImportStorage.sweepStaleImports(keeping: [])
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("TaptionAlbumImports", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         let entries = videos.map { video in

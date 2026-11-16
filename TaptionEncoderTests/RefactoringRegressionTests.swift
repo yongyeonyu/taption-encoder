@@ -167,13 +167,85 @@ final class RefactoringRegressionTests: XCTestCase {
         let stale = Data([1]), fresh = Data([2]), invalid = Data([3])
         defaults.set([stale, invalid, stale], forKey: PreviewFolderBookmarkStore.key)
         let store = PreviewFolderBookmarkStore(defaults: defaults, resolve: { data in
-            data == invalid ? nil : .init(url: folder, isStale: data == stale)
+            data == invalid ? .missing : .resolved(.init(url: folder, isStale: data == stale))
         }, create: { _ in fresh })
         XCTAssertEqual(store.folders(containing: folder.appendingPathComponent("video.mp4")), [folder])
         XCTAssertEqual(defaults.array(forKey: PreviewFolderBookmarkStore.key) as? [Data], [fresh])
         XCTAssertTrue(store.folders(containing: URL(fileURLWithPath: "/tmp/videos-other/video.mp4")).isEmpty)
         store.remember(folder)
         XCTAssertEqual(defaults.array(forKey: PreviewFolderBookmarkStore.key) as? [Data], [fresh])
+    }
+
+    func testBookmarkStoreKeepsGrantsOnUnmountedVolumes() throws {
+        let suite = "BOKKI-Bookmarks-\(UUID())", defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let local = URL(fileURLWithPath: "/tmp/videos", isDirectory: true)
+        let usb = URL(fileURLWithPath: "/tmp/new-folder", isDirectory: true)
+        let localData = Data([1]), unplugged = Data([2]), newData = Data([3])
+        defaults.set([localData, unplugged], forKey: PreviewFolderBookmarkStore.key)
+        var volumeMounted = false
+        let store = PreviewFolderBookmarkStore(defaults: defaults, resolve: { data in
+            switch data {
+            case localData: return .resolved(.init(url: local, isStale: false))
+            case unplugged: return volumeMounted ? .resolved(.init(url: usb, isStale: false)) : .unavailable
+            default: return .resolved(.init(url: URL(fileURLWithPath: "/tmp/new", isDirectory: true), isStale: false))
+            }
+        }, create: { _ in newData })
+        XCTAssertEqual(store.authorizedFolders(), [local])
+        XCTAssertEqual(defaults.array(forKey: PreviewFolderBookmarkStore.key) as? [Data], [localData, unplugged],
+                       "Reading while the volume is away must not drop its grant")
+        XCTAssertTrue(store.remember(URL(fileURLWithPath: "/tmp/new", isDirectory: true)))
+        XCTAssertEqual(defaults.array(forKey: PreviewFolderBookmarkStore.key) as? [Data], [newData, localData, unplugged])
+        volumeMounted = true
+        XCTAssertEqual(store.authorizedFolders().last, usb)
+    }
+
+    func testBookmarkOutcomeOnlyPrunesDefinitiveMissingFiles() {
+        let noData = Data()
+        let missing = NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoSuchFileError)
+        let noPermission = NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoPermissionError)
+        let posix = NSError(domain: NSPOSIXErrorDomain, code: Int(ENOENT))
+        guard case .missing = PreviewFolderBookmarkStore.outcome(for: missing, bookmark: noData) else {
+            return XCTFail("A missing file on an undeterminable volume is definitive")
+        }
+        guard case .unavailable = PreviewFolderBookmarkStore.outcome(for: noPermission, bookmark: noData),
+              case .unavailable = PreviewFolderBookmarkStore.outcome(for: posix, bookmark: noData) else {
+            return XCTFail("Other errors keep the grant")
+        }
+    }
+
+    func testPhotoImportSweepKeepsOnlyReferencedImports() throws {
+        let tmp = try temporaryDirectory(), fm = FileManager.default
+        let photos = tmp.appendingPathComponent(PhotoImportStorage.photoImportsFolderName, isDirectory: true)
+        let albums = tmp.appendingPathComponent(PhotoImportStorage.albumImportsFolderName, isDirectory: true)
+        let keptAlbum = albums.appendingPathComponent("A/1", isDirectory: true)
+        let staleAlbum = albums.appendingPathComponent("B/2", isDirectory: true)
+        for dir in [photos, keptAlbum, staleAlbum] { try fm.createDirectory(at: dir, withIntermediateDirectories: true) }
+        let keptPhoto = photos.appendingPathComponent("x_kept.mov"), stalePhoto = photos.appendingPathComponent("y_old.mov")
+        let keptAlbumFile = keptAlbum.appendingPathComponent("clip.mov")
+        for file in [keptPhoto, stalePhoto, keptAlbumFile, staleAlbum.appendingPathComponent("old.mov")] {
+            XCTAssertTrue(fm.createFile(atPath: file.path, contents: Data([0])))
+        }
+        let removed = PhotoImportStorage.sweepStaleImports(keeping: [keptPhoto, keptAlbumFile], temporaryDirectory: tmp)
+        XCTAssertEqual(Set(removed.map(\.lastPathComponent)), ["y_old.mov", "B"])
+        XCTAssertTrue(fm.fileExists(atPath: keptPhoto.path))
+        XCTAssertTrue(fm.fileExists(atPath: keptAlbumFile.path))
+        XCTAssertFalse(fm.fileExists(atPath: albums.appendingPathComponent("B").path))
+        XCTAssertTrue(PhotoImportStorage.sweepStaleImports(keeping: [], temporaryDirectory: tmp.appendingPathComponent("none")).isEmpty)
+    }
+
+    func testPhotoImportSpaceCheckAndAdoptMovesWithoutLeavingCopies() throws {
+        let tmp = try temporaryDirectory()
+        XCTAssertThrowsError(try PhotoImportStorage.ensureSpace(forBytes: 20 << 30, at: tmp, available: { _ in 10 << 30 }))
+        XCTAssertNoThrow(try PhotoImportStorage.ensureSpace(forBytes: 1 << 30, at: tmp, available: { _ in 10 << 30 }))
+        XCTAssertNoThrow(try PhotoImportStorage.ensureSpace(forBytes: .max, at: tmp, available: { _ in nil }))
+        let source = tmp.appendingPathComponent("received.mov"), destination = tmp.appendingPathComponent("imported.mov")
+        XCTAssertTrue(FileManager.default.createFile(atPath: source.path, contents: Data([1, 2, 3])))
+        try PhotoImportStorage.adopt(source, to: destination)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.path), "The system copy is moved, not duplicated")
+        XCTAssertEqual(try Data(contentsOf: destination), Data([1, 2, 3]))
+        XCTAssertThrowsError(try PhotoImportStorage.adopt(source, to: tmp.appendingPathComponent("never.mov")))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tmp.appendingPathComponent("never.mov").path))
     }
 
     func testStorageBudgetSaturatesAndRejectsNegativeEstimates() {
