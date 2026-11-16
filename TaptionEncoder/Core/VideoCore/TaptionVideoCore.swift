@@ -175,7 +175,13 @@ struct TaptionVideoCore {
 
             if let pendingSaveState = result.pendingSaveState,
                job.plan.savePolicy.shouldRestorePendingSaveOnLaunch {
-                try await services.pendingSaveStore.savePendingState(pendingSaveState)
+                do {
+                    try await services.pendingSaveStore.savePendingState(pendingSaveState)
+                } catch {
+                    // Nothing would point at the finished file any more, so it would sit in storage forever.
+                    try? FileManager.default.removeItem(at: result.temporaryOutputURL)
+                    throw error
+                }
                 trace.mark(
                     "pending_save_persisted",
                     metadata: ["pendingSave": pendingSaveState.id.uuidString]

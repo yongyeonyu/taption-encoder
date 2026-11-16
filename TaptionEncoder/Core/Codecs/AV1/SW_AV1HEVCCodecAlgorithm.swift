@@ -73,7 +73,7 @@ struct SW_AV1HEVCTranscodeConfiguration {
             decodeSize: decodeSize,
             scaleMode: scaleMode,
             targetBitrate: targetBitrate,
-            frameDuration: CMTime(seconds: 1.0 / fps, preferredTimescale: 600),
+            frameDuration: SW_FrameTiming.frameDuration(framesPerSecond: fps),
             expectedFrameCount: expectedFrameCount,
             limitsToExpectedFrameCount: hasKnownDuration,
             allowsLegacyFrameHoldToPreserveDuration: allowsLegacyFrameHoldToPreserveDuration,

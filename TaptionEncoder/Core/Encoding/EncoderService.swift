@@ -485,6 +485,7 @@ final class AVFoundationHEVCEncoderService: EncoderServicing {
                     usedLosslessCopy: true
                 )
             } catch is CancellationError {
+                try? FileManager.default.removeItem(at: temporaryOutputURL)
                 throw CancellationError()
             } catch {
                 AppLogger.warning(

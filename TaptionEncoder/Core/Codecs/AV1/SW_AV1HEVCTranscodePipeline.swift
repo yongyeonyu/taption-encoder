@@ -377,6 +377,41 @@ private final class SW_SendablePixelBufferBox: @unchecked Sendable {
     }
 }
 
+/// Frame timing shared by the bundled FFmpeg bridge and the libvlc path, so both stamp frames the same way.
+///
+/// A duration rounded to a 1/600 tick turns 29.97 into 30 fps, and the picture then runs ahead of the sound by
+/// about 3.6 s an hour. An NTSC rate is kept as its exact 1001/(N×1000) ratio; any other rate uses a 90 kHz tick,
+/// which divides every common integer rate exactly.
+enum SW_FrameTiming {
+    static let defaultTimescale: Int32 = 90_000
+
+    static func frameDuration(framesPerSecond: Double) -> CMTime {
+        guard framesPerSecond.isFinite, framesPerSecond > 0 else {
+            return CMTime(value: 3_000, timescale: defaultTimescale)
+        }
+        let ntscBase = (framesPerSecond * 1.001).rounded()
+        if ntscBase >= 1, ntscBase <= 1_000,
+           abs(framesPerSecond - ntscBase / 1.001) < 0.0015,
+           abs(framesPerSecond - ntscBase) > 0.01 {
+            return CMTime(value: 1_001, timescale: Int32(ntscBase) * 1_000)
+        }
+        let ticks = max((Double(defaultTimescale) / framesPerSecond).rounded(), 1)
+        return CMTime(value: CMTimeValue(ticks), timescale: defaultTimescale)
+    }
+
+    static func presentationTime(frameIndex: Int, frameDuration: CMTime) -> CMTime {
+        CMTimeMultiply(frameDuration, multiplier: Int32(clamping: max(frameIndex, 0)))
+    }
+
+    /// How many copies of the last frame may be appended to reach the probed duration. Holding covers a decoder
+    /// that stops a little early; a corrupt stream that reports a day-long duration must not fill the disk.
+    static func maximumHeldFrameCount(decodedFrameCount: Int, frameDuration: CMTime) -> Int {
+        let seconds = frameDuration.seconds
+        let twoSecondsOfFrames = seconds.isFinite && seconds > 0 ? Int((2.0 / seconds).rounded()) : 60
+        return max(twoSecondsOfFrames, max(decodedFrameCount, 0) / 10)
+    }
+}
+
 final class SW_AV1FrameWriterContext: @unchecked Sendable {
     nonisolated(unsafe) private let writer: AVAssetWriter
     nonisolated(unsafe) private let videoInput: AVAssetWriterInput
@@ -730,7 +765,7 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
                 return
             }
 
-            let presentationTime = CMTimeMultiply(frameDuration, multiplier: Int32(frameIndex))
+            let presentationTime = SW_FrameTiming.presentationTime(frameIndex: frameIndex, frameDuration: frameDuration)
             guard adaptor.append(frame, withPresentationTime: presentationTime) else {
                 let error = writer.error ?? NSError(
                     domain: "TaptionEncoder",
@@ -795,6 +830,7 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
             && pendingError == nil
             && !cancellationRequested
         let pixelBuffer = lastPixelBufferStorage
+        let decodedFrameCount = currentFrameCountStorage
         stateLock.unlock()
 
         guard shouldHoldFrames,
@@ -802,16 +838,32 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
             return nil
         }
 
+        let heldFrameLimit = SW_FrameTiming.maximumHeldFrameCount(
+            decodedFrameCount: decodedFrameCount,
+            frameDuration: frameDuration
+        )
+        let holdTargetFrameCount = min(expectedFrameCount, decodedFrameCount + heldFrameLimit)
+        if holdTargetFrameCount < expectedFrameCount {
+            AppLogger.warning(
+                "Software frame hold capped; the probed duration is far longer than the decoded video",
+                category: .encoding,
+                metadata: [
+                    "decodedFrames": "\(decodedFrameCount)",
+                    "expectedFrames": "\(expectedFrameCount)",
+                    "heldFrames": "\(heldFrameLimit)"
+                ]
+            )
+        }
         let holdStartedAt = ProcessInfo.processInfo.systemUptime
         let frameHoldTimeout = max(
             20.0,
-            frameDuration.seconds * Double(max(expectedFrameCount - currentFrameCountStorage, 1)) * 4
+            frameDuration.seconds * Double(max(holdTargetFrameCount - decodedFrameCount, 1)) * 4
         )
         while true {
             stateLock.lock()
             let shouldStop = cancellationRequested
                 || pendingError != nil
-                || currentFrameCountStorage >= expectedFrameCount
+                || currentFrameCountStorage >= holdTargetFrameCount
             stateLock.unlock()
 
             if shouldStop {
@@ -843,7 +895,7 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
             let frameIndex = currentFrameCountStorage
             stateLock.unlock()
 
-            let presentationTime = CMTimeMultiply(frameDuration, multiplier: Int32(frameIndex))
+            let presentationTime = SW_FrameTiming.presentationTime(frameIndex: frameIndex, frameDuration: frameDuration)
             guard adaptor.append(pixelBuffer, withPresentationTime: presentationTime) else {
                 let error = writer.error ?? NSError(
                     domain: "TaptionEncoder",

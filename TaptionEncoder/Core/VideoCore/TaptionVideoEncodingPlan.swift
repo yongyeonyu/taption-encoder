@@ -1223,11 +1223,12 @@ enum TaptionEncodingPlanner {
             ?? asset.videoTrack?.estimatedBitrate
             ?? 4_000_000
         let audioBitrate = estimatedAudioBitrate(for: asset)
-        let estimatedBytes = ((Double(videoBitrate + audioBitrate) * duration) / 8.0).rounded()
+        let estimatedBytes = (((Double(videoBitrate) + Double(audioBitrate)) * duration) / 8.0).rounded()
         guard estimatedBytes.isFinite, estimatedBytes > 0 else {
             return asset.fingerprint.fileSize
         }
-        return Int64(max(estimatedBytes, 1_000_000))
+        // A corrupt header can report a finite but absurd duration; Int64(Double) traps past Int64.max.
+        return Int64(min(max(estimatedBytes, 1_000_000), 9.0e18))
     }
 
     private static func estimatedAudioBitrate(for asset: TaptionVideoAsset) -> Int {

@@ -15,9 +15,16 @@ enum TaptionEncoderStorageLocations {
             .appendingPathComponent("TaptionEncoder", isDirectory: true)
     }
 
+    /// Encoded files waiting to be saved can be gigabytes and must not go into the device backup. The folder is
+    /// made here, because every writer asks for this URL before it creates anything in it.
     static var pendingEncodedVideosDirectoryURL: URL {
-        appSupportDirectoryURL
+        var directoryURL = appSupportDirectoryURL
             .appendingPathComponent("PendingEncodedVideos", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        var resourceValues = URLResourceValues()
+        resourceValues.isExcludedFromBackup = true
+        try? directoryURL.setResourceValues(resourceValues)
+        return directoryURL
     }
 
     static var pendingSaveManifestURL: URL {
