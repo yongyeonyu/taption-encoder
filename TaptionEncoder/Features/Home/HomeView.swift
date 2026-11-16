@@ -261,13 +261,20 @@ struct HomeView: View {
         .onOpenURL { url in
             handleExternalVideoOpen(url: url, source: "scene")
         }
+        .onChange(of: viewModel.state.isBusy) { _, isBusy in
+            if !isBusy {
+                drainPendingExternalVideoOpens(source: "deferred")
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .taptionExternalVideoOpenRequested)) { _ in
             drainPendingExternalVideoOpens(source: "delegate")
         }
         .task {
-            drainPendingExternalVideoOpens(source: "pending")
             await AdMobBootstrapper.refreshOnActive()
+            // Restore unsaved results before opening a file handed over at launch. The other way
+            // round, the restore replaces the new file's security scope and its state mid-inspect.
             await viewModel.restorePendingSavesIfNeeded()
+            drainPendingExternalVideoOpens(source: "pending")
             await viewModel.refreshStarsIfNeeded()
             #if DEBUG
             openDebugPreviewFileIfRequested()
@@ -533,6 +540,16 @@ struct HomeView: View {
 
         lastExternalVideoOpenURL = url
         lastExternalVideoOpenDate = now
+        guard !viewModel.state.isBusy else {
+            // Opening now would be refused and the file lost. Keep it and open it when idle.
+            ExternalVideoOpenInbox.enqueue(url, postsNotification: false)
+            AppLogger.info(
+                "External video URL deferred until the current job ends",
+                category: .fileImport,
+                metadata: ["name": url.lastPathComponent, "source": source]
+            )
+            return
+        }
         AppLogger.info(
             "External video URL opened",
             category: .fileImport,

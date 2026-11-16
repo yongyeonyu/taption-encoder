@@ -147,8 +147,12 @@ struct QueuePreviewSharePresenter: UIViewControllerRepresentable {
             DispatchQueue.main.async { [weak self, weak anchor] in
                 guard let self, self.requestID == requestID else { return }
                 self.isPreparing = false
-                guard self.parent.isPresented, let anchor, anchor.view.window != nil,
-                      anchor.presentedViewController == nil else { return }
+                guard self.parent.isPresented else { return }
+                guard let anchor, anchor.view.window != nil, anchor.presentedViewController == nil else {
+                    // Reset the binding, or it stays true and later Share taps do nothing.
+                    self.finish()
+                    return
+                }
                 let url = self.parent.sourceURL
                 if url.startAccessingSecurityScopedResource() { self.scopedURL = url }
                 guard url.isFileURL, FileManager.default.isReadableFile(atPath: url.path) else {
