@@ -55,23 +55,6 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(AppConfiguration.postHogProjectToken(from: " phc_test "), "phc_test")
     }
 
-    func testDiagnosticsConsentDefaultsOnAndToggleReachesTheSDK() throws {
-        let suiteName = "diagnostics-consent-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let consent = DiagnosticsConsent(defaults: defaults)
-        let recorder = RecordingAnalyticsSink()
-
-        XCTAssertTrue(consent.isSharingEnabled)
-        try withAnalyticsSink(recorder) {
-            ProductAnalytics.setSharingEnabled(false, consent: consent)
-            XCTAssertFalse(consent.isSharingEnabled)
-            ProductAnalytics.setSharingEnabled(true, consent: consent)
-        }
-        XCTAssertEqual(recorder.sharingChanges, [false, true])
-        XCTAssertTrue(consent.isSharingEnabled)
-    }
-
     func testEncodingFailureReportsCodecRouteAndErrorCodeWithoutFileNames() throws {
         let plan = TaptionEncodingPlan(
             input: TaptionEncodingInput(kind: .singleAsset),
@@ -143,11 +126,9 @@ private final class RecordingAnalyticsSink: ProductAnalyticsSink {
 
     var events: [Event] = []
     var logs: [Log] = []
-    var sharingChanges: [Bool] = []
 
-    func start(projectToken: String, isSharingEnabled: Bool, verbose: Bool) {}
+    func start(projectToken: String, verbose: Bool) {}
     func flush() {}
-    func setSharingEnabled(_ isEnabled: Bool) { sharingChanges.append(isEnabled) }
     func capture(_ event: String, properties: [String: Any]) {
         events.append(Event(name: event, properties: properties))
     }

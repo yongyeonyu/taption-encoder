@@ -10,7 +10,8 @@ import PostHog
 ///   domains/codes only. Never a file name, folder path, URL, or anything typed by the user.
 /// - Every outgoing event and log runs through `DiagnosticsRedactor` as a last line of defence.
 /// - With no project token (`POSTHOG_API_KEY` empty) or under XCTest, the SDK is never started.
-/// - The user can turn sharing off at any time (`DiagnosticsConsent`); that opts the SDK out.
+/// - Always on when a token is present (owner's decision, 2026-11-16): there is no in-app switch,
+///   and the collection is disclosed in the privacy policy and App Store privacy label.
 enum ProductAnalytics {
     enum Event: String, CaseIterable {
         case encodingStarted = "encoding_started"
@@ -45,8 +46,7 @@ enum ProductAnalytics {
     /// Starts the SDK once, from the app's `init`. Does nothing without a project token.
     static func start(
         bundle: Bundle = .main,
-        processInfo: ProcessInfo = .processInfo,
-        consent: DiagnosticsConsent = DiagnosticsConsent()
+        processInfo: ProcessInfo = .processInfo
     ) {
         guard processInfo.environment["XCTestConfigurationFilePath"] == nil else {
             return
@@ -60,18 +60,13 @@ enum ProductAnalytics {
         #else
         let sendsTestLog = false
         #endif
-        sink.start(projectToken: token, isSharingEnabled: consent.isSharingEnabled, verbose: sendsTestLog)
+        sink.start(projectToken: token, verbose: sendsTestLog)
         if sendsTestLog {
             log(.info, "posthog integration test log", attributes: ["check": "integration", "build": "debug"])
             sink.flush()
         }
     }
 
-    /// Applies the menu toggle immediately.
-    static func setSharingEnabled(_ isEnabled: Bool, consent: DiagnosticsConsent = DiagnosticsConsent()) {
-        consent.isSharingEnabled = isEnabled
-        sink.setSharingEnabled(isEnabled)
-    }
 
     static func capture(_ event: Event, properties: [String: Any] = [:]) {
         sink.capture(event.rawValue, properties: DiagnosticsRedactor.sanitizedAttributes(properties))
@@ -96,22 +91,6 @@ enum ProductAnalytics {
         case .info, .warn, .error, .fatal:
             return true
         }
-    }
-}
-
-/// The "Share Diagnostics" switch. On by default.
-struct DiagnosticsConsent {
-    static let defaultsKey = "diagnostics.shareAnonymous"
-
-    private let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
-
-    var isSharingEnabled: Bool {
-        get { defaults.object(forKey: Self.defaultsKey) as? Bool ?? true }
-        nonmutating set { defaults.set(newValue, forKey: Self.defaultsKey) }
     }
 }
 
@@ -301,19 +280,18 @@ struct EncodingAnalyticsContext {
 }
 
 protocol ProductAnalyticsSink {
-    func start(projectToken: String, isSharingEnabled: Bool, verbose: Bool)
-    func setSharingEnabled(_ isEnabled: Bool)
+    func start(projectToken: String, verbose: Bool)
     func flush()
     func capture(_ event: String, properties: [String: Any])
     func log(_ level: ProductAnalytics.LogLevel, _ body: String, attributes: [String: Any])
 }
 
 struct PostHogAnalyticsSink: ProductAnalyticsSink {
-    func start(projectToken: String, isSharingEnabled: Bool, verbose: Bool) {
+    func start(projectToken: String, verbose: Bool) {
         #if canImport(PostHog)
         let config = PostHogConfig(projectToken: projectToken, host: ProductAnalytics.host)
         config.debug = verbose
-        config.optOut = !isSharingEnabled
+        config.optOut = false
         // SwiftUI screens have no useful names, and autocapture could read on-screen text.
         config.captureScreenViews = false
         config.captureElementInteractions = false
@@ -337,6 +315,9 @@ struct PostHogAnalyticsSink: ProductAnalyticsSink {
         }
 
         PostHogSDK.shared.setup(config)
+        // The SDK remembers an opt-out from the old in-app switch (TestFlight builds 59 and 60).
+        PostHogSDK.shared.optIn()
+        UserDefaults.standard.removeObject(forKey: "diagnostics.shareAnonymous")
         #endif
     }
 
@@ -346,15 +327,6 @@ struct PostHogAnalyticsSink: ProductAnalyticsSink {
         #endif
     }
 
-    func setSharingEnabled(_ isEnabled: Bool) {
-        #if canImport(PostHog)
-        if isEnabled {
-            PostHogSDK.shared.optIn()
-        } else {
-            PostHogSDK.shared.optOut()
-        }
-        #endif
-    }
 
     func capture(_ event: String, properties: [String: Any]) {
         #if canImport(PostHog)

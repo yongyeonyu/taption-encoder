@@ -365,7 +365,7 @@ extension CodecRoutePlannerTests {
         let decorativeStrokeBudget: [String: Int] = [
             "TaptionEncoder/Shared/UI/StatusBanner.swift": 1,
             "TaptionEncoder/Shared/UI/ProgressCard.swift": 1,
-            "TaptionEncoder/Features/Home/HomeMenuSheetView.swift": 7,
+            "TaptionEncoder/Features/Home/HomeMenuSheetView.swift": 6,
             "TaptionEncoder/Features/Encoding/OutputSummaryView.swift": 1,
             "TaptionEncoder/Features/Encoding/EncodingProgressView.swift": 1,
         ]
@@ -499,9 +499,9 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(helpText.contains("CFBundleShortVersionString"))
         XCTAssertTrue(helpText.contains("CFBundleVersion"))
         XCTAssertTrue(helpText.contains("title: \"Version\""))
-        // Help is version, support and diagnostics only. Device info and codec tables are gone,
+        // Help is version and support only (diagnostics are always on, no switch). Device info and codec tables are gone,
         // and the licenses are their own menu item.
-        XCTAssertTrue(helpText.contains("DiagnosticsSettingsSection()"))
+        XCTAssertFalse(helpText.contains("DiagnosticsSettingsSection()"))
         XCTAssertFalse(helpText.contains("DeviceInfoContentView()"))
         XCTAssertFalse(helpText.contains("OpenSourceNoticesContentView()"))
         XCTAssertFalse(menuText.contains("struct DeviceInfoContentView"))
