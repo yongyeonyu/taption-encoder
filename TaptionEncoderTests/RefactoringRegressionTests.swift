@@ -208,6 +208,10 @@ final class RefactoringRegressionTests: XCTestCase {
         guard case .missing = PreviewFolderBookmarkStore.outcome(for: missing, bookmark: noData) else {
             return XCTFail("A missing file on an undeterminable volume is definitive")
         }
+        let corrupt = NSError(domain: NSCocoaErrorDomain, code: NSFileReadCorruptFileError)
+        guard case .missing = PreviewFolderBookmarkStore.outcome(for: corrupt, bookmark: Data([0xff])) else {
+            return XCTFail("Bytes that are not a bookmark can never resolve, so the grant goes")
+        }
         guard case .unavailable = PreviewFolderBookmarkStore.outcome(for: noPermission, bookmark: noData),
               case .unavailable = PreviewFolderBookmarkStore.outcome(for: posix, bookmark: noData) else {
             return XCTFail("Other errors keep the grant")

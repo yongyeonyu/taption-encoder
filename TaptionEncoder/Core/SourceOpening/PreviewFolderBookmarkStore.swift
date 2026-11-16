@@ -53,6 +53,10 @@ struct PreviewFolderBookmarkStore {
     /// Only a definitive "no such file" on a volume that is itself reachable deletes a grant.
     static func outcome(for error: Error, bookmark: Data) -> Outcome {
         let nsError = error as NSError
+        // Bytes that are not a bookmark at all can never resolve, wherever the volume is.
+        if nsError.domain == NSCocoaErrorDomain, nsError.code == NSFileReadCorruptFileError {
+            return .missing
+        }
         let missingCodes = [NSFileNoSuchFileError, NSFileReadNoSuchFileError]
         guard nsError.domain == NSCocoaErrorDomain, missingCodes.contains(nsError.code) else {
             return .unavailable
