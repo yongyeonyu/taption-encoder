@@ -1,0 +1,61 @@
+# CLAUDE.md
+
+Working rules for AI coding sessions in this repo (BOKKI Encoder, `com.taption.encoder`). Read
+[`README.md`](README.md) for build and test, [`CONTRIBUTING.md`](CONTRIBUTING.md) for the PR flow,
+[`docs/code-review/`](docs/code-review/) for the review standard and
+[`docs/release/README.md`](docs/release/README.md) for releases. Do not repeat them here; link.
+
+The repository is public. Never commit internal notes, tokens, keys or device ids.
+
+## Disk: use the work volume
+
+- The internal disk is nearly full (it was down to 7 GB). Build products, temp files, DerivedData,
+  `.xcresult` bundles, logs and simulator files go on the external work volume, never the internal disk.
+- `/Volumes/외장형HDD` is exFAT. Never build on it directly. Use an HFS+ (Journaled) sparse image on
+  it, e.g. `/Volumes/TaptionEncoderWork2`
+  (`hdiutil attach /Volumes/외장형HDD/TaptionEncoderWork2.sparseimage`). APFS images fail to mount
+  there.
+- Delete what you created when you are done.
+
+## Verify and push
+
+- Push through the pre-push verify hook (`git config core.hooksPath .githooks`). Never `SKIP_VERIFY`.
+- Point verify at the work volume:
+
+  ```bash
+  W=/Volumes/TaptionEncoderWork2
+  TAPTION_DERIVED_DATA=$W/DerivedData TAPTION_LOG=$W/tmp/verify.log \
+  TAPTION_RESULT_BUNDLE=$W/tmp/verify.xcresult TMPDIR=$W/tmp/ git push
+  ```
+
+- The simulators `verify-local` and `verify-ci` belong to this repo's `scripts/verify.sh` only.
+  Other projects and ad-hoc runs must not use them: a parallel test on the same simulator got verify
+  killed with exit 137 three times. For a manual run, create your own simulator.
+- Several projects build on this Mac at once. If verify times out (30 min limit, exit 137) with no
+  failed test, it is load or a simulator clash, not a code failure. Check `uptime`,
+  `pgrep -fl xcodebuild` and who is using the simulator before retrying. Do not "fix" code for it.
+- Do not edit `scripts/verify.sh` while a run is in progress.
+- If `git push` fails with "could not read Username":
+  `git -c credential.helper= -c credential.helper='!gh auth git-credential' push`.
+
+## Code
+
+- New Swift files (including tests) must be registered by hand in
+  `TaptionEncoder.xcodeproj/project.pbxproj`. There are no synchronized groups; an unregistered test
+  silently never runs.
+- Manual `xcodebuild` needs `OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'` and
+  `-parallel-testing-enabled NO`.
+
+## PRs
+
+- Never push to `main`; branch + PR, squash merge.
+- PRs ≤ 400 lines; split otherwise, or say why in the description.
+- T1 and T2 PRs wait 24 h after opening before merge (owner confirmed on 2026-11-16 to keep this),
+  counted per PR. T1 also needs a real-device check.
+- Stacked PRs: base each on the previous branch; merge bottom-up. Details in `CONTRIBUTING.md`.
+- State in the PR what was AI-generated and what you verified and did not.
+
+## Ask first
+
+Archive for distribution, upload to App Store Connect, edits to the App Store Connect record, review
+submission, and anything else outward-facing need the owner's explicit OK **each time**.
