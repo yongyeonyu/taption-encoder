@@ -421,3 +421,110 @@ private actor UnavailableStarEarningService: StarEarningServing {
     func numberOfCalls() -> Int { calls }
     func watchAdAndEarnStar() async throws -> StarEarningResult { throw CocoaError(.fileReadUnknown) }
 }
+
+final class LifecycleWorstCaseTests: XCTestCase {
+    private func activitySnapshot(fraction: Double, status: String = "Encoding", index: Int = 1) -> TaptionEncodingActivitySnapshot {
+        TaptionEncodingActivitySnapshot(
+            sessionID: "session", statusText: status, sourceName: "clip.mov", mode: .single,
+            currentIndex: index, totalCount: 3, fractionCompleted: fraction,
+            elapsedSeconds: 0, remainingSeconds: nil, codecPathText: "HW", outputText: "HEVC"
+        )
+    }
+
+    func testLiveActivityThrottleSendsAtMostOncePerSecondAndOnlyOnOnePercentSteps() {
+        var throttle = EncodingLiveActivityUpdateThrottle()
+        let start = Date(timeIntervalSince1970: 1_000)
+
+        XCTAssertNotNil(throttle.admit(activitySnapshot(fraction: 0.10), now: start))
+        XCTAssertNil(throttle.admit(activitySnapshot(fraction: 0.30), now: start.addingTimeInterval(0.5)))
+        XCTAssertNil(throttle.admit(activitySnapshot(fraction: 0.105), now: start.addingTimeInterval(2)))
+        XCTAssertNotNil(throttle.admit(activitySnapshot(fraction: 0.12), now: start.addingTimeInterval(2)))
+        // The heartbeat keeps the stale date fresh while progress barely moves.
+        XCTAssertNotNil(throttle.admit(activitySnapshot(fraction: 0.12), now: start.addingTimeInterval(17)))
+    }
+
+    func testLiveActivityThrottleNeverLetsProgressGoBackwardsWithinOnePhase() {
+        var throttle = EncodingLiveActivityUpdateThrottle()
+        let start = Date(timeIntervalSince1970: 1_000)
+
+        _ = throttle.admit(activitySnapshot(fraction: 0.42), now: start)
+        let late = throttle.admit(activitySnapshot(fraction: 0.30), now: start.addingTimeInterval(20))
+
+        XCTAssertEqual(late?.fractionCompleted, 0.42)
+        XCTAssertEqual(throttle.lastSent?.fractionCompleted, 0.42)
+    }
+
+    func testLiveActivityThrottlePassesStatusAndItemChangesImmediately() {
+        var throttle = EncodingLiveActivityUpdateThrottle()
+        let start = Date(timeIntervalSince1970: 1_000)
+
+        _ = throttle.admit(activitySnapshot(fraction: 0.90), now: start)
+        let saving = throttle.admit(activitySnapshot(fraction: 0.90, status: "Saving"), now: start)
+        let nextItem = throttle.admit(activitySnapshot(fraction: 0, status: "Saving", index: 2), now: start)
+
+        XCTAssertEqual(saving?.statusText, "Saving")
+        XCTAssertEqual(nextItem?.fractionCompleted, 0.0, "A new item starts its own progress")
+
+        throttle.reset()
+        XCTAssertNil(throttle.lastSent)
+    }
+
+    func testStaleContinuedTaskIsNotAdoptedAndExpiryNotifiesOwnerOnlyWithoutOne() {
+        let planID = UUID()
+        typealias Policy = BackgroundEncodingLeasePolicy
+
+        XCTAssertTrue(Policy.shouldAdoptLaunchedContinuedTask(planID: planID, activePlanIDs: [planID]))
+        XCTAssertFalse(Policy.shouldAdoptLaunchedContinuedTask(planID: planID, activePlanIDs: [UUID()]))
+        XCTAssertTrue(Policy.shouldNotifyOwnerOnBackgroundTimeExpiry(hasContinuedTask: false))
+        XCTAssertFalse(Policy.shouldNotifyOwnerOnBackgroundTimeExpiry(hasContinuedTask: true))
+    }
+
+    func testLogsLiveInCachesAndLegacyDocumentsFolderIsRemovedOnce() throws {
+        XCTAssertTrue(AppLogger.logDirectoryURL.path.hasSuffix("/Library/Caches/TaptionEncoderLogs"))
+        let documentsURL = FileManager.default.temporaryDirectory.appendingPathComponent("BOKKI-Logs-\(UUID())")
+        addTeardownBlock { try? FileManager.default.removeItem(at: documentsURL) }
+        let legacyURL = documentsURL.appendingPathComponent("TaptionEncoderLogs", isDirectory: true)
+        try FileManager.default.createDirectory(at: legacyURL, withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: legacyURL.appendingPathComponent("taption-encoder.log"))
+
+        XCTAssertTrue(AppLogger.removeLegacyDocumentsLogs(documentsURL: documentsURL))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacyURL.path))
+        XCTAssertFalse(AppLogger.removeLegacyDocumentsLogs(documentsURL: documentsURL))
+        XCTAssertFalse(AppLogger.removeLegacyDocumentsLogs(documentsURL: nil))
+    }
+
+    func testMemoryWarningsMeasureAgainstTheTerminationLimitNotPhysicalMemory() {
+        let megabyte: UInt64 = 1_024 * 1_024
+        let snapshot = EncodingResourceUsageSnapshot(
+            timestamp: Date(timeIntervalSince1970: 0),
+            cpuCores: [],
+            appMemoryBytes: 1_900 * megabyte,
+            totalPhysicalMemoryBytes: 8_192 * megabyte,
+            availableMemoryBytes: 100 * megabyte,
+            thermalState: .serious,
+            isLowPowerModeEnabled: true
+        )
+
+        XCTAssertEqual(snapshot.memoryLimitBytes, 2_000 * megabyte)
+        XCTAssertEqual(snapshot.memoryPercentText, "95%")
+        XCTAssertTrue(snapshot.isThermalPressureHigh)
+        XCTAssertTrue(snapshot.isLowPowerModeEnabled)
+        XCTAssertTrue(EncodingRuntimeWarningEvaluator.warnings(resourceUsage: snapshot).contains {
+            $0.kind == .memory && $0.severity == .critical
+        })
+    }
+
+    func testAppSourceSeedsTestVideosOnlyInDebugAndEndsLeftoverActivities() throws {
+        let appURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("TaptionEncoder/TaptionEncoderApp.swift")
+        let appSource = try String(contentsOf: appURL, encoding: .utf8)
+        let seedRange = try XCTUnwrap(appSource.range(of: "TaptionTestVideoSeeder.seedBundledSamplesIntoDocuments()"))
+        let guardRange = try XCTUnwrap(appSource.range(of: "#if DEBUG"))
+
+        XCTAssertLessThan(guardRange.lowerBound, seedRange.lowerBound)
+        XCTAssertFalse(appSource[guardRange.upperBound..<seedRange.lowerBound].contains("#endif"))
+        XCTAssertTrue(appSource.contains("endActivitiesLeftByPreviousLaunch()"))
+    }
+}

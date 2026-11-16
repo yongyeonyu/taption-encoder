@@ -27,9 +27,29 @@ enum AppLogger {
     private static let queue = DispatchQueue(label: "com.taption.encoder.diagnostics.filelog")
     private static let maxLogFileSizeBytes: UInt64 = 2_000_000
 
+    static let logDirectoryName = "TaptionEncoderLogs"
+
+    /// Library/Caches: not shown in Files (file sharing is on for Documents) and not backed up,
+    /// which matters because log lines carry the user's file names.
     static var logDirectoryURL: URL {
-        let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        return documentsURL.appendingPathComponent("TaptionEncoderLogs", isDirectory: true)
+        let fileManager = FileManager.default
+        let cachesURL = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+        return cachesURL.appendingPathComponent(logDirectoryName, isDirectory: true)
+    }
+
+    /// Deletes the log folder that older builds kept in Documents. After the first launch that
+    /// removes it, this is a single existence check.
+    @discardableResult
+    static func removeLegacyDocumentsLogs(
+        documentsURL: URL?,
+        fileManager: FileManager = .default
+    ) -> Bool {
+        guard let legacyURL = documentsURL?.appendingPathComponent(logDirectoryName, isDirectory: true),
+              fileManager.fileExists(atPath: legacyURL.path) else {
+            return false
+        }
+        return (try? fileManager.removeItem(at: legacyURL)) != nil
     }
 
     static var currentLogFileURL: URL {
@@ -37,6 +57,10 @@ enum AppLogger {
     }
 
     static func configure() {
+        queue.async {
+            let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            removeLegacyDocumentsLogs(documentsURL: documentsURL)
+        }
         info(
             "Logger configured",
             category: .app,
@@ -93,13 +117,13 @@ enum AppLogger {
         log(.error, message(), category: category, metadata: metadata, source: "\(file):\(line) \(function)")
     }
     #else
+    /// A no-op in Release: debug lines are developer detail and never reach the file or the
+    /// unified log, and the message closure is never evaluated.
     static func debug(
         _ message: @autoclosure @escaping () -> String,
         category: AppLogCategory,
         metadata: [String: String] = [:]
-    ) {
-        log(.debug, message(), category: category, metadata: metadata, source: nil)
-    }
+    ) {}
 
     static func info(
         _ message: @autoclosure @escaping () -> String,

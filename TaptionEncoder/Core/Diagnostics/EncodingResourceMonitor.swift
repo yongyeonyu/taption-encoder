@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import os
 
 struct EncodingCPUCoreUsage: Equatable, Identifiable {
     var index: Int
@@ -56,7 +57,11 @@ struct EncodingResourceUsageSnapshot: Equatable {
     var cpuCores: [EncodingCPUCoreUsage]
     var appMemoryBytes: UInt64?
     var totalPhysicalMemoryBytes: UInt64
+    /// What the app may still allocate before iOS terminates it (`os_proc_available_memory`);
+    /// `nil` where the system does not report it (Simulator, Mac).
+    var availableMemoryBytes: UInt64?
     var thermalState: ProcessInfo.ThermalState
+    var isLowPowerModeEnabled: Bool
     var runtimeWarnings: [EncodingRuntimeWarning]
 
     init(
@@ -64,23 +69,47 @@ struct EncodingResourceUsageSnapshot: Equatable {
         cpuCores: [EncodingCPUCoreUsage],
         appMemoryBytes: UInt64?,
         totalPhysicalMemoryBytes: UInt64,
+        availableMemoryBytes: UInt64? = nil,
         thermalState: ProcessInfo.ThermalState = .nominal,
+        isLowPowerModeEnabled: Bool = false,
         runtimeWarnings: [EncodingRuntimeWarning] = []
     ) {
         self.timestamp = timestamp
         self.cpuCores = cpuCores
         self.appMemoryBytes = appMemoryBytes
         self.totalPhysicalMemoryBytes = totalPhysicalMemoryBytes
+        self.availableMemoryBytes = availableMemoryBytes
         self.thermalState = thermalState
+        self.isLowPowerModeEnabled = isLowPowerModeEnabled
         self.runtimeWarnings = runtimeWarnings
     }
 
-    var memoryPercent: Double? {
+    /// `.serious` or `.critical`: the owner should slow down or pause long encodes.
+    var isThermalPressureHigh: Bool {
+        thermalState == .serious || thermalState == .critical
+    }
+
+    /// The memory the app can reach before it is terminated: what it uses plus what it may
+    /// still allocate. This sits far below physical memory, so warnings are measured against it.
+    var memoryLimitBytes: UInt64? {
         guard let appMemoryBytes,
-              totalPhysicalMemoryBytes > 0 else {
+              let availableMemoryBytes,
+              availableMemoryBytes > 0 else {
             return nil
         }
-        let percent = (Double(appMemoryBytes) / Double(totalPhysicalMemoryBytes)) * 100
+        return appMemoryBytes + availableMemoryBytes
+    }
+
+    /// Share of the termination limit in use, or of physical memory when no limit is reported.
+    var memoryPercent: Double? {
+        guard let appMemoryBytes else {
+            return nil
+        }
+        let denominator = memoryLimitBytes ?? totalPhysicalMemoryBytes
+        guard denominator > 0 else {
+            return nil
+        }
+        let percent = (Double(appMemoryBytes) / Double(denominator)) * 100
         return min(max(percent, 0), 100)
     }
 
@@ -95,7 +124,8 @@ struct EncodingResourceUsageSnapshot: Equatable {
         guard let appMemoryBytes else {
             return "Memory unavailable"
         }
-        return "\(Self.formattedBytes(appMemoryBytes)) / \(Self.formattedBytes(totalPhysicalMemoryBytes))"
+        let denominator = memoryLimitBytes ?? totalPhysicalMemoryBytes
+        return "\(Self.formattedBytes(appMemoryBytes)) / \(Self.formattedBytes(denominator))"
     }
 
     static func formattedBytes(_ bytes: UInt64) -> String {
@@ -352,7 +382,9 @@ final class SystemEncodingResourceMonitor: EncodingResourceMonitoring {
             cpuCores: cpuCores,
             appMemoryBytes: Self.currentAppMemoryBytes(),
             totalPhysicalMemoryBytes: ProcessInfo.processInfo.physicalMemory,
-            thermalState: ProcessInfo.processInfo.thermalState
+            availableMemoryBytes: Self.availableMemoryBytes(),
+            thermalState: ProcessInfo.processInfo.thermalState,
+            isLowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled
         )
         snapshot.runtimeWarnings = EncodingRuntimeWarningEvaluator.warnings(resourceUsage: snapshot)
         return snapshot
@@ -418,6 +450,11 @@ final class SystemEncodingResourceMonitor: EncodingResourceMonitoring {
             return nil
         }
         return UInt64(info.phys_footprint)
+    }
+
+    private static func availableMemoryBytes() -> UInt64? {
+        let available = os_proc_available_memory()
+        return available > 0 ? UInt64(available) : nil
     }
 
     private static func unsignedTick(_ tick: integer_t) -> UInt64 {

@@ -4,6 +4,22 @@ import UIKit
 
 protocol BackgroundEncodingCoordinating: TaptionBackgroundEncodingCoordinating {}
 
+/// The lease decisions that do not need a device, kept apart so they can be unit tested.
+enum BackgroundEncodingLeasePolicy {
+    /// With `.queue` the system can launch a continued-processing task after its plan already
+    /// ended. Such a task has no owner, so it must be completed at once instead of being stored.
+    static func shouldAdoptLaunchedContinuedTask(planID: UUID, activePlanIDs: Set<UUID>) -> Bool {
+        activePlanIDs.contains(planID)
+    }
+
+    /// The UIKit background-time expiry only means the encode stops when no continued-processing
+    /// task was submitted for the plan; otherwise that task keeps the app running and its own
+    /// expiration handler is the one that tells the owner.
+    static func shouldNotifyOwnerOnBackgroundTimeExpiry(hasContinuedTask: Bool) -> Bool {
+        !hasContinuedTask
+    }
+}
+
 final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordinating {
     private var activePlanIDs: Set<UUID> = []
     private var backgroundTasks: [UUID: UIBackgroundTaskIdentifier] = [:]
@@ -12,6 +28,7 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
     private var registeredContinuedTaskIdentifiers: Set<String> = []
     private let application: UIApplication
     private let continuedTaskIdentifierPrefix = "com.taption.encoder.encoding"
+    private var expirationHandler: (@MainActor (UUID) -> Void)?
 
     init(application: UIApplication = .shared) {
         self.application = application
@@ -28,9 +45,17 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
     }
 
     func endBackgroundEncoding(planID: UUID) async {
+        await endBackgroundEncoding(planID: planID, success: true)
+    }
+
+    func endBackgroundEncoding(planID: UUID, success: Bool) async {
         await MainActor.run {
-            endBackgroundEncodingOnMainActor(planID: planID)
+            endBackgroundEncodingOnMainActor(planID: planID, success: success)
         }
+    }
+
+    func setExpirationHandler(_ handler: (@MainActor (UUID) -> Void)?) {
+        expirationHandler = handler
     }
 
     @MainActor
@@ -88,7 +113,7 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
     }
 
     @MainActor
-    private func endBackgroundEncodingOnMainActor(planID: UUID) {
+    private func endBackgroundEncodingOnMainActor(planID: UUID, success: Bool) {
         activePlanIDs.remove(planID)
 
         if let taskID = backgroundTasks.removeValue(forKey: planID) {
@@ -96,11 +121,11 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
             AppLogger.info(
                 "Background encoding task ended",
                 category: .encoding,
-                metadata: ["plan": planID.uuidString]
+                metadata: ["plan": planID.uuidString, "success": "\(success)"]
             )
         }
 
-        completeContinuedProcessingTask(planID: planID, success: true)
+        completeContinuedProcessingTask(planID: planID, success: success)
     }
 
     @MainActor
@@ -110,11 +135,17 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
         }
 
         application.endBackgroundTask(taskID)
+        let hasContinuedTask = continuedTaskIDs[planID] != nil || continuedTasks[planID] != nil
         AppLogger.warning(
             "Background encoding time expired",
             category: .encoding,
-            metadata: ["plan": planID.uuidString]
+            metadata: ["plan": planID.uuidString, "continuedTask": "\(hasContinuedTask)"]
         )
+        if BackgroundEncodingLeasePolicy.shouldNotifyOwnerOnBackgroundTimeExpiry(
+            hasContinuedTask: hasContinuedTask
+        ) {
+            expirationHandler?(planID)
+        }
     }
 
     @MainActor
@@ -194,6 +225,18 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
         _ task: BGContinuedProcessingTask,
         planID: UUID
     ) {
+        guard BackgroundEncodingLeasePolicy.shouldAdoptLaunchedContinuedTask(
+            planID: planID,
+            activePlanIDs: activePlanIDs
+        ) else {
+            task.setTaskCompleted(success: true)
+            AppLogger.info(
+                "Continued processing task launched after its plan ended; completed at once",
+                category: .encoding,
+                metadata: ["plan": planID.uuidString]
+            )
+            return
+        }
         continuedTasks[planID] = task
         task.progress.totalUnitCount = 1000
         task.progress.completedUnitCount = 0
@@ -217,6 +260,9 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
             category: .encoding,
             metadata: ["plan": planID.uuidString]
         )
+        // Expiry and the user's stop button in the system UI both land here; the encode itself
+        // is still running until the owner cancels it.
+        expirationHandler?(planID)
     }
 
     @MainActor
