@@ -26,3 +26,6 @@ build/
 # again by accident. This repository is public.
 /temp.md
 /test.md
+
+# PostHog project token for local and release builds (see Config/PostHog.xcconfig).
+/Config/PostHog.local.xcconfig

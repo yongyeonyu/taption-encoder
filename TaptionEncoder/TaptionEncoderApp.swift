@@ -196,6 +196,7 @@ struct TaptionEncoderApp: App {
     init() {
         AppLogger.configure()
         AppLogger.info("Application init", category: .app)
+        ProductAnalytics.start()
         TaptionTestVideoSeeder.seedBundledSamplesIntoDocuments()
         AdMobBootstrapper.start()
     }

@@ -166,6 +166,8 @@ private struct HelpSheetContentView: View {
 
                 DeviceInfoContentView()
 
+                DiagnosticsSettingsSection()
+
                 OpenSourceNoticesContentView()
             }
             .padding(18)
@@ -390,6 +392,46 @@ private struct BatterySettingsSheetContentView: View {
         case .performance:
             return .trailing
         }
+    }
+}
+
+/// Anonymous diagnostics opt-out. Changes apply to the SDK immediately.
+struct DiagnosticsSettingsSection: View {
+    @AppStorage(DiagnosticsConsent.defaultsKey) private var isSharingEnabled = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Diagnostics & Analytics")
+                .font(.headline)
+                .foregroundStyle(.white)
+
+            Toggle(isOn: Binding(
+                get: { isSharingEnabled },
+                set: { newValue in
+                    isSharingEnabled = newValue
+                    ProductAnalytics.setSharingEnabled(newValue)
+                }
+            )) {
+                Text("Share Anonymous Diagnostics")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+            }
+            .tint(TaptionTheme.accent)
+            .accessibilityIdentifier("help.diagnostics.share")
+
+            Text("Only anonymous codec compatibility and error logs are sent. Video file names and personal information are never included.")
+                .font(.caption)
+                .foregroundStyle(Color.white.opacity(0.68))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(TaptionTheme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(TaptionTheme.border, lineWidth: 1)
+        )
     }
 }
 

@@ -421,7 +421,29 @@ final class AVFoundationHEVCEncoderService: EncoderServicing {
         self.outputVerifier = outputVerifier
     }
 
+    /// Every route (lossless copy, the FFmpeg command plan, and the registry's HW/SW algorithms)
+    /// passes through here, so the analytics events fire exactly once per encode.
     func encode(
+        plan: TaptionEncodingPlan,
+        progress: @escaping (TaptionEncodingProgress) -> Void
+    ) async throws -> TaptionEncodingResult {
+        let analytics = EncodingAnalyticsContext(plan: plan)
+        let startedAt = Date()
+        analytics.started()
+        do {
+            let result = try await performEncode(plan: plan, progress: progress)
+            analytics.completed(result, elapsed: Date().timeIntervalSince(startedAt))
+            return result
+        } catch is CancellationError {
+            analytics.cancelled(elapsed: Date().timeIntervalSince(startedAt))
+            throw CancellationError()
+        } catch {
+            analytics.failed(error, elapsed: Date().timeIntervalSince(startedAt))
+            throw error
+        }
+    }
+
+    private func performEncode(
         plan: TaptionEncodingPlan,
         progress: @escaping (TaptionEncodingProgress) -> Void
     ) async throws -> TaptionEncodingResult {

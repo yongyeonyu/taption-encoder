@@ -54,6 +54,7 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
                 category: .encoding,
                 metadata: ["plan": plan.id.uuidString]
             )
+            ProductAnalytics.log(.warn, "background encoding not started", attributes: ["task": "background_task"])
             return
         }
 
@@ -115,6 +116,7 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
             category: .encoding,
             metadata: ["plan": planID.uuidString]
         )
+        ProductAnalytics.log(.warn, "background encoding expired", attributes: ["task": "background_task"])
     }
 
     @MainActor
@@ -153,6 +155,9 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
                 category: .encoding,
                 metadata: ["plan": plan.id.uuidString, "error": error.localizedDescription]
             )
+            var attributes: [String: Any] = ["task": "continued_processing"]
+            attributes.merge(EncodingAnalyticsContext.errorAttributes(error), uniquingKeysWith: { _, new in new })
+            ProductAnalytics.log(.warn, "background encoding not started", attributes: attributes)
         }
     }
 
@@ -217,6 +222,7 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
             category: .encoding,
             metadata: ["plan": planID.uuidString]
         )
+        ProductAnalytics.log(.warn, "background encoding expired", attributes: ["task": "continued_processing"])
     }
 
     @MainActor
