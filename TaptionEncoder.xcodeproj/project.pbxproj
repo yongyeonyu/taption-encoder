@@ -79,6 +79,7 @@
 		7A2B3C4D5E6F701000000001 /* CodecAlgorithm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B3C4D5E6F701000000101 /* CodecAlgorithm.swift */; };
 		7A2B3C4D5E6F701000000002 /* HW_AV1HEVCCodecAlgorithm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B3C4D5E6F701000000102 /* HW_AV1HEVCCodecAlgorithm.swift */; };
 		7A2B3C4D5E6F701000000003 /* SW_AV1HEVCCodecAlgorithm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B3C4D5E6F701000000103 /* SW_AV1HEVCCodecAlgorithm.swift */; };
+		9E34B368D61EF38C4DD0CB95 /* SW_AV1HEVCCodecAlgorithm+StaticTranscoders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E492C493668A6FA4B12B6E5 /* SW_AV1HEVCCodecAlgorithm+StaticTranscoders.swift */; };
 		7A2B3C4D5E6F701000000004 /* HW_CodecCapabilityProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B3C4D5E6F701000000104 /* HW_CodecCapabilityProbe.swift */; };
 		7A2B3C4D5E6F701000000005 /* SW_CodecSupportCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B3C4D5E6F701000000105 /* SW_CodecSupportCatalog.swift */; };
 		7A2B3C4D5E6F701000000006 /* CodecRoutePlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B3C4D5E6F701000000106 /* CodecRoutePlanner.swift */; };
@@ -247,6 +248,7 @@
 		7A2B3C4D5E6F701000000101 /* CodecAlgorithm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodecAlgorithm.swift; sourceTree = "<group>"; };
 		7A2B3C4D5E6F701000000102 /* HW_AV1HEVCCodecAlgorithm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HW_AV1HEVCCodecAlgorithm.swift; sourceTree = "<group>"; };
 		7A2B3C4D5E6F701000000103 /* SW_AV1HEVCCodecAlgorithm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SW_AV1HEVCCodecAlgorithm.swift; sourceTree = "<group>"; };
+		9E492C493668A6FA4B12B6E5 /* SW_AV1HEVCCodecAlgorithm+StaticTranscoders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SW_AV1HEVCCodecAlgorithm+StaticTranscoders.swift"; sourceTree = "<group>"; };
 		7A2B3C4D5E6F701000000104 /* HW_CodecCapabilityProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HW_CodecCapabilityProbe.swift; sourceTree = "<group>"; };
 		7A2B3C4D5E6F701000000105 /* SW_CodecSupportCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SW_CodecSupportCatalog.swift; sourceTree = "<group>"; };
 		7A2B3C4D5E6F701000000106 /* CodecRoutePlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodecRoutePlanner.swift; sourceTree = "<group>"; };
@@ -692,6 +694,7 @@
 				7A2B3C4D5E6F70100000010F /* SW_AV1HEVCTranscodePipeline.swift */,
 				7A2B3C4D5E6F701000000102 /* HW_AV1HEVCCodecAlgorithm.swift */,
 				7A2B3C4D5E6F701000000103 /* SW_AV1HEVCCodecAlgorithm.swift */,
+				9E492C493668A6FA4B12B6E5 /* SW_AV1HEVCCodecAlgorithm+StaticTranscoders.swift */,
 			);
 			path = AV1;
 			sourceTree = "<group>";
@@ -1014,6 +1017,7 @@
 				7A2B3C4D5E6F701000000001 /* CodecAlgorithm.swift in Sources */,
 				7A2B3C4D5E6F701000000002 /* HW_AV1HEVCCodecAlgorithm.swift in Sources */,
 				7A2B3C4D5E6F701000000003 /* SW_AV1HEVCCodecAlgorithm.swift in Sources */,
+				9E34B368D61EF38C4DD0CB95 /* SW_AV1HEVCCodecAlgorithm+StaticTranscoders.swift in Sources */,
 				7A2B3C4D5E6F70100000000F /* SW_AV1HEVCTranscodePipeline.swift in Sources */,
 				7A2B3C4D5E6F701000000004 /* HW_CodecCapabilityProbe.swift in Sources */,
 				7A2B3C4D5E6F701000000021 /* HW_AppleHEVCCodecAlgorithm.swift in Sources */,
