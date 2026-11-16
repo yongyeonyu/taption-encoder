@@ -163,6 +163,16 @@ final class HomeViewModel: ObservableObject {
         self.folderPreviewContext = nil
         self.batteryEncodingAlert = nil
         observeBatteryPowerChanges()
+        environment.backgroundCoordinator.setExpirationHandler { [weak self] planID in
+            // iOS took the background time away (or the user stopped it from the system UI).
+            // Cancel cleanly instead of being suspended mid-write.
+            AppLogger.warning(
+                "Background time taken away by the system; cancelling encode",
+                category: .encoding,
+                metadata: ["plan": planID.uuidString]
+            )
+            self?.cancel()
+        }
         AppLogger.info(
             "HomeViewModel initialized",
             category: .app,
