@@ -126,6 +126,9 @@ struct BatchItemRuntime {
     var isRouteEncodable: Bool
     var isStarLimited: Bool
     var isPreviewable: Bool
+    /// Saved or failed in this batch run. Never prepared, charged or encoded again,
+    /// even when the Star budget or the queue order is recalculated mid-run.
+    var isFinished = false
 
     static let queued = BatchItemRuntime(
         asset: nil,
@@ -216,6 +219,21 @@ struct FolderEncodingBatch {
         return fileURLs[currentIndex]
     }
 
+    func isQueueable(_ url: URL) -> Bool {
+        let item = itemStates[url]
+        return item?.isEnabled == true && item?.isStarLimited != true && item?.isFinished != true
+    }
+
+    /// Marks the item at `currentIndex` done for this run.
+    mutating func markCurrentItemFinished() {
+        guard fileURLs.indices.contains(currentIndex) else { return }
+        let url = fileURLs[currentIndex]
+        var item = itemStates[url] ?? .queued
+        item.isFinished = true
+        item.isActive = false
+        itemStates[url] = item
+    }
+
     var hasRemainingFiles: Bool {
         currentIndex < fileURLs.count
     }
@@ -232,7 +250,7 @@ struct FolderEncodingBatch {
         let startIndex = min(max(index, 0), fileURLs.count)
         return fileURLs
             .dropFirst(startIndex)
-            .filter { itemStates[$0]?.isEnabled != false }
+            .filter { itemStates[$0]?.isEnabled != false && itemStates[$0]?.isFinished != true }
             .count
     }
 

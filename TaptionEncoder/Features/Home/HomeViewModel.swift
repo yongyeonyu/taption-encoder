@@ -470,6 +470,10 @@ final class HomeViewModel: ObservableObject {
         var updatedBatch = batch
         for url in updatedBatch.fileURLs {
             var item = updatedBatch.itemStates[url] ?? .queued
+            // Done items keep their result and take no Star slot.
+            guard !item.isFinished else {
+                continue
+            }
             guard item.videoInfo != nil || item.asset != nil else {
                 updatedBatch.itemStates[url] = item
                 continue
@@ -4270,7 +4274,11 @@ final class HomeViewModel: ObservableObject {
                 )
             }
             Task { @MainActor [weak self] in
-                guard let self else {
+                // Updates are queued hops; one can land after Cancel or after the job ended.
+                // Applying it then would bring back the Cancel button or strand the screen.
+                guard let self,
+                      case .encoding = self.state,
+                      self.currentReview?.job.plan.id == review.job.plan.id else {
                     return
                 }
                 let bucket = Int((progress.fractionCompleted * 10).rounded(.down))
@@ -4315,7 +4323,12 @@ final class HomeViewModel: ObservableObject {
     ) async throws {
         activeBackgroundSavePlanIDs.insert(result.planID)
 
-        try Task.checkCancellation()
+        if Task.isCancelled {
+            // The core already persisted this output as a pending save. Drop it, or the
+            // cancelled job comes back as a pending save on the next launch.
+            await discardCancelledResult(result)
+            throw CancellationError()
+        }
         trace.mark(
             "encode_completed",
             metadata: [
@@ -4383,6 +4396,21 @@ final class HomeViewModel: ObservableObject {
         if !didStartImmediateSave {
             await completeBackgroundSaveLease(planID: result.planID)
         }
+    }
+
+    private func discardCancelledResult(_ result: TaptionEncodingResult) async {
+        if let pendingState = result.pendingSaveState {
+            do {
+                try await environment.pendingSaveStore.removePendingState(id: pendingState.id)
+            } catch {
+                AppLogger.warning(
+                    "Cancelled encode's pending save could not be removed",
+                    category: .encoding,
+                    metadata: ["error": error.localizedDescription]
+                )
+            }
+        }
+        try? FileManager.default.removeItem(at: result.temporaryOutputURL)
     }
 
     private func handleEncodingCancellation(
@@ -4650,6 +4678,13 @@ final class HomeViewModel: ObservableObject {
                     title: "Save failed",
                     message: failure.displayMessage
                 ))
+                // Without this the Lock Screen keeps showing "Saving" until Reset.
+                endEncodingActivity(statusText: "Save failed", fractionCompleted: 1)
+                if folderBatch != nil {
+                    // The output stays in the pending queue for a retry, so the batch can't
+                    // continue past it. Say so instead of stopping silently.
+                    folderBatch?.stopMessage = "Stopped because \(workingJob.sourceName) could not be saved."
+                }
                 await completeBackgroundSaveLease(planID: workingJob.state.planID)
                 activeTask = nil
                 trace.finish("failed", metadata: ["error": error.localizedDescription])
@@ -5158,6 +5193,7 @@ final class HomeViewModel: ObservableObject {
             ]
         )
         batch.completedCount += 1
+        batch.markCurrentItemFinished()
         batch.currentIndex += 1
         folderBatch = batch
         updateEncodingActivityForFolderBatch(statusText: "Saved", batch: batch)
@@ -5195,6 +5231,7 @@ final class HomeViewModel: ObservableObject {
             ]
         )
         batch.failedCount += 1
+        batch.markCurrentItemFinished()
         batch.currentIndex += 1
         batch.lastFailureMessage = "\(source.displayName): \(errorMessage)"
         folderBatch = batch
@@ -5948,29 +5985,25 @@ final class HomeViewModel: ObservableObject {
     private func queueCurrentIndex(for batch: FolderEncodingBatch) -> Int {
         if let reviewURL = currentReview?.source.url,
            let reviewIndex = batch.fileURLs.firstIndex(of: reviewURL),
-           let item = batch.itemStates[reviewURL],
-           item.isEnabled,
-           !item.isStarLimited {
+           batch.isQueueable(reviewURL) {
             return reviewIndex
         }
         if let selectedURL = batch.selectedURL,
            let selectedIndex = batch.fileURLs.firstIndex(of: selectedURL),
-           let item = batch.itemStates[selectedURL],
-           item.isEnabled,
-           !item.isStarLimited {
+           batch.isQueueable(selectedURL) {
             return selectedIndex
         }
-        return batch.fileURLs.firstIndex { url in
-            let item = batch.itemStates[url]
-            return item?.isEnabled == true && item?.isStarLimited != true
-        } ?? 0
+        return firstQueueIndex(for: batch)
     }
 
+    /// The first item still to encode. When everything left is done, points past the end so the
+    /// batch finishes instead of starting over at item 0.
     private func firstQueueIndex(for batch: FolderEncodingBatch) -> Int {
-        batch.fileURLs.firstIndex { url in
-            let item = batch.itemStates[url]
-            return item?.isEnabled == true && item?.isStarLimited != true
-        } ?? 0
+        if let index = batch.fileURLs.firstIndex(where: batch.isQueueable) {
+            return index
+        }
+        let hasFinishedItems = batch.fileURLs.contains { batch.itemStates[$0]?.isFinished == true }
+        return hasFinishedItems ? batch.fileURLs.count : 0
     }
 
     private func standaloneQueueMatches(id: String) -> Bool {

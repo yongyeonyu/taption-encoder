@@ -267,6 +267,11 @@ struct HomeView: View {
         .onReceive(NotificationCenter.default.publisher(for: .purchasesDidChange)) { _ in
             Task { await viewModel.refreshStarsIfNeeded() }
         }
+        .onChange(of: viewModel.state.isBusy) { _, isBusy in
+            if !isBusy {
+                drainPendingExternalVideoOpens(source: "deferred")
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .taptionExternalVideoOpenRequested)) { _ in
             drainPendingExternalVideoOpens(source: "delegate")
         }
@@ -274,9 +279,12 @@ struct HomeView: View {
             // First, so a Pro owner's unlock is known before any ad loads, and interrupted
             // purchases are applied right away.
             await viewModel.startObservingPurchases()
-            drainPendingExternalVideoOpens(source: "pending")
             await AdMobBootstrapper.refreshOnActive()
+            // Restore unsaved results before opening a file handed over at launch. The other way
+            // round, the restore replaces the new file's security scope and its state mid-inspect.
             await viewModel.restorePendingSavesIfNeeded()
+            drainPendingExternalVideoOpens(source: "pending")
+            await viewModel.refreshStarsIfNeeded()
             #if DEBUG
             openDebugPreviewFileIfRequested()
             openDebugPreviewSampleIfRequested()
@@ -550,6 +558,16 @@ struct HomeView: View {
 
         lastExternalVideoOpenURL = url
         lastExternalVideoOpenDate = now
+        guard !viewModel.state.isBusy else {
+            // Opening now would be refused and the file lost. Keep it and open it when idle.
+            ExternalVideoOpenInbox.enqueue(url, postsNotification: false)
+            AppLogger.info(
+                "External video URL deferred until the current job ends",
+                category: .fileImport,
+                metadata: ["name": url.lastPathComponent, "source": source]
+            )
+            return
+        }
         AppLogger.info(
             "External video URL opened",
             category: .fileImport,
