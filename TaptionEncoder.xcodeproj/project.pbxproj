@@ -54,6 +54,7 @@
 		4A2B3C4D5E6F701000000012 /* ImportableVideoTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2B3C4D5E6F701000000112 /* ImportableVideoTypes.swift */; };
 		4A2B3C4D5E6F701000000013 /* LoadedFilesPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2B3C4D5E6F701000000113 /* LoadedFilesPanelView.swift */; };
 		4A2B3C4D5E6F701000000014 /* HomeQueueModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2B3C4D5E6F701000000114 /* HomeQueueModels.swift */; };
+		1AB0CC1EC0DE000000000203 /* StoreSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB0CC1EC0DE000000000204 /* StoreSheetView.swift */; };
 		4A2B3C4D5E6F701000000015 /* HomeMenuSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2B3C4D5E6F701000000115 /* HomeMenuSheetView.swift */; };
 		4A2B3C4D5E6F701000000016 /* SampleThumbnailCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2B3C4D5E6F701000000116 /* SampleThumbnailCatalog.swift */; };
 		4A2B3C4D5E6F701000000017 /* QueuePreviewViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2B3C4D5E6F701000000117 /* QueuePreviewViews.swift */; };
@@ -213,6 +214,7 @@
 		4A2B3C4D5E6F701000000112 /* ImportableVideoTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportableVideoTypes.swift; sourceTree = "<group>"; };
 		4A2B3C4D5E6F701000000113 /* LoadedFilesPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadedFilesPanelView.swift; sourceTree = "<group>"; };
 		4A2B3C4D5E6F701000000114 /* HomeQueueModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeQueueModels.swift; sourceTree = "<group>"; };
+		1AB0CC1EC0DE000000000204 /* StoreSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreSheetView.swift; sourceTree = "<group>"; };
 		4A2B3C4D5E6F701000000115 /* HomeMenuSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeMenuSheetView.swift; sourceTree = "<group>"; };
 		4A2B3C4D5E6F701000000116 /* SampleThumbnailCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleThumbnailCatalog.swift; sourceTree = "<group>"; };
 		4A2B3C4D5E6F701000000117 /* QueuePreviewViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueuePreviewViews.swift; sourceTree = "<group>"; };
@@ -437,6 +439,7 @@
 				4A2B3C4D5E6F701000000113 /* LoadedFilesPanelView.swift */,
 				4A2B3C4D5E6F701000000114 /* HomeQueueModels.swift */,
 				4A2B3C4D5E6F701000000115 /* HomeMenuSheetView.swift */,
+				1AB0CC1EC0DE000000000204 /* StoreSheetView.swift */,
 			);
 			path = Home;
 			sourceTree = "<group>";
@@ -951,6 +954,7 @@
 				815D9FC3C0E76221A5E48413 /* SecurityScopedAccessStore.swift in Sources */,
 				0D5070D4DA954A6F1E62BCA4 /* MediaFileIdentity.swift in Sources */,
 				4A2B3C4D5E6F701000000015 /* HomeMenuSheetView.swift in Sources */,
+				1AB0CC1EC0DE000000000203 /* StoreSheetView.swift in Sources */,
 				4A2B3C4D5E6F701000000016 /* SampleThumbnailCatalog.swift in Sources */,
 				4A2B3C4D5E6F701000000017 /* QueuePreviewViews.swift in Sources */,
 				6F06A8B20000000000000010 /* NativeQueueVideoPreviewView.swift in Sources */,

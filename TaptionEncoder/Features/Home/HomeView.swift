@@ -192,7 +192,9 @@ struct HomeView: View {
                 sheet: sheet,
                 onOptimizationProfileChanged: { viewModel.selectEncodingOptimizationProfile($0) },
                 loadVideoFolders: { viewModel.connectedVideoFolders },
-                onConnectVideoFolders: { viewModel.connectVideoFolders($0) }
+                onConnectVideoFolders: { viewModel.connectVideoFolders($0) },
+                purchaseService: viewModel.purchaseService,
+                onWalletChanged: { Task { await viewModel.refreshStarsIfNeeded() } }
             )
         }
         .sheet(isPresented: $isOutputSettingsPresented) {
@@ -268,7 +270,7 @@ struct HomeView: View {
             drainPendingExternalVideoOpens(source: "pending")
             await AdMobBootstrapper.refreshOnActive()
             await viewModel.restorePendingSavesIfNeeded()
-            await viewModel.refreshStarsIfNeeded()
+            await viewModel.startObservingPurchases()
             #if DEBUG
             openDebugPreviewFileIfRequested()
             openDebugPreviewSampleIfRequested()
@@ -986,6 +988,13 @@ struct HomeView: View {
     private func header(metrics: HomeLayoutMetrics) -> some View {
         HStack(spacing: 10 * metrics.contentScale) {
             Menu {
+                Button {
+                    activeMenuSheet = .store
+                } label: {
+                    Label("Store", systemImage: "bag")
+                }
+                .accessibilityIdentifier("menu.store")
+
                 Button {
                     activeMenuSheet = .folderAccess
                 } label: {

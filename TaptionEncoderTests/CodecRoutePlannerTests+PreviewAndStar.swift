@@ -852,17 +852,28 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(makeStarWalletSnapshot(balance: 1_200).badgeText, "999+")
     }
 
-    func testStarBadgeRunsRewardedAdFlowWithoutPurchaseSheet() throws {
+    /// The Star badge stays the free rewarded-ad path; buying happens only in the menu's Store sheet.
+    /// The old Pro Mode purchase sheet (removed in "Make stars ad-only") must not come back.
+    func testStarBadgeRunsRewardedAdFlowAndStoreOpensFromMenu() throws {
         let rootURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let homeViewURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeView.swift")
         let homeViewModelURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeViewModel.swift")
         let homeStateURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeScreenState.swift")
+        let menuURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeMenuSheetView.swift")
+        let storeURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/StoreSheetView.swift")
         let homeViewText = try String(contentsOf: homeViewURL, encoding: .utf8)
         let viewModelText = try String(contentsOf: homeViewModelURL, encoding: .utf8)
         let stateText = try String(contentsOf: homeStateURL, encoding: .utf8)
+        let menuText = try String(contentsOf: menuURL, encoding: .utf8)
+        let storeText = try String(contentsOf: storeURL, encoding: .utf8)
 
+        XCTAssertTrue(homeViewText.contains("activeMenuSheet = .store"))
+        XCTAssertTrue(homeViewText.contains("await viewModel.startObservingPurchases()"))
+        XCTAssertTrue(menuText.contains("StoreSheetView(service: purchaseService"))
+        XCTAssertTrue(storeText.contains("Restore Purchases"))
+        XCTAssertTrue(storeText.contains("isStoreUnavailable"))
         XCTAssertTrue(homeViewText.contains("private func watchAdFromStarBadge()"))
         XCTAssertTrue(homeViewText.contains("viewModel.watchAdForStar()"))
         XCTAssertTrue(homeViewText.contains("accessibilityLabel(\"Watch Ad for Star. Balance \\(viewModel.starBalanceDisplayText)\")"))
@@ -2075,6 +2086,43 @@ extension CodecRoutePlannerTests {
             XCTAssertNotEqual(viewModel.starBalanceDisplayText, "PRO")
             XCTAssertNotEqual(viewModel.watchAdButtonTitle, "Unlimited")
         }
+    }
+
+    @MainActor
+    func testStoreWithoutServiceShowsUnavailableInsteadOfDeadButtons() async {
+        let model = StoreViewModel(service: nil)
+        await model.load()
+
+        XCTAssertTrue(model.products.isEmpty)
+        XCTAssertTrue(model.isStoreUnavailable)
+    }
+
+    @MainActor
+    func testStoreFirstStarPackAddsBonusAndRefreshesWallet() async throws {
+        let suite = "store-tests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let wallet = FakeStarWalletStore()
+        let service = FakePurchaseService(
+            fulfillment: PurchaseFulfillment(
+                walletStore: wallet,
+                unlockStore: UserDefaultsLifetimeUnlockStore(defaults: defaults),
+                processedStore: UserDefaultsProcessedTransactionStore(defaults: defaults)
+            )
+        )
+        var walletRefreshes = 0
+        let model = StoreViewModel(service: service, onWalletChanged: { walletRefreshes += 1 })
+
+        await model.load()
+        await model.buy(.stars20)
+        let balance = await wallet.currentSnapshot().balance
+
+        XCTAssertEqual(model.products.map(\.product), StoreProduct.allCases)
+        XCTAssertFalse(model.isStoreUnavailable)
+        XCTAssertEqual(balance, 30)
+        XCTAssertEqual(model.message, "30 Stars added.")
+        XCTAssertEqual(walletRefreshes, 1)
+        XCTAssertNil(model.busyProduct)
     }
 
 }

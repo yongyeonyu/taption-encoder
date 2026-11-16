@@ -187,6 +187,16 @@ final class HomeViewModel: ObservableObject {
         environment.configuration.appName
     }
 
+    var purchaseService: PurchaseServing? {
+        environment.purchaseService
+    }
+
+    /// Listens for Ask to Buy approvals and refunds, and syncs the cached lifetime unlock.
+    func startObservingPurchases() async {
+        await environment.purchaseService?.startObservingTransactions()
+        await refreshStarsIfNeeded()
+    }
+
     var starBalanceDisplayText: String {
         LifetimeUnlock.isActive ? "PRO" : starWalletSnapshot.badgeText
     }

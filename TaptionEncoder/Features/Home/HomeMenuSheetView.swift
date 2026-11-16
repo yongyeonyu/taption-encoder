@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 enum HomeMenuSheet: String, Identifiable {
+    case store
     case help
     case batterySettings
     case folderAccess
@@ -10,6 +11,8 @@ enum HomeMenuSheet: String, Identifiable {
 
     var title: String {
         switch self {
+        case .store:
+            return "Store"
         case .help:
             return "Help"
         case .batterySettings:
@@ -25,6 +28,8 @@ struct HomeMenuSheetView: View {
     var onOptimizationProfileChanged: (TaptionEncodingOptimizationProfile) -> Void = { _ in }
     var loadVideoFolders: () -> [URL] = { [] }
     var onConnectVideoFolders: ([URL]) -> String? = { _ in "Folder access is unavailable." }
+    var purchaseService: PurchaseServing?
+    var onWalletChanged: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -50,6 +55,8 @@ struct HomeMenuSheetView: View {
     @ViewBuilder
     private var content: some View {
         switch sheet {
+        case .store:
+            StoreSheetView(service: purchaseService, onWalletChanged: onWalletChanged)
         case .help:
             HelpSheetContentView()
         case .batterySettings:
