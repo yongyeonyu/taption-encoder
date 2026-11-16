@@ -27,6 +27,8 @@ enum ProductAnalytics {
     }
 
     static let host = "https://us.i.posthog.com"
+    /// Debug builds only: launch with this argument to send one test log and print the SDK's upload result.
+    static let testLogLaunchArgument = "--posthog-test-log"
     static let logsServiceName = "bokki-encoder-ios"
 
     static var logsEnvironment: String {
@@ -53,7 +55,16 @@ enum ProductAnalytics {
             AppLogger.info("Product analytics disabled: no PostHog project token", category: .app)
             return
         }
-        sink.start(projectToken: token, isSharingEnabled: consent.isSharingEnabled)
+        #if DEBUG
+        let sendsTestLog = processInfo.arguments.contains(testLogLaunchArgument)
+        #else
+        let sendsTestLog = false
+        #endif
+        sink.start(projectToken: token, isSharingEnabled: consent.isSharingEnabled, verbose: sendsTestLog)
+        if sendsTestLog {
+            log(.info, "posthog integration test log", attributes: ["check": "integration", "build": "debug"])
+            sink.flush()
+        }
     }
 
     /// Applies the menu toggle immediately.
@@ -290,16 +301,18 @@ struct EncodingAnalyticsContext {
 }
 
 protocol ProductAnalyticsSink {
-    func start(projectToken: String, isSharingEnabled: Bool)
+    func start(projectToken: String, isSharingEnabled: Bool, verbose: Bool)
     func setSharingEnabled(_ isEnabled: Bool)
+    func flush()
     func capture(_ event: String, properties: [String: Any])
     func log(_ level: ProductAnalytics.LogLevel, _ body: String, attributes: [String: Any])
 }
 
 struct PostHogAnalyticsSink: ProductAnalyticsSink {
-    func start(projectToken: String, isSharingEnabled: Bool) {
+    func start(projectToken: String, isSharingEnabled: Bool, verbose: Bool) {
         #if canImport(PostHog)
         let config = PostHogConfig(projectToken: projectToken, host: ProductAnalytics.host)
+        config.debug = verbose
         config.optOut = !isSharingEnabled
         // SwiftUI screens have no useful names, and autocapture could read on-screen text.
         config.captureScreenViews = false
@@ -324,6 +337,12 @@ struct PostHogAnalyticsSink: ProductAnalyticsSink {
         }
 
         PostHogSDK.shared.setup(config)
+        #endif
+    }
+
+    func flush() {
+        #if canImport(PostHog)
+        PostHogSDK.shared.flush()
         #endif
     }
 

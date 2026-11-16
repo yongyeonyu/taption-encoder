@@ -145,7 +145,8 @@ private final class RecordingAnalyticsSink: ProductAnalyticsSink {
     var logs: [Log] = []
     var sharingChanges: [Bool] = []
 
-    func start(projectToken: String, isSharingEnabled: Bool) {}
+    func start(projectToken: String, isSharingEnabled: Bool, verbose: Bool) {}
+    func flush() {}
     func setSharingEnabled(_ isEnabled: Bool) { sharingChanges.append(isEnabled) }
     func capture(_ event: String, properties: [String: Any]) {
         events.append(Event(name: event, properties: properties))
