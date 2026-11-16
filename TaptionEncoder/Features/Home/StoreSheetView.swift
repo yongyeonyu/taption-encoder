@@ -199,6 +199,9 @@ struct StoreSheetView: View {
             .padding(20)
         }
         .task { await model.load() }
+        // Apple's payment and refund sheets must not come back to an app-open ad.
+        .onAppear { AdMobBootstrapper.beginStoreAppOpenAdSuppression() }
+        .onDisappear { AdMobBootstrapper.endStoreAppOpenAdSuppression() }
         .sheet(isPresented: $isRefundListPresented) {
             RefundRequestListView(model: model)
         }

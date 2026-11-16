@@ -727,6 +727,8 @@ enum AdMobBootstrapper {
     private static var activeVideoPlaybackSuppressionCount = 0
     @MainActor
     private static var activeCriticalFlowSuppressionCount = 0
+    @MainActor
+    private static var activeStoreSuppressionCount = 0
 
     static func start() {
         #if canImport(GoogleMobileAds)
@@ -758,6 +760,25 @@ enum AdMobBootstrapper {
             metadata: ["seconds": String(format: "%.0f", seconds)]
         )
     }
+
+    /// Paying, restoring or requesting a refund puts an Apple sheet over the app, and coming back
+    /// from it looks like a return to the foreground. Without this, an app-open ad would cover the
+    /// "purchase complete" alert. Only app-open ads are held back; the store's own Watch Ad still works.
+    @MainActor
+    static func beginStoreAppOpenAdSuppression() {
+        activeStoreSuppressionCount += 1
+        AppLogger.info("App open ads suppressed while the store is open", category: .ads)
+    }
+
+    @MainActor
+    static func endStoreAppOpenAdSuppression(graceSeconds: TimeInterval = 20) {
+        activeStoreSuppressionCount = max(activeStoreSuppressionCount - 1, 0)
+        let graceEnd = Date().addingTimeInterval(graceSeconds)
+        appOpenAdSuppressedUntil = max(appOpenAdSuppressedUntil ?? graceEnd, graceEnd)
+    }
+
+    @MainActor
+    static var isAppOpenAdSuppressedForTesting: Bool { isAppOpenAdSuppressed }
 
     @MainActor
     static func beginVideoPlaybackAdSuppression(reason: String) {
@@ -866,7 +887,7 @@ enum AdMobBootstrapper {
 
     @MainActor
     private static var isAppOpenAdSuppressed: Bool {
-        if activeVideoPlaybackSuppressionCount + activeCriticalFlowSuppressionCount > 0 {
+        if activeVideoPlaybackSuppressionCount + activeCriticalFlowSuppressionCount + activeStoreSuppressionCount > 0 {
             return true
         }
         guard let until = appOpenAdSuppressedUntil else {

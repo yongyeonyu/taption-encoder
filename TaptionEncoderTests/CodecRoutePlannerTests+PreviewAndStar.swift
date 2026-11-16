@@ -2287,6 +2287,16 @@ extension CodecRoutePlannerTests {
         XCTAssertFalse(schedule.shouldShow(now: evening, isUnlimited: false, hasStore: true))
         XCTAssertTrue(schedule.shouldShow(now: nextDay, isUnlimited: false, hasStore: true))
     }
+
+    /// Returning from Apple's payment sheet looks like a foreground return; it must not bring an
+    /// app-open ad over the "purchase complete" alert, nor right after the store closes.
+    @MainActor
+    func testStoreHoldsBackAppOpenAdsWhileOpenAndJustAfterClosing() {
+        AdMobBootstrapper.beginStoreAppOpenAdSuppression()
+        XCTAssertTrue(AdMobBootstrapper.isAppOpenAdSuppressedForTesting)
+        AdMobBootstrapper.endStoreAppOpenAdSuppression(graceSeconds: 20)
+        XCTAssertTrue(AdMobBootstrapper.isAppOpenAdSuppressedForTesting)
+    }
 }
 
 private final class InMemoryLifetimeUnlockStore: LifetimeUnlockStoring, @unchecked Sendable {
