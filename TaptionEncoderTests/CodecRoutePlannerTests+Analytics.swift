@@ -37,12 +37,16 @@ extension CodecRoutePlannerTests {
         XCTAssertFalse((nested?["note"] as? String ?? "").contains("/var/mobile"))
     }
 
-    func testProductionLogsDropDebugAndTraceOnly() {
-        for level in [ProductAnalytics.LogLevel.trace, .debug] {
+    /// Only problems leave the device: warn, error and fatal. Info is kept for the debug test log.
+    func testOnlyWarningsAndErrorsAreSentInProduction() {
+        for level in [ProductAnalytics.LogLevel.trace, .debug, .info] {
             XCTAssertFalse(ProductAnalytics.shouldSendLog(level, environment: "production"))
-            XCTAssertTrue(ProductAnalytics.shouldSendLog(level, environment: "debug"))
         }
-        for level in [ProductAnalytics.LogLevel.info, .warn, .error, .fatal] {
+        for level in [ProductAnalytics.LogLevel.trace, .debug] {
+            XCTAssertFalse(ProductAnalytics.shouldSendLog(level, environment: "debug"))
+        }
+        XCTAssertTrue(ProductAnalytics.shouldSendLog(.info, environment: "debug"))
+        for level in [ProductAnalytics.LogLevel.warn, .error, .fatal] {
             XCTAssertTrue(ProductAnalytics.shouldSendLog(level, environment: "production"))
         }
     }
@@ -74,40 +78,27 @@ extension CodecRoutePlannerTests {
         let recorder = RecordingAnalyticsSink()
 
         try withAnalyticsSink(recorder) {
-            let context = EncodingAnalyticsContext(plan: plan)
-            context.started()
-            context.failed(error, elapsed: 1.26)
+            EncodingAnalyticsContext(plan: plan).failed(error, elapsed: 1.26)
         }
 
-        XCTAssertEqual(recorder.events.map(\.name), ["encoding_started", "encoding_failed"])
-        let failure = try XCTUnwrap(recorder.events.last?.properties)
-        XCTAssertEqual(failure["source_codec"] as? String, "av1")
-        XCTAssertEqual(failure["output_codec"] as? String, "hevc")
-        XCTAssertEqual(failure["route"] as? String, "hw")
-        XCTAssertEqual(failure["resolution_bucket"] as? String, "2160p")
-        XCTAssertEqual(failure["error_domain"] as? String, "TaptionTest")
-        XCTAssertEqual(failure["error_code"] as? Int, 42)
-        XCTAssertEqual(failure["duration_seconds"] as? Double, 1.3)
-
+        XCTAssertEqual(recorder.logs.count, 1)
         let log = try XCTUnwrap(recorder.logs.first)
         XCTAssertEqual(log.level, .error)
         XCTAssertEqual(log.body, "encoding failed")
         XCTAssertEqual(log.attributes["codec"] as? String, "av1->hevc")
+        XCTAssertEqual(log.attributes["source_codec"] as? String, "av1")
+        XCTAssertEqual(log.attributes["route"] as? String, "hw")
+        XCTAssertEqual(log.attributes["resolution_bucket"] as? String, "2160p")
+        XCTAssertEqual(log.attributes["error_domain"] as? String, "TaptionTest")
         XCTAssertEqual(log.attributes["error_code"] as? Int, 42)
+        XCTAssertEqual(log.attributes["duration_seconds"] as? Double, 1.3)
 
-        let everything = "\(recorder.events.map(\.properties))\(recorder.logs.map(\.attributes))"
+        let everything = "\(recorder.logs.map(\.body))\(recorder.logs.map(\.attributes))"
         XCTAssertFalse(everything.contains("Secret"))
         XCTAssertFalse(everything.contains("/var/mobile"))
     }
 
-    func testAnalyticsEventNamesMatchTheTrackingPlan() {
-        XCTAssertEqual(
-            Set(ProductAnalytics.Event.allCases.map(\.rawValue)),
-            [
-                "encoding_started", "encoding_completed", "encoding_failed", "encoding_cancelled",
-                "ad_gate_shown", "ad_gate_passed", "ad_gate_unavailable"
-            ]
-        )
+    func testErrorReportingTargetsTheEncoderLogsService() {
         XCTAssertEqual(ProductAnalytics.logsServiceName, "bokki-encoder-ios")
         XCTAssertEqual(ProductAnalytics.host, "https://us.i.posthog.com")
     }
@@ -121,17 +112,12 @@ extension CodecRoutePlannerTests {
 }
 
 private final class RecordingAnalyticsSink: ProductAnalyticsSink {
-    struct Event { var name: String; var properties: [String: Any] }
     struct Log { var level: ProductAnalytics.LogLevel; var body: String; var attributes: [String: Any] }
 
-    var events: [Event] = []
     var logs: [Log] = []
 
     func start(projectToken: String, verbose: Bool) {}
     func flush() {}
-    func capture(_ event: String, properties: [String: Any]) {
-        events.append(Event(name: event, properties: properties))
-    }
     func log(_ level: ProductAnalytics.LogLevel, _ body: String, attributes: [String: Any]) {
         logs.append(Log(level: level, body: body, attributes: attributes))
     }

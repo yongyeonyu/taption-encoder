@@ -3,26 +3,17 @@ import Foundation
 import PostHog
 #endif
 
-/// Anonymous product analytics and structured logs, sent to PostHog.
+/// Automatic error reporting to PostHog Logs. Only error and warning logs are sent, when something
+/// goes wrong (an encode fails, background time runs out). No usage events, no app-launch events.
 ///
 /// Privacy rules, enforced here rather than at each call site:
-/// - Events and logs carry codec names, resolution buckets, the HW/SW path, durations and error
+/// - Logs carry codec names, resolution buckets, the HW/SW path, durations and error
 ///   domains/codes only. Never a file name, folder path, URL, or anything typed by the user.
-/// - Every outgoing event and log runs through `DiagnosticsRedactor` as a last line of defence.
+/// - Every outgoing log runs through `DiagnosticsRedactor` as a last line of defence.
 /// - With no project token (`POSTHOG_API_KEY` empty) or under XCTest, the SDK is never started.
 /// - Always on when a token is present (owner's decision, 2026-11-16): there is no in-app switch,
 ///   and the collection is disclosed in the privacy policy and App Store privacy label.
 enum ProductAnalytics {
-    enum Event: String, CaseIterable {
-        case encodingStarted = "encoding_started"
-        case encodingCompleted = "encoding_completed"
-        case encodingFailed = "encoding_failed"
-        case encodingCancelled = "encoding_cancelled"
-        case adGateShown = "ad_gate_shown"
-        case adGatePassed = "ad_gate_passed"
-        case adGateUnavailable = "ad_gate_unavailable"
-    }
-
     enum LogLevel: String {
         case trace, debug, info, warn, error, fatal
     }
@@ -68,10 +59,6 @@ enum ProductAnalytics {
     }
 
 
-    static func capture(_ event: Event, properties: [String: Any] = [:]) {
-        sink.capture(event.rawValue, properties: DiagnosticsRedactor.sanitizedAttributes(properties))
-    }
-
     static func log(_ level: LogLevel, _ body: String, attributes: [String: Any] = [:]) {
         sink.log(
             level,
@@ -80,15 +67,14 @@ enum ProductAnalytics {
         )
     }
 
-    /// Production keeps info and above; debug builds keep everything.
+    /// Only problems are sent: warn, error and fatal. Debug builds also keep info (the test log).
     static func shouldSendLog(_ level: LogLevel, environment: String = logsEnvironment) -> Bool {
-        guard environment == "production" else {
-            return true
-        }
         switch level {
         case .trace, .debug:
             return false
-        case .info, .warn, .error, .fatal:
+        case .info:
+            return environment != "production"
+        case .warn, .error, .fatal:
             return true
         }
     }
@@ -229,38 +215,11 @@ struct EncodingAnalyticsContext {
         ]
     }
 
-    func started() {
-        ProductAnalytics.capture(.encodingStarted, properties: baseProperties)
-    }
-
-    func completed(_ result: TaptionEncodingResult, elapsed: TimeInterval) {
-        var properties = baseProperties
-        properties["used_route"] = Self.routeName(result.usedMode)
-        properties["used_backend"] = result.usedBackend.rawValue
-        properties["lossless_copy"] = result.usedLosslessCopy ?? false
-        properties["duration_seconds"] = Self.rounded(elapsed)
-        ProductAnalytics.capture(.encodingCompleted, properties: properties)
-    }
-
-    func cancelled(elapsed: TimeInterval) {
-        var properties = baseProperties
-        properties["duration_seconds"] = Self.rounded(elapsed)
-        ProductAnalytics.capture(.encodingCancelled, properties: properties)
-    }
-
     func failed(_ error: Error, elapsed: TimeInterval) {
-        let failure = Self.errorAttributes(error)
-        var properties = baseProperties
-        properties["duration_seconds"] = Self.rounded(elapsed)
-        properties.merge(failure, uniquingKeysWith: { _, new in new })
-        ProductAnalytics.capture(.encodingFailed, properties: properties)
-
-        var attributes: [String: Any] = [
-            "codec": "\(sourceCodec)->\(outputCodec)",
-            "route": plannedRoute,
-            "resolution_bucket": resolutionBucket
-        ]
-        attributes.merge(failure, uniquingKeysWith: { _, new in new })
+        var attributes = baseProperties
+        attributes["codec"] = "\(sourceCodec)->\(outputCodec)"
+        attributes["duration_seconds"] = Self.rounded(elapsed)
+        attributes.merge(Self.errorAttributes(error), uniquingKeysWith: { _, new in new })
         ProductAnalytics.log(.error, "encoding failed", attributes: attributes)
     }
 
@@ -282,7 +241,6 @@ struct EncodingAnalyticsContext {
 protocol ProductAnalyticsSink {
     func start(projectToken: String, verbose: Bool)
     func flush()
-    func capture(_ event: String, properties: [String: Any])
     func log(_ level: ProductAnalytics.LogLevel, _ body: String, attributes: [String: Any])
 }
 
@@ -292,15 +250,16 @@ struct PostHogAnalyticsSink: ProductAnalyticsSink {
         let config = PostHogConfig(projectToken: projectToken, host: ProductAnalytics.host)
         config.debug = verbose
         config.optOut = false
-        // SwiftUI screens have no useful names, and autocapture could read on-screen text.
+        // Logs only. No screen, lifecycle, interaction, exception or feature-flag traffic, and any
+        // event that would still be produced is dropped before it is queued.
         config.captureScreenViews = false
+        config.captureApplicationLifecycleEvents = false
         config.captureElementInteractions = false
         config.sessionReplay = false
+        config.preloadFeatureFlags = false
+        config.errorTrackingConfig.autoCapture = false
         config.personProfiles = .never
-        config.setBeforeSend { event in
-            event.properties = DiagnosticsRedactor.sanitizedAttributes(event.properties)
-            return event
-        }
+        config.setBeforeSend { _ in nil }
 
         config.logs.serviceName = ProductAnalytics.logsServiceName
         config.logs.environment = ProductAnalytics.logsEnvironment
@@ -328,11 +287,6 @@ struct PostHogAnalyticsSink: ProductAnalyticsSink {
     }
 
 
-    func capture(_ event: String, properties: [String: Any]) {
-        #if canImport(PostHog)
-        PostHogSDK.shared.capture(event, properties: properties)
-        #endif
-    }
 
     func log(_ level: ProductAnalytics.LogLevel, _ body: String, attributes: [String: Any]) {
         #if canImport(PostHog)
