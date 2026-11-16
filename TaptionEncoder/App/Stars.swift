@@ -40,6 +40,16 @@ struct StarWalletSnapshot: Codable, Equatable {
     var sequence: Int64
     var lastUpdatedAt: Date
     var events: [StarLedgerEvent]
+    /// App Store transactions already credited. Written in the same save as the Stars they added,
+    /// so a redelivered or concurrent transaction can never be credited twice.
+    var creditedTransactionIDs: [UInt64] = []
+
+    static let creditedTransactionLimit = 2_000
+
+    private enum CodingKeys: String, CodingKey {
+        case balance, totalEarned, totalSpent, totalPurchased, sequence, lastUpdatedAt, events
+        case creditedTransactionIDs
+    }
 
     static let empty = StarWalletSnapshot(
         balance: 0,
@@ -59,6 +69,41 @@ struct StarWalletSnapshot: Codable, Equatable {
     }
 }
 
+extension StarWalletSnapshot {
+    /// Wallets saved before purchases existed have no `creditedTransactionIDs`.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        balance = try container.decode(Int.self, forKey: .balance)
+        totalEarned = try container.decode(Int.self, forKey: .totalEarned)
+        totalSpent = try container.decode(Int.self, forKey: .totalSpent)
+        totalPurchased = try container.decode(Int.self, forKey: .totalPurchased)
+        sequence = try container.decode(Int64.self, forKey: .sequence)
+        lastUpdatedAt = try container.decode(Date.self, forKey: .lastUpdatedAt)
+        events = try container.decode([StarLedgerEvent].self, forKey: .events)
+        creditedTransactionIDs = try container.decodeIfPresent([UInt64].self, forKey: .creditedTransactionIDs) ?? []
+    }
+
+    /// Applies one purchase unless its transaction was already credited. Returns the Stars added.
+    mutating func creditPurchase(product: StoreProduct, transactionID: UInt64, at now: Date) -> Int {
+        guard !creditedTransactionIDs.contains(transactionID) else {
+            return 0
+        }
+        let count = PurchaseGrantPolicy.starsToGrant(for: product, totalPurchasedBefore: totalPurchased)
+        creditedTransactionIDs.append(transactionID)
+        creditedTransactionIDs = Array(creditedTransactionIDs.suffix(Self.creditedTransactionLimit))
+        guard count > 0 else {
+            return 0
+        }
+        balance += count
+        totalPurchased += count
+        sequence += 1
+        lastUpdatedAt = now
+        events.append(StarLedgerEvent(kind: .purchase, delta: count, note: product.rawValue, createdAt: now))
+        events = Array(events.suffix(120))
+        return count
+    }
+}
+
 enum StarWalletError: LocalizedError, Equatable {
     case insufficientStars(required: Int, available: Int)
 
@@ -75,6 +120,9 @@ protocol StarWalletManaging {
     func earnStar(source: String) async throws -> StarWalletSnapshot
     func consumeStar(source: String) async throws -> StarWalletSnapshot
     func refundStar(source: String) async throws -> StarWalletSnapshot
+    /// Credits one App Store transaction exactly once, first-purchase bonus included.
+    /// Counted in `totalPurchased`, not `totalEarned`. Returns the Stars added (0 if already credited).
+    func creditPurchase(product: StoreProduct, transactionID: UInt64) async throws -> Int
 }
 
 protocol StarEarningServing {
@@ -161,6 +209,10 @@ actor FakeStarWalletStore: StarWalletManaging {
         applyEvent(kind: .failureRefund, delta: 1, note: source)
     }
 
+    func creditPurchase(product: StoreProduct, transactionID: UInt64) async throws -> Int {
+        snapshot.creditPurchase(product: product, transactionID: transactionID, at: clock())
+    }
+
     @discardableResult
     private func applyEvent(
         kind: StarLedgerEventKind,
@@ -179,7 +231,9 @@ actor FakeStarWalletStore: StarWalletManaging {
         snapshot.lastUpdatedAt = now
         snapshot.events.append(event)
         snapshot.events = Array(snapshot.events.suffix(120))
-        if delta > 0 {
+        if kind == .purchase {
+            snapshot.totalPurchased += delta
+        } else if delta > 0 {
             snapshot.totalEarned += delta
         } else if delta < 0 {
             snapshot.totalSpent += abs(delta)
@@ -285,7 +339,12 @@ struct KeychainStarWalletSecureStore: StarWalletSecureStoring {
 
     private func saveOrUpdate(data: Data, account: String) throws {
         let query = baseQuery(account: account)
-        let attributes = [kSecValueData as String: data]
+        // Readable after the first unlock, so a refund during a locked background encode can be saved.
+        // Updating an older item also moves it to this class.
+        let attributes: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ]
         let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
         switch status {
         case errSecSuccess:
@@ -293,7 +352,7 @@ struct KeychainStarWalletSecureStore: StarWalletSecureStoring {
         case errSecItemNotFound:
             var insertQuery = query
             insertQuery[kSecValueData as String] = data
-            insertQuery[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            insertQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
             let insertStatus = SecItemAdd(insertQuery as CFDictionary, nil)
             guard insertStatus == errSecSuccess else {
                 throw keychainError(status: insertStatus)
@@ -352,17 +411,28 @@ actor StarWalletStore: StarWalletManaging {
     }
 
     func currentSnapshot() async -> StarWalletSnapshot {
+        (try? loadedSnapshot()) ?? .empty
+    }
+
+    /// The wallet to change. A Keychain that can't be read (device locked) throws instead of
+    /// handing back an empty wallet, so a change can never overwrite paid Stars with zero.
+    private func loadedSnapshot() throws -> StarWalletSnapshot {
         if let cachedSnapshot {
             return cachedSnapshot
         }
-
         do {
             let snapshot = try loadSnapshot()
             cachedSnapshot = snapshot
             return snapshot
+        } catch let error as NSError where error.domain == NSOSStatusErrorDomain {
+            AppLogger.warning(
+                "Stars wallet unavailable because the Keychain could not be read",
+                category: .app,
+                metadata: ["status": "\(error.code)"]
+            )
+            throw error
         } catch {
-            await handleIntegrityFailure(reason: "load_failed", error: error)
-            return .empty
+            return handleIntegrityFailure(reason: "load_failed", error: error)
         }
     }
 
@@ -371,7 +441,7 @@ actor StarWalletStore: StarWalletManaging {
     }
 
     func consumeStar(source: String) async throws -> StarWalletSnapshot {
-        let snapshot = await currentSnapshot()
+        let snapshot = try loadedSnapshot()
         guard snapshot.balance >= 1 else {
             throw StarWalletError.insufficientStars(required: 1, available: snapshot.balance)
         }
@@ -382,12 +452,20 @@ actor StarWalletStore: StarWalletManaging {
         try await mutate(kind: .failureRefund, delta: 1, note: source)
     }
 
+    func creditPurchase(product: StoreProduct, transactionID: UInt64) async throws -> Int {
+        var snapshot = try loadedSnapshot()
+        let count = snapshot.creditPurchase(product: product, transactionID: transactionID, at: clock())
+        try persist(snapshot)
+        cachedSnapshot = snapshot
+        return count
+    }
+
     private func mutate(
         kind: StarLedgerEventKind,
         delta: Int,
         note: String,
     ) async throws -> StarWalletSnapshot {
-        var snapshot = await currentSnapshot()
+        var snapshot = try loadedSnapshot()
         let now = clock()
         snapshot.sequence += 1
         snapshot.lastUpdatedAt = now
@@ -549,7 +627,9 @@ actor StarWalletStore: StarWalletManaging {
         try secureStore.saveIntegrityMetadata(updatedMetadata)
     }
 
-    private func handleIntegrityFailure(reason: String, error: Error) async {
+    /// Falls back to the Keychain copy of the last saved wallet before starting empty,
+    /// so a damaged file never wipes purchased Stars or resets the first-purchase bonus.
+    private func handleIntegrityFailure(reason: String, error: Error) -> StarWalletSnapshot {
         AppLogger.error(
             "Stars wallet integrity failure",
             category: .app,
@@ -560,7 +640,26 @@ actor StarWalletStore: StarWalletManaging {
         )
         quarantineCorruptedWalletIfNeeded()
         try? secureStore.clearIntegrityMetadata()
-        cachedSnapshot = .empty
+        let recovered = (try? secureStore.loadLastWalletSnapshot()) ?? nil
+        let snapshot = recovered ?? .empty
+        if recovered != nil {
+            do {
+                try persist(snapshot)
+                AppLogger.info(
+                    "Stars wallet recovered from the Keychain copy",
+                    category: .app,
+                    metadata: ["stars": "\(snapshot.balance)", "sequence": "\(snapshot.sequence)"]
+                )
+            } catch {
+                AppLogger.error(
+                    "Recovered Stars wallet could not be saved",
+                    category: .app,
+                    metadata: ["error": error.localizedDescription]
+                )
+            }
+        }
+        cachedSnapshot = snapshot
+        return snapshot
     }
 
     private func quarantineCorruptedWalletIfNeeded() {

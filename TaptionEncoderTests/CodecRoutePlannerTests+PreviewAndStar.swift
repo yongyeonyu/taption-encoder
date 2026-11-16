@@ -9,6 +9,7 @@ import AVFoundation
 import AudioToolbox
 import CoreImage
 import CoreMedia
+import Security
 import SwiftUI
 import SwiftVLC
 import UIKit
@@ -852,17 +853,28 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(makeStarWalletSnapshot(balance: 1_200).badgeText, "999+")
     }
 
-    func testStarBadgeRunsRewardedAdFlowWithoutPurchaseSheet() throws {
+    /// The Star badge stays the free rewarded-ad path; buying happens only in the menu's Store sheet.
+    /// The old Pro Mode purchase sheet (removed in "Make stars ad-only") must not come back.
+    func testStarBadgeRunsRewardedAdFlowAndStoreOpensFromMenu() throws {
         let rootURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let homeViewURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeView.swift")
         let homeViewModelURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeViewModel.swift")
         let homeStateURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeScreenState.swift")
+        let menuURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeMenuSheetView.swift")
+        let storeURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/StoreSheetView.swift")
         let homeViewText = try String(contentsOf: homeViewURL, encoding: .utf8)
         let viewModelText = try String(contentsOf: homeViewModelURL, encoding: .utf8)
         let stateText = try String(contentsOf: homeStateURL, encoding: .utf8)
+        let menuText = try String(contentsOf: menuURL, encoding: .utf8)
+        let storeText = try String(contentsOf: storeURL, encoding: .utf8)
 
+        XCTAssertTrue(homeViewText.contains("activeMenuSheet = .store"))
+        XCTAssertTrue(homeViewText.contains("await viewModel.startObservingPurchases()"))
+        XCTAssertTrue(menuText.contains("StoreSheetView(") && menuText.contains("service: purchaseService"))
+        XCTAssertTrue(storeText.contains("Restore Purchases"))
+        XCTAssertTrue(storeText.contains("isStoreUnavailable"))
         XCTAssertTrue(homeViewText.contains("private func watchAdFromStarBadge()"))
         XCTAssertTrue(homeViewText.contains("viewModel.watchAdForStar()"))
         XCTAssertTrue(homeViewText.contains("accessibilityLabel(\"Watch Ad for Star. Balance \\(viewModel.starBalanceDisplayText)\")"))
@@ -1058,7 +1070,7 @@ extension CodecRoutePlannerTests {
         XCTAssertFalse(try Data(contentsOf: walletFileURL).isEmpty)
     }
 
-    func testStarWalletStoreResetsWhenCiphertextIsTampered() async throws {
+    func testStarWalletStoreRecoversWhenCiphertextIsTampered() async throws {
         let directoryURL = temporaryDirectoryURL()
         defer {
             try? FileManager.default.removeItem(at: directoryURL)
@@ -1074,7 +1086,7 @@ extension CodecRoutePlannerTests {
             secureStore: secureStore
         )
 
-        _ = try await store.earnStar(source: "rewarded_ad")
+        let lastGood = try await store.earnStar(source: "rewarded_ad")
 
         var ciphertext = try Data(contentsOf: walletFileURL)
         XCTAssertFalse(ciphertext.isEmpty)
@@ -1088,8 +1100,11 @@ extension CodecRoutePlannerTests {
         )
         let snapshot = await reloadedStore.currentSnapshot()
 
-        XCTAssertEqual(snapshot, .empty)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: walletFileURL.path))
+        // The bad file is quarantined and the Keychain copy of the last good wallet comes back.
+        XCTAssertEqual(snapshot.balance, lastGood.balance)
+        XCTAssertEqual(snapshot.sequence, lastGood.sequence)
+        XCTAssertEqual(snapshot.events.map(\.id), lastGood.events.map(\.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: walletFileURL.path))
         let quarantinedFiles = try FileManager.default.contentsOfDirectory(
             at: quarantineURL,
             includingPropertiesForKeys: nil
@@ -1097,7 +1112,7 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(quarantinedFiles.count, 1)
     }
 
-    func testStarWalletStoreRejectsRollbackPayload() async throws {
+    func testStarWalletStoreRejectsRollbackPayloadAndRecoversLatest() async throws {
         let directoryURL = temporaryDirectoryURL()
         defer {
             try? FileManager.default.removeItem(at: directoryURL)
@@ -1115,7 +1130,7 @@ extension CodecRoutePlannerTests {
 
         _ = try await store.earnStar(source: "first_reward")
         let rollbackCiphertext = try Data(contentsOf: walletFileURL)
-        _ = try await store.earnStar(source: "second_reward")
+        let lastGood = try await store.earnStar(source: "second_reward")
 
         try rollbackCiphertext.write(to: walletFileURL, options: [.atomic])
 
@@ -1126,8 +1141,11 @@ extension CodecRoutePlannerTests {
         )
         let snapshot = await reloadedStore.currentSnapshot()
 
-        XCTAssertEqual(snapshot, .empty)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: walletFileURL.path))
+        // The bad file is quarantined and the Keychain copy of the last good wallet comes back.
+        XCTAssertEqual(snapshot.balance, lastGood.balance)
+        XCTAssertEqual(snapshot.sequence, lastGood.sequence)
+        XCTAssertEqual(snapshot.events.map(\.id), lastGood.events.map(\.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: walletFileURL.path))
         let quarantinedFiles = try FileManager.default.contentsOfDirectory(
             at: quarantineURL,
             includingPropertiesForKeys: nil
@@ -1959,4 +1977,315 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(deactivations, 1)
     }
 
+    // MARK: - In-app purchases
+
+    func testFirstStarPackPurchaseCarriesBonusOnlyOnce() {
+        XCTAssertEqual(PurchaseGrantPolicy.starsToGrant(for: .stars20, totalPurchasedBefore: 0), 30)
+        XCTAssertEqual(PurchaseGrantPolicy.starsToGrant(for: .stars20, totalPurchasedBefore: 30), 20)
+        XCTAssertEqual(PurchaseGrantPolicy.starsToGrant(for: .stars100, totalPurchasedBefore: 0), 100)
+        XCTAssertEqual(PurchaseGrantPolicy.starsToGrant(for: .lifetimeUnlock, totalPurchasedBefore: 0), 0)
+    }
+
+    func testPurchasedStarsCountAsPurchasedNotEarned() async throws {
+        let wallet = FakeStarWalletStore()
+        let added = try await wallet.creditPurchase(product: .stars100, transactionID: 9)
+        let snapshot = await wallet.currentSnapshot()
+
+        XCTAssertEqual(added, 100)
+        XCTAssertEqual(snapshot.balance, 100)
+        XCTAssertEqual(snapshot.totalPurchased, 100)
+        XCTAssertEqual(snapshot.totalEarned, 0)
+        XCTAssertEqual(snapshot.events.last?.kind, .purchase)
+        XCTAssertEqual(snapshot.creditedTransactionIDs, [9])
+    }
+
+    private func makeTestWallet(
+        in directoryURL: URL,
+        secureStore: any StarWalletSecureStoring
+    ) -> StarWalletStore {
+        StarWalletStore(
+            fileURL: directoryURL.appendingPathComponent("stars.enc"),
+            quarantineDirectoryURL: directoryURL.appendingPathComponent("quarantine", isDirectory: true),
+            secureStore: secureStore
+        )
+    }
+
+    /// A crash between crediting and `finish()` makes StoreKit deliver the transaction again
+    /// after relaunch. The saved wallet must recognise it.
+    func testWalletCreditsATransactionOnlyOnceAcrossRelaunch() async throws {
+        let directoryURL = temporaryDirectoryURL()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let secureStore = TestStarWalletSecureStore()
+
+        let first = try await makeTestWallet(in: directoryURL, secureStore: secureStore)
+            .creditPurchase(product: .stars20, transactionID: 42)
+        let relaunched = makeTestWallet(in: directoryURL, secureStore: secureStore)
+        let redelivered = try await relaunched.creditPurchase(product: .stars20, transactionID: 42)
+        let secondPack = try await relaunched.creditPurchase(product: .stars20, transactionID: 43)
+        let snapshot = await relaunched.currentSnapshot()
+
+        XCTAssertEqual(first, 30)
+        XCTAssertEqual(redelivered, 0)
+        XCTAssertEqual(secondPack, 20)
+        XCTAssertEqual(snapshot.balance, StarWalletStore.initialInstallBonusStarCount + 50)
+        XCTAssertEqual(snapshot.totalPurchased, 50)
+    }
+
+    func testCorruptWalletRecoversPaidStarsFromTheKeychainCopy() async throws {
+        let directoryURL = temporaryDirectoryURL()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let secureStore = TestStarWalletSecureStore()
+        _ = try await makeTestWallet(in: directoryURL, secureStore: secureStore)
+            .creditPurchase(product: .stars100, transactionID: 7)
+
+        try Data("not a wallet".utf8).write(to: directoryURL.appendingPathComponent("stars.enc"))
+        let relaunched = makeTestWallet(in: directoryURL, secureStore: secureStore)
+        let snapshot = await relaunched.currentSnapshot()
+        let redelivered = try await relaunched.creditPurchase(product: .stars100, transactionID: 7)
+
+        XCTAssertEqual(snapshot.balance, StarWalletStore.initialInstallBonusStarCount + 100)
+        XCTAssertEqual(snapshot.totalPurchased, 100)
+        XCTAssertEqual(redelivered, 0)
+    }
+
+    /// While the device is locked the Keychain can't be read. A change must fail rather than
+    /// save an empty wallet over the paid one.
+    func testLockedKeychainBlocksChangesInsteadOfWipingStars() async throws {
+        let directoryURL = temporaryDirectoryURL()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let secureStore = LockableStarWalletSecureStore()
+        _ = try await makeTestWallet(in: directoryURL, secureStore: secureStore)
+            .creditPurchase(product: .stars100, transactionID: 1)
+
+        secureStore.isLocked = true
+        let lockedLaunch = makeTestWallet(in: directoryURL, secureStore: secureStore)
+        do {
+            _ = try await lockedLaunch.earnStar(source: "test")
+            XCTFail("A change must not succeed while the Keychain is locked")
+        } catch {}
+
+        secureStore.isLocked = false
+        let snapshot = await lockedLaunch.currentSnapshot()
+        XCTAssertEqual(snapshot.balance, StarWalletStore.initialInstallBonusStarCount + 100)
+    }
+
+    func testPurchaseFulfillmentGrantsEachTransactionOnce() async throws {
+        let suite = "purchase-tests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let wallet = FakeStarWalletStore()
+        let unlock = UserDefaultsLifetimeUnlockStore(defaults: defaults)
+        let fulfillment = PurchaseFulfillment(
+            walletStore: wallet,
+            unlockStore: unlock
+        )
+
+        let first = try await fulfillment.fulfill(product: .stars20, transactionID: 1, isRevoked: false)
+        let redelivered = try await fulfillment.fulfill(product: .stars20, transactionID: 1, isRevoked: false)
+        let second = try await fulfillment.fulfill(product: .stars20, transactionID: 2, isRevoked: false)
+        let balance = await wallet.currentSnapshot().balance
+
+        XCTAssertEqual(first, .starsGranted(30))
+        XCTAssertEqual(redelivered, .starsGranted(0))
+        XCTAssertEqual(second, .starsGranted(20))
+        XCTAssertEqual(balance, 50)
+        XCTAssertFalse(unlock.isUnlocked)
+    }
+
+    func testLifetimeUnlockFollowsPurchaseAndRevocation() async throws {
+        let suite = "purchase-tests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let wallet = FakeStarWalletStore()
+        let unlock = UserDefaultsLifetimeUnlockStore(defaults: defaults)
+        let fulfillment = PurchaseFulfillment(
+            walletStore: wallet,
+            unlockStore: unlock
+        )
+
+        let bought = try await fulfillment.fulfill(product: .lifetimeUnlock, transactionID: 7, isRevoked: false)
+        XCTAssertEqual(bought, .lifetimeUnlocked)
+        XCTAssertTrue(unlock.isUnlocked)
+
+        let refunded = try await fulfillment.fulfill(product: .lifetimeUnlock, transactionID: 7, isRevoked: true)
+        let balance = await wallet.currentSnapshot().balance
+        XCTAssertEqual(refunded, .cancelled)
+        XCTAssertFalse(unlock.isUnlocked)
+        XCTAssertEqual(balance, 0)
+    }
+
+    /// Swaps the global unlock flag for one test and restores it afterwards.
+    private func withLifetimeUnlock(_ unlocked: Bool, _ body: () async throws -> Void) async rethrows {
+        let previous = LifetimeUnlock.store
+        LifetimeUnlock.store = InMemoryLifetimeUnlockStore(unlocked: unlocked)
+        defer { LifetimeUnlock.store = previous }
+        try await body()
+    }
+
+    @MainActor
+    func testLifetimeUnlockSkipsEveryNonBannerAdRequest() async {
+        await withLifetimeUnlock(true) {
+            XCTAssertTrue(
+                AdMobBootstrapper.shouldSkipNonBannerAdRequest(placement: "test", action: "show")
+            )
+        }
+        await withLifetimeUnlock(false) {
+            XCTAssertFalse(
+                AdMobBootstrapper.shouldSkipNonBannerAdRequest(placement: "test", action: "show")
+            )
+        }
+    }
+
+    func testLifetimeUnlockAllowsSaveWithoutRewardedAd() async throws {
+        let state = TaptionPendingSaveState(
+            planID: UUID(),
+            temporaryOutputURL: URL(fileURLWithPath: "/tmp/unlock-test.mp4"),
+            saveDestination: .temporaryOnly,
+            requiresRewardedAd: true
+        )
+        try await withLifetimeUnlock(true) {
+            let decision = try await AdMobRewardedSaveAdGate().requestSaveAuthorization(for: state)
+            XCTAssertEqual(decision, .allowed)
+        }
+    }
+
+    @MainActor
+    func testLifetimeUnlockShowsProBadgeAndDisablesStarAd() async {
+        let viewModel = HomeViewModel(
+            environment: makeHomeViewModelTestEnvironment(pendingSaveStore: FakePendingSaveStore())
+        )
+        await withLifetimeUnlock(true) {
+            XCTAssertEqual(viewModel.starBalanceDisplayText, "PRO")
+            XCTAssertEqual(viewModel.watchAdButtonTitle, "Unlimited")
+            viewModel.watchAdForStar()
+            XCTAssertFalse(viewModel.isWatchingStarAd)
+        }
+        await withLifetimeUnlock(false) {
+            XCTAssertNotEqual(viewModel.starBalanceDisplayText, "PRO")
+            XCTAssertNotEqual(viewModel.watchAdButtonTitle, "Unlimited")
+        }
+    }
+
+    @MainActor
+    func testStoreWithoutServiceShowsUnavailableInsteadOfDeadButtons() async {
+        let model = StoreViewModel(service: nil)
+        await model.load()
+
+        XCTAssertTrue(model.products.isEmpty)
+        XCTAssertTrue(model.isStoreUnavailable)
+    }
+
+    @MainActor
+    func testStoreHidesStarPacksFromProOwners() async {
+        let service = FakePurchaseService(
+            fulfillment: PurchaseFulfillment(
+                walletStore: FakeStarWalletStore(),
+                unlockStore: InMemoryLifetimeUnlockStore(unlocked: true)
+            )
+        )
+        await withLifetimeUnlock(true) {
+            let model = StoreViewModel(service: service, isFirstStarPurchase: false)
+            XCTAssertTrue(model.isLoading, "The first frame shows a spinner, not 'unavailable'")
+            await model.load()
+            XCTAssertEqual(model.products.count, StoreProduct.allCases.count)
+            XCTAssertTrue(model.visibleProducts.isEmpty)
+            XCTAssertFalse(model.isFirstStarPurchase)
+        }
+    }
+
+    @MainActor
+    func testStoreFirstStarPackAddsBonusAndRefreshesWallet() async throws {
+        let suite = "store-tests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let wallet = FakeStarWalletStore()
+        let service = FakePurchaseService(
+            fulfillment: PurchaseFulfillment(
+                walletStore: wallet,
+                unlockStore: UserDefaultsLifetimeUnlockStore(defaults: defaults)
+            )
+        )
+        var walletRefreshes = 0
+        let model = StoreViewModel(service: service, onWalletChanged: { walletRefreshes += 1 })
+
+        await model.load()
+        await model.buy(.stars20)
+        let balance = await wallet.currentSnapshot().balance
+
+        XCTAssertEqual(model.products.map(\.product), StoreProduct.allCases)
+        XCTAssertFalse(model.isStoreUnavailable)
+        XCTAssertEqual(balance, 30)
+        XCTAssertEqual(model.message, "30 Stars added.")
+        XCTAssertEqual(walletRefreshes, 1)
+        XCTAssertNil(model.busyProduct)
+    }
+
+}
+
+private final class InMemoryLifetimeUnlockStore: LifetimeUnlockStoring, @unchecked Sendable {
+    private var unlocked: Bool
+
+    init(unlocked: Bool) {
+        self.unlocked = unlocked
+    }
+
+    var isUnlocked: Bool { unlocked }
+
+    func setUnlocked(_ unlocked: Bool) {
+        self.unlocked = unlocked
+    }
+}
+
+private final class LockableStarWalletSecureStore: @unchecked Sendable, StarWalletSecureStoring {
+    private let base = CodecRoutePlannerTests.TestStarWalletSecureStore()
+    var isLocked = false
+
+    private func checkUnlocked() throws {
+        if isLocked {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(errSecInteractionNotAllowed))
+        }
+    }
+
+    func loadOrCreateEncryptionKeyData() throws -> Data {
+        try checkUnlocked()
+        return try base.loadOrCreateEncryptionKeyData()
+    }
+
+    func loadIntegrityMetadata() throws -> StarWalletIntegrityMetadata? {
+        try checkUnlocked()
+        return try base.loadIntegrityMetadata()
+    }
+
+    func saveIntegrityMetadata(_ metadata: StarWalletIntegrityMetadata) throws {
+        try checkUnlocked()
+        try base.saveIntegrityMetadata(metadata)
+    }
+
+    func clearIntegrityMetadata() throws {
+        try checkUnlocked()
+        try base.clearIntegrityMetadata()
+    }
+
+    func loadLastWalletSnapshot() throws -> StarWalletSnapshot? {
+        try checkUnlocked()
+        return try base.loadLastWalletSnapshot()
+    }
+
+    func saveLastWalletSnapshot(_ snapshot: StarWalletSnapshot) throws {
+        try checkUnlocked()
+        try base.saveLastWalletSnapshot(snapshot)
+    }
+
+    func loadInitialBonusGranted() throws -> Bool {
+        try checkUnlocked()
+        return try base.loadInitialBonusGranted()
+    }
+
+    func saveInitialBonusGranted() throws {
+        try checkUnlocked()
+        try base.saveInitialBonusGranted()
+    }
 }

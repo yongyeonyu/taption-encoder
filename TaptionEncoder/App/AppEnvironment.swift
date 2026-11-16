@@ -20,6 +20,8 @@ struct AppEnvironment {
     var liveActivityCoordinator: EncodingLiveActivityCoordinating
     var resourceMonitor: EncodingResourceMonitoring
     var projectDocumentStore: ProjectDocumentStoring
+    /// Nil in tests and previews: the store then shows itself as unavailable.
+    var purchaseService: PurchaseServing?
 
     init(
         configuration: AppConfiguration,
@@ -40,7 +42,8 @@ struct AppEnvironment {
         backgroundCoordinator: BackgroundEncodingCoordinating,
         liveActivityCoordinator: EncodingLiveActivityCoordinating = NoopEncodingLiveActivityCoordinator(),
         resourceMonitor: EncodingResourceMonitoring = SystemEncodingResourceMonitor(),
-        projectDocumentStore: ProjectDocumentStoring
+        projectDocumentStore: ProjectDocumentStoring,
+        purchaseService: PurchaseServing? = nil
     ) {
         self.configuration = configuration
         self.featureFlags = featureFlags
@@ -61,6 +64,7 @@ struct AppEnvironment {
         self.liveActivityCoordinator = liveActivityCoordinator
         self.resourceMonitor = resourceMonitor
         self.projectDocumentStore = projectDocumentStore
+        self.purchaseService = purchaseService
     }
 
     static var phase0: AppEnvironment {
@@ -91,7 +95,13 @@ struct AppEnvironment {
             sessionEndAdProvider: AdMobSessionEndAdProvider(configuration: adMobConfiguration),
             backgroundCoordinator: UIApplicationBackgroundEncodingCoordinator(),
             liveActivityCoordinator: ActivityKitEncodingLiveActivityCoordinator(),
-            projectDocumentStore: FCPXMLProjectDocumentStore()
+            projectDocumentStore: FCPXMLProjectDocumentStore(),
+            purchaseService: StoreKitPurchaseService(
+                fulfillment: PurchaseFulfillment(
+                    walletStore: starWalletStore,
+                    unlockStore: UserDefaultsLifetimeUnlockStore.shared
+                )
+            )
         )
     }
 

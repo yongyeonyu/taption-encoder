@@ -38,6 +38,7 @@
 		3A2B3C4D5E6F701000000019 /* SaveFailurePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000313 /* SaveFailurePresentation.swift */; };
 		3A2B3C4D5E6F701000000020 /* FCPXMLProjectDocumentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000314 /* FCPXMLProjectDocumentStore.swift */; };
 		3A2B3C4D5E6F701000000021 /* Stars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000104 /* Stars.swift */; };
+		1AB0CC1EC0DE000000000201 /* Purchases.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB0CC1EC0DE000000000202 /* Purchases.swift */; };
 		3A2B3C4D5E6F701000000022 /* EncodingResourceMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000315 /* EncodingResourceMonitor.swift */; };
 		4A2B3C4D5E6F701000000001 /* SourceActionBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2B3C4D5E6F701000000101 /* SourceActionBar.swift */; };
 		4A2B3C4D5E6F701000000002 /* EncoderModePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2B3C4D5E6F701000000102 /* EncoderModePicker.swift */; };
@@ -53,6 +54,7 @@
 		4A2B3C4D5E6F701000000012 /* ImportableVideoTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2B3C4D5E6F701000000112 /* ImportableVideoTypes.swift */; };
 		4A2B3C4D5E6F701000000013 /* LoadedFilesPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2B3C4D5E6F701000000113 /* LoadedFilesPanelView.swift */; };
 		4A2B3C4D5E6F701000000014 /* HomeQueueModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2B3C4D5E6F701000000114 /* HomeQueueModels.swift */; };
+		1AB0CC1EC0DE000000000203 /* StoreSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB0CC1EC0DE000000000204 /* StoreSheetView.swift */; };
 		4A2B3C4D5E6F701000000015 /* HomeMenuSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2B3C4D5E6F701000000115 /* HomeMenuSheetView.swift */; };
 		4A2B3C4D5E6F701000000016 /* SampleThumbnailCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2B3C4D5E6F701000000116 /* SampleThumbnailCatalog.swift */; };
 		4A2B3C4D5E6F701000000017 /* QueuePreviewViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2B3C4D5E6F701000000117 /* QueuePreviewViews.swift */; };
@@ -179,6 +181,7 @@
 		3A2B3C4D5E6F701000000102 /* FeatureFlags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureFlags.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000103 /* AppEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEnvironment.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000104 /* Stars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stars.swift; sourceTree = "<group>"; };
+		1AB0CC1EC0DE000000000202 /* Purchases.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Purchases.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000201 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000202 /* HomeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViewModel.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000203 /* HomeScreenState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeScreenState.swift; sourceTree = "<group>"; };
@@ -211,6 +214,7 @@
 		4A2B3C4D5E6F701000000112 /* ImportableVideoTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportableVideoTypes.swift; sourceTree = "<group>"; };
 		4A2B3C4D5E6F701000000113 /* LoadedFilesPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadedFilesPanelView.swift; sourceTree = "<group>"; };
 		4A2B3C4D5E6F701000000114 /* HomeQueueModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeQueueModels.swift; sourceTree = "<group>"; };
+		1AB0CC1EC0DE000000000204 /* StoreSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreSheetView.swift; sourceTree = "<group>"; };
 		4A2B3C4D5E6F701000000115 /* HomeMenuSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeMenuSheetView.swift; sourceTree = "<group>"; };
 		4A2B3C4D5E6F701000000116 /* SampleThumbnailCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleThumbnailCatalog.swift; sourceTree = "<group>"; };
 		4A2B3C4D5E6F701000000117 /* QueuePreviewViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueuePreviewViews.swift; sourceTree = "<group>"; };
@@ -403,6 +407,7 @@
 				3A2B3C4D5E6F701000000102 /* FeatureFlags.swift */,
 				3A2B3C4D5E6F701000000103 /* AppEnvironment.swift */,
 				3A2B3C4D5E6F701000000104 /* Stars.swift */,
+				1AB0CC1EC0DE000000000202 /* Purchases.swift */,
 				AA2B3C4D5E6F701000000101 /* TestVideoSeeder.swift */,
 			);
 			path = App;
@@ -434,6 +439,7 @@
 				4A2B3C4D5E6F701000000113 /* LoadedFilesPanelView.swift */,
 				4A2B3C4D5E6F701000000114 /* HomeQueueModels.swift */,
 				4A2B3C4D5E6F701000000115 /* HomeMenuSheetView.swift */,
+				1AB0CC1EC0DE000000000204 /* StoreSheetView.swift */,
 			);
 			path = Home;
 			sourceTree = "<group>";
@@ -902,6 +908,7 @@
 				3A2B3C4D5E6F701000000002 /* FeatureFlags.swift in Sources */,
 				3A2B3C4D5E6F701000000003 /* AppEnvironment.swift in Sources */,
 				3A2B3C4D5E6F701000000021 /* Stars.swift in Sources */,
+				1AB0CC1EC0DE000000000201 /* Purchases.swift in Sources */,
 				AA2B3C4D5E6F701000000001 /* TestVideoSeeder.swift in Sources */,
 				3A2B3C4D5E6F701000000004 /* HomeView.swift in Sources */,
 				3A2B3C4D5E6F701000000005 /* HomeViewModel.swift in Sources */,
@@ -947,6 +954,7 @@
 				815D9FC3C0E76221A5E48413 /* SecurityScopedAccessStore.swift in Sources */,
 				0D5070D4DA954A6F1E62BCA4 /* MediaFileIdentity.swift in Sources */,
 				4A2B3C4D5E6F701000000015 /* HomeMenuSheetView.swift in Sources */,
+				1AB0CC1EC0DE000000000203 /* StoreSheetView.swift in Sources */,
 				4A2B3C4D5E6F701000000016 /* SampleThumbnailCatalog.swift in Sources */,
 				4A2B3C4D5E6F701000000017 /* QueuePreviewViews.swift in Sources */,
 				6F06A8B20000000000000010 /* NativeQueueVideoPreviewView.swift in Sources */,

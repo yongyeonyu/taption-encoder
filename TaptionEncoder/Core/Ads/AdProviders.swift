@@ -526,7 +526,9 @@ final class AdMobConsentManager {
                 self.isUpdatingConsentInfo = false
                 if let error {
                     self.lastErrorDescription = error.localizedDescription
-                    self.canRequestAds = true
+                    // Keep the last known consent. Treating a failed update as consent would
+                    // serve ads in the EEA/UK without a TCF signal.
+                    self.canRequestAds = ConsentInformation.shared.canRequestAds
                     self.shouldRetryConsentFormPresentation = false
                     AppLogger.warning(
                         "AdMob consent update failed; continuing ad startup",
@@ -811,6 +813,14 @@ enum AdMobBootstrapper {
 
     @MainActor
     static func shouldSkipNonBannerAdRequest(placement: String, action: String) -> Bool {
+        if LifetimeUnlock.isActive {
+            AppLogger.info(
+                "Non-banner ad request skipped because the lifetime unlock is owned",
+                category: .ads,
+                metadata: ["placement": placement, "action": action]
+            )
+            return true
+        }
         let suppressionCount = activeVideoPlaybackSuppressionCount + activeCriticalFlowSuppressionCount
         guard suppressionCount > 0 else {
             return false
@@ -872,6 +882,7 @@ enum AdMobBootstrapper {
     #if canImport(GoogleMobileAds)
     @MainActor
     static func ensureReadyForAds(timeoutSeconds: TimeInterval = 6.0) async -> Bool {
+        if LifetimeUnlock.isActive { return false }
         #if DEBUG
         if isLocalCaptureAdRequestPaused { return false }
         #endif
@@ -920,8 +931,19 @@ enum AdMobBootstrapper {
 struct AdMobBannerSlotView: View {
     let adUnitID: String
     var displayScale: CGFloat = 1
+    /// Follows the cached unlock flag so a purchase removes every banner without a relaunch.
+    @AppStorage(UserDefaultsLifetimeUnlockStore.key) private var isLifetimeUnlocked = false
 
     var body: some View {
+        if isLifetimeUnlocked {
+            EmptyView()
+        } else {
+            bannerSlot
+        }
+    }
+
+    @ViewBuilder
+    private var bannerSlot: some View {
         let clampedScale = min(max(displayScale, 0.72), 1)
         ZStack {
             bannerSlotPlaceholder

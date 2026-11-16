@@ -192,7 +192,10 @@ struct HomeView: View {
                 sheet: sheet,
                 onOptimizationProfileChanged: { viewModel.selectEncodingOptimizationProfile($0) },
                 loadVideoFolders: { viewModel.connectedVideoFolders },
-                onConnectVideoFolders: { viewModel.connectVideoFolders($0) }
+                onConnectVideoFolders: { viewModel.connectVideoFolders($0) },
+                purchaseService: viewModel.purchaseService,
+                isFirstStarPurchase: viewModel.starWalletSnapshot.totalPurchased == 0,
+                onWalletChanged: { Task { await viewModel.refreshStarsIfNeeded() } }
             )
         }
         .sheet(isPresented: $isOutputSettingsPresented) {
@@ -261,14 +264,19 @@ struct HomeView: View {
         .onOpenURL { url in
             handleExternalVideoOpen(url: url, source: "scene")
         }
+        .onReceive(NotificationCenter.default.publisher(for: .purchasesDidChange)) { _ in
+            Task { await viewModel.refreshStarsIfNeeded() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .taptionExternalVideoOpenRequested)) { _ in
             drainPendingExternalVideoOpens(source: "delegate")
         }
         .task {
+            // First, so a Pro owner's unlock is known before any ad loads, and interrupted
+            // purchases are applied right away.
+            await viewModel.startObservingPurchases()
             drainPendingExternalVideoOpens(source: "pending")
             await AdMobBootstrapper.refreshOnActive()
             await viewModel.restorePendingSavesIfNeeded()
-            await viewModel.refreshStarsIfNeeded()
             #if DEBUG
             openDebugPreviewFileIfRequested()
             openDebugPreviewSampleIfRequested()
@@ -986,6 +994,13 @@ struct HomeView: View {
     private func header(metrics: HomeLayoutMetrics) -> some View {
         HStack(spacing: 10 * metrics.contentScale) {
             Menu {
+                Button {
+                    activeMenuSheet = .store
+                } label: {
+                    Label("Store", systemImage: "bag")
+                }
+                .accessibilityIdentifier("menu.store")
+
                 Button {
                     activeMenuSheet = .folderAccess
                 } label: {
