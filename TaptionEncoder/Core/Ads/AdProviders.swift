@@ -526,7 +526,9 @@ final class AdMobConsentManager {
                 self.isUpdatingConsentInfo = false
                 if let error {
                     self.lastErrorDescription = error.localizedDescription
-                    self.canRequestAds = true
+                    // Keep the last known consent. Treating a failed update as consent would
+                    // serve ads in the EEA/UK without a TCF signal.
+                    self.canRequestAds = ConsentInformation.shared.canRequestAds
                     self.shouldRetryConsentFormPresentation = false
                     AppLogger.warning(
                         "AdMob consent update failed; continuing ad startup",

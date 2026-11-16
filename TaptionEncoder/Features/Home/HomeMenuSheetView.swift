@@ -29,6 +29,7 @@ struct HomeMenuSheetView: View {
     var loadVideoFolders: () -> [URL] = { [] }
     var onConnectVideoFolders: ([URL]) -> String? = { _ in "Folder access is unavailable." }
     var purchaseService: PurchaseServing?
+    var isFirstStarPurchase = true
     var onWalletChanged: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
 
@@ -56,7 +57,11 @@ struct HomeMenuSheetView: View {
     private var content: some View {
         switch sheet {
         case .store:
-            StoreSheetView(service: purchaseService, onWalletChanged: onWalletChanged)
+            StoreSheetView(
+                service: purchaseService,
+                isFirstStarPurchase: isFirstStarPurchase,
+                onWalletChanged: onWalletChanged
+            )
         case .help:
             HelpSheetContentView()
         case .batterySettings:

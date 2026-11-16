@@ -9,6 +9,7 @@ import AVFoundation
 import AudioToolbox
 import CoreImage
 import CoreMedia
+import Security
 import SwiftUI
 import SwiftVLC
 import UIKit
@@ -1981,12 +1982,88 @@ extension CodecRoutePlannerTests {
 
     func testPurchasedStarsCountAsPurchasedNotEarned() async throws {
         let wallet = FakeStarWalletStore()
-        let snapshot = try await wallet.purchaseStars(count: 20, source: "test")
+        let added = try await wallet.creditPurchase(product: .stars100, transactionID: 9)
+        let snapshot = await wallet.currentSnapshot()
 
-        XCTAssertEqual(snapshot.balance, 20)
-        XCTAssertEqual(snapshot.totalPurchased, 20)
+        XCTAssertEqual(added, 100)
+        XCTAssertEqual(snapshot.balance, 100)
+        XCTAssertEqual(snapshot.totalPurchased, 100)
         XCTAssertEqual(snapshot.totalEarned, 0)
         XCTAssertEqual(snapshot.events.last?.kind, .purchase)
+        XCTAssertEqual(snapshot.creditedTransactionIDs, [9])
+    }
+
+    private func makeTestWallet(
+        in directoryURL: URL,
+        secureStore: any StarWalletSecureStoring
+    ) -> StarWalletStore {
+        StarWalletStore(
+            fileURL: directoryURL.appendingPathComponent("stars.enc"),
+            quarantineDirectoryURL: directoryURL.appendingPathComponent("quarantine", isDirectory: true),
+            secureStore: secureStore
+        )
+    }
+
+    /// A crash between crediting and `finish()` makes StoreKit deliver the transaction again
+    /// after relaunch. The saved wallet must recognise it.
+    func testWalletCreditsATransactionOnlyOnceAcrossRelaunch() async throws {
+        let directoryURL = temporaryDirectoryURL()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let secureStore = TestStarWalletSecureStore()
+
+        let first = try await makeTestWallet(in: directoryURL, secureStore: secureStore)
+            .creditPurchase(product: .stars20, transactionID: 42)
+        let relaunched = makeTestWallet(in: directoryURL, secureStore: secureStore)
+        let redelivered = try await relaunched.creditPurchase(product: .stars20, transactionID: 42)
+        let secondPack = try await relaunched.creditPurchase(product: .stars20, transactionID: 43)
+        let snapshot = await relaunched.currentSnapshot()
+
+        XCTAssertEqual(first, 30)
+        XCTAssertEqual(redelivered, 0)
+        XCTAssertEqual(secondPack, 20)
+        XCTAssertEqual(snapshot.balance, StarWalletStore.initialInstallBonusStarCount + 50)
+        XCTAssertEqual(snapshot.totalPurchased, 50)
+    }
+
+    func testCorruptWalletRecoversPaidStarsFromTheKeychainCopy() async throws {
+        let directoryURL = temporaryDirectoryURL()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let secureStore = TestStarWalletSecureStore()
+        _ = try await makeTestWallet(in: directoryURL, secureStore: secureStore)
+            .creditPurchase(product: .stars100, transactionID: 7)
+
+        try Data("not a wallet".utf8).write(to: directoryURL.appendingPathComponent("stars.enc"))
+        let relaunched = makeTestWallet(in: directoryURL, secureStore: secureStore)
+        let snapshot = await relaunched.currentSnapshot()
+        let redelivered = try await relaunched.creditPurchase(product: .stars100, transactionID: 7)
+
+        XCTAssertEqual(snapshot.balance, StarWalletStore.initialInstallBonusStarCount + 100)
+        XCTAssertEqual(snapshot.totalPurchased, 100)
+        XCTAssertEqual(redelivered, 0)
+    }
+
+    /// While the device is locked the Keychain can't be read. A change must fail rather than
+    /// save an empty wallet over the paid one.
+    func testLockedKeychainBlocksChangesInsteadOfWipingStars() async throws {
+        let directoryURL = temporaryDirectoryURL()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let secureStore = LockableStarWalletSecureStore()
+        _ = try await makeTestWallet(in: directoryURL, secureStore: secureStore)
+            .creditPurchase(product: .stars100, transactionID: 1)
+
+        secureStore.isLocked = true
+        let lockedLaunch = makeTestWallet(in: directoryURL, secureStore: secureStore)
+        do {
+            _ = try await lockedLaunch.earnStar(source: "test")
+            XCTFail("A change must not succeed while the Keychain is locked")
+        } catch {}
+
+        secureStore.isLocked = false
+        let snapshot = await lockedLaunch.currentSnapshot()
+        XCTAssertEqual(snapshot.balance, StarWalletStore.initialInstallBonusStarCount + 100)
     }
 
     func testPurchaseFulfillmentGrantsEachTransactionOnce() async throws {
@@ -1997,8 +2074,7 @@ extension CodecRoutePlannerTests {
         let unlock = UserDefaultsLifetimeUnlockStore(defaults: defaults)
         let fulfillment = PurchaseFulfillment(
             walletStore: wallet,
-            unlockStore: unlock,
-            processedStore: UserDefaultsProcessedTransactionStore(defaults: defaults)
+            unlockStore: unlock
         )
 
         let first = try await fulfillment.fulfill(product: .stars20, transactionID: 1, isRevoked: false)
@@ -2021,8 +2097,7 @@ extension CodecRoutePlannerTests {
         let unlock = UserDefaultsLifetimeUnlockStore(defaults: defaults)
         let fulfillment = PurchaseFulfillment(
             walletStore: wallet,
-            unlockStore: unlock,
-            processedStore: UserDefaultsProcessedTransactionStore(defaults: defaults)
+            unlockStore: unlock
         )
 
         let bought = try await fulfillment.fulfill(product: .lifetimeUnlock, transactionID: 7, isRevoked: false)
@@ -2098,6 +2173,24 @@ extension CodecRoutePlannerTests {
     }
 
     @MainActor
+    func testStoreHidesStarPacksFromProOwners() async {
+        let service = FakePurchaseService(
+            fulfillment: PurchaseFulfillment(
+                walletStore: FakeStarWalletStore(),
+                unlockStore: InMemoryLifetimeUnlockStore(unlocked: true)
+            )
+        )
+        await withLifetimeUnlock(true) {
+            let model = StoreViewModel(service: service, isFirstStarPurchase: false)
+            XCTAssertTrue(model.isLoading, "The first frame shows a spinner, not 'unavailable'")
+            await model.load()
+            XCTAssertEqual(model.products.count, StoreProduct.allCases.count)
+            XCTAssertTrue(model.visibleProducts.isEmpty)
+            XCTAssertFalse(model.isFirstStarPurchase)
+        }
+    }
+
+    @MainActor
     func testStoreFirstStarPackAddsBonusAndRefreshesWallet() async throws {
         let suite = "store-tests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -2106,8 +2199,7 @@ extension CodecRoutePlannerTests {
         let service = FakePurchaseService(
             fulfillment: PurchaseFulfillment(
                 walletStore: wallet,
-                unlockStore: UserDefaultsLifetimeUnlockStore(defaults: defaults),
-                processedStore: UserDefaultsProcessedTransactionStore(defaults: defaults)
+                unlockStore: UserDefaultsLifetimeUnlockStore(defaults: defaults)
             )
         )
         var walletRefreshes = 0
@@ -2138,5 +2230,56 @@ private final class InMemoryLifetimeUnlockStore: LifetimeUnlockStoring, @uncheck
 
     func setUnlocked(_ unlocked: Bool) {
         self.unlocked = unlocked
+    }
+}
+
+private final class LockableStarWalletSecureStore: @unchecked Sendable, StarWalletSecureStoring {
+    private let base = CodecRoutePlannerTests.TestStarWalletSecureStore()
+    var isLocked = false
+
+    private func checkUnlocked() throws {
+        if isLocked {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(errSecInteractionNotAllowed))
+        }
+    }
+
+    func loadOrCreateEncryptionKeyData() throws -> Data {
+        try checkUnlocked()
+        return try base.loadOrCreateEncryptionKeyData()
+    }
+
+    func loadIntegrityMetadata() throws -> StarWalletIntegrityMetadata? {
+        try checkUnlocked()
+        return try base.loadIntegrityMetadata()
+    }
+
+    func saveIntegrityMetadata(_ metadata: StarWalletIntegrityMetadata) throws {
+        try checkUnlocked()
+        try base.saveIntegrityMetadata(metadata)
+    }
+
+    func clearIntegrityMetadata() throws {
+        try checkUnlocked()
+        try base.clearIntegrityMetadata()
+    }
+
+    func loadLastWalletSnapshot() throws -> StarWalletSnapshot? {
+        try checkUnlocked()
+        return try base.loadLastWalletSnapshot()
+    }
+
+    func saveLastWalletSnapshot(_ snapshot: StarWalletSnapshot) throws {
+        try checkUnlocked()
+        try base.saveLastWalletSnapshot(snapshot)
+    }
+
+    func loadInitialBonusGranted() throws -> Bool {
+        try checkUnlocked()
+        return try base.loadInitialBonusGranted()
+    }
+
+    func saveInitialBonusGranted() throws {
+        try checkUnlocked()
+        try base.saveInitialBonusGranted()
     }
 }

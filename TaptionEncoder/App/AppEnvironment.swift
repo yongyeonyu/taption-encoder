@@ -99,8 +99,7 @@ struct AppEnvironment {
             purchaseService: StoreKitPurchaseService(
                 fulfillment: PurchaseFulfillment(
                     walletStore: starWalletStore,
-                    unlockStore: UserDefaultsLifetimeUnlockStore.shared,
-                    processedStore: UserDefaultsProcessedTransactionStore()
+                    unlockStore: UserDefaultsLifetimeUnlockStore.shared
                 )
             )
         )

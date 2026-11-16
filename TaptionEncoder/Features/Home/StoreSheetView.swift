@@ -5,19 +5,33 @@ import SwiftUI
 @MainActor
 final class StoreViewModel: ObservableObject {
     @Published private(set) var products: [StoreProductInfo] = []
-    @Published private(set) var isLoading = false
+    /// Starts true so the "unavailable" text doesn't flash before the first load begins.
+    @Published private(set) var isLoading = true
     @Published private(set) var busyProduct: StoreProduct?
     @Published private(set) var isRestoring = false
     @Published private(set) var message: String?
     @Published private(set) var isUnlocked: Bool
 
+    /// Whether the first-purchase bonus is still available. Only then is it advertised.
+    let isFirstStarPurchase: Bool
+
     private let service: PurchaseServing?
     private let onWalletChanged: () -> Void
 
-    init(service: PurchaseServing?, onWalletChanged: @escaping () -> Void = {}) {
+    init(
+        service: PurchaseServing?,
+        isFirstStarPurchase: Bool = true,
+        onWalletChanged: @escaping () -> Void = {}
+    ) {
         self.service = service
+        self.isFirstStarPurchase = isFirstStarPurchase
         self.onWalletChanged = onWalletChanged
         self.isUnlocked = LifetimeUnlock.isActive
+    }
+
+    /// Pro owners have unlimited Stars, so Star packs would buy nothing.
+    var visibleProducts: [StoreProductInfo] {
+        isUnlocked ? [] : products
     }
 
     var isStoreUnavailable: Bool {
@@ -25,7 +39,10 @@ final class StoreViewModel: ObservableObject {
     }
 
     func load() async {
-        guard let service else { return }
+        guard let service else {
+            isLoading = false
+            return
+        }
         isLoading = true
         products = await service.loadProducts()
         isLoading = false
@@ -71,8 +88,16 @@ final class StoreViewModel: ObservableObject {
 struct StoreSheetView: View {
     @StateObject private var model: StoreViewModel
 
-    init(service: PurchaseServing?, onWalletChanged: @escaping () -> Void = {}) {
-        _model = StateObject(wrappedValue: StoreViewModel(service: service, onWalletChanged: onWalletChanged))
+    init(
+        service: PurchaseServing?,
+        isFirstStarPurchase: Bool = true,
+        onWalletChanged: @escaping () -> Void = {}
+    ) {
+        _model = StateObject(wrappedValue: StoreViewModel(
+            service: service,
+            isFirstStarPurchase: isFirstStarPurchase,
+            onWalletChanged: onWalletChanged
+        ))
     }
 
     var body: some View {
@@ -87,14 +112,16 @@ struct StoreSheetView: View {
                     ProgressView()
                         .frame(maxWidth: .infinity)
                 } else if model.isStoreUnavailable {
-                    Text("The store is unavailable right now. Please try again later.")
+                    Text("The store is unavailable right now.")
                         .foregroundStyle(TaptionTheme.mutedText)
                         .accessibilityIdentifier("store.unavailable")
-                }
-                ForEach(model.products) { info in
-                    if !(info.product == .lifetimeUnlock && model.isUnlocked) {
-                        productRow(info)
+                    Button("Try Again") {
+                        Task { await model.load() }
                     }
+                    .accessibilityIdentifier("store.retry")
+                }
+                ForEach(model.visibleProducts) { info in
+                    productRow(info)
                 }
                 if let message = model.message {
                     Text(message)
@@ -160,7 +187,7 @@ struct StoreSheetView: View {
     private func detail(for product: StoreProduct) -> String {
         switch product {
         case .lifetimeUnlock: return "No ads, unlimited Stars, one payment"
-        case .stars20: return "+10 bonus Stars on your first purchase"
+        case .stars20: return model.isFirstStarPurchase ? "+10 bonus Stars if this is your first Star purchase" : "For video conversion"
         case .stars100: return "Best value per Star"
         }
     }

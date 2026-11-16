@@ -66,36 +66,10 @@ enum LifetimeUnlock {
     }
 }
 
-/// Consumable transactions already credited, so a redelivered transaction never grants twice.
-protocol ProcessedTransactionStoring: Sendable {
-    func contains(_ transactionID: UInt64) -> Bool
-    func insert(_ transactionID: UInt64)
-}
-
-struct UserDefaultsProcessedTransactionStore: ProcessedTransactionStoring, @unchecked Sendable {
-    static let key = "com.taption.encoder.purchases.processedTransactionIDs"
-    private static let limit = 500
-
-    private let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
-
-    func contains(_ transactionID: UInt64) -> Bool {
-        stored.contains(String(transactionID))
-    }
-
-    func insert(_ transactionID: UInt64) {
-        var ids = stored
-        guard !ids.contains(String(transactionID)) else { return }
-        ids.append(String(transactionID))
-        defaults.set(Array(ids.suffix(Self.limit)), forKey: Self.key)
-    }
-
-    private var stored: [String] {
-        defaults.stringArray(forKey: Self.key) ?? []
-    }
+extension Notification.Name {
+    /// Posted after a transaction that arrived outside a purchase call (Ask to Buy, refund,
+    /// another device) changed Stars or the lifetime unlock. The home screen refreshes on it.
+    static let purchasesDidChange = Notification.Name("com.taption.encoder.purchasesDidChange")
 }
 
 struct StoreProductInfo: Identifiable, Equatable, Sendable {
@@ -140,7 +114,6 @@ protocol PurchaseServing: Sendable {
 struct PurchaseFulfillment: Sendable {
     let walletStore: StarWalletManaging & Sendable
     let unlockStore: LifetimeUnlockStoring
-    let processedStore: ProcessedTransactionStoring
 
     func fulfill(
         product: StoreProduct,
@@ -151,16 +124,14 @@ struct PurchaseFulfillment: Sendable {
             unlockStore.setUnlocked(!isRevoked)
             return isRevoked ? .cancelled : .lifetimeUnlocked
         }
-        guard !isRevoked, !processedStore.contains(transactionID) else {
+        // A refunded Star pack keeps its Stars: they may already be spent, and StoreKit
+        // does not let the app take consumables back.
+        guard !isRevoked else {
             return .starsGranted(0)
         }
-        let before = await walletStore.currentSnapshot()
-        let count = PurchaseGrantPolicy.starsToGrant(
-            for: product,
-            totalPurchasedBefore: before.totalPurchased
-        )
-        _ = try await walletStore.purchaseStars(count: count, source: product.rawValue)
-        processedStore.insert(transactionID)
+        // The wallet checks and records the transaction in the same save, so a redelivery
+        // after a crash, or two deliveries at once, credit it only once.
+        let count = try await walletStore.creditPurchase(product: product, transactionID: transactionID)
         return .starsGranted(count)
     }
 }
@@ -169,6 +140,9 @@ actor StoreKitPurchaseService: PurchaseServing {
     private let fulfillment: PurchaseFulfillment
     private var productsByID: [String: Product] = [:]
     private var updatesTask: Task<Void, Never>?
+    /// Bumped whenever a lifetime transaction is handled, so a launch scan that started earlier
+    /// can't overwrite a purchase that finished while it ran.
+    private var lifetimeChangeCount = 0
 
     init(fulfillment: PurchaseFulfillment) {
         self.fulfillment = fulfillment
@@ -223,14 +197,30 @@ actor StoreKitPurchaseService: PurchaseServing {
         guard updatesTask == nil else { return }
         updatesTask = Task { [weak self] in
             for await update in Transaction.updates {
-                _ = try? await self?.handle(update)
+                await self?.handleUpdate(update)
             }
         }
         _ = await refreshLifetimeEntitlement()
     }
 
+    private func handleUpdate(_ update: VerificationResult<Transaction>) async {
+        do {
+            _ = try await handle(update)
+            await MainActor.run {
+                NotificationCenter.default.post(name: .purchasesDidChange, object: nil)
+            }
+        } catch {
+            AppLogger.error(
+                "Store transaction update could not be applied",
+                category: .app,
+                metadata: ["error": error.localizedDescription]
+            )
+        }
+    }
+
     /// The cached flag follows the App Store: a refund or a sign-out clears it on the next launch.
     private func refreshLifetimeEntitlement() async -> Bool {
+        let changeCountAtStart = lifetimeChangeCount
         var owned = false
         for await entitlement in Transaction.currentEntitlements {
             if case .verified(let transaction) = entitlement,
@@ -239,8 +229,10 @@ actor StoreKitPurchaseService: PurchaseServing {
                 owned = true
             }
         }
-        fulfillment.unlockStore.setUnlocked(owned)
-        return owned
+        if owned || lifetimeChangeCount == changeCountAtStart {
+            fulfillment.unlockStore.setUnlocked(owned)
+        }
+        return fulfillment.unlockStore.isUnlocked
     }
 
     private func handle(_ verification: VerificationResult<Transaction>) async throws -> PurchaseOutcome {
@@ -250,6 +242,9 @@ actor StoreKitPurchaseService: PurchaseServing {
         guard let product = StoreProduct(rawValue: transaction.productID) else {
             await transaction.finish()
             return .cancelled
+        }
+        if product == .lifetimeUnlock {
+            lifetimeChangeCount += 1
         }
         // Finish only after the grant is persisted; an unfinished transaction is redelivered.
         let outcome = try await fulfillment.fulfill(

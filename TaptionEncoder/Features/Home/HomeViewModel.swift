@@ -1288,6 +1288,13 @@ final class HomeViewModel: ObservableObject {
     }
 
     private func refreshRewardedAdState(startPollingIfNeeded: Bool) async {
+        // Pro owners never see a Star ad, so don't load one or poll for it every second.
+        guard !LifetimeUnlock.isActive else {
+            rewardedAdStatePollingTask?.cancel()
+            rewardedAdStatePollingTask = nil
+            rewardedAdPollingID = nil
+            return
+        }
         let nextState: AdLoadState
         if startPollingIfNeeded {
             nextState = await environment.starEarningService.prepareNextAd()
@@ -1302,7 +1309,7 @@ final class HomeViewModel: ObservableObject {
         startPollingIfNeeded: Bool
     ) {
         rewardedAdState = nextState
-        if startPollingIfNeeded, nextState != .ready, !isWatchingStarAd {
+        if startPollingIfNeeded, nextState != .ready, !isWatchingStarAd, !LifetimeUnlock.isActive {
             startRewardedAdStatePolling()
         } else if nextState == .ready {
             rewardedAdStatePollingTask?.cancel()
@@ -1331,7 +1338,7 @@ final class HomeViewModel: ObservableObject {
     private func applyPolledAdState(_ state: AdLoadState, operationID: UUID) -> Bool {
         guard rewardedAdPollingID == operationID else { return false }
         rewardedAdState = state
-        return state != .ready && !isWatchingStarAd
+        return state != .ready && !isWatchingStarAd && !LifetimeUnlock.isActive
     }
 
     private func finishAdPolling(operationID: UUID) {
