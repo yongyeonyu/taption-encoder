@@ -33,6 +33,9 @@
 		3A2B3C4D5E6F701000000012 /* PendingSaveStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000306 /* PendingSaveStore.swift */; };
 		3A2B3C4D5E6F701000000013 /* AdGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000307 /* AdGate.swift */; };
 		3A2B3C4D5E6F701000000014 /* AdProviders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000308 /* AdProviders.swift */; };
+		9E2C50D9F664716D1D699D36 /* AdMobConsentManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EABCC547DBEBE428BFDD867 /* AdMobConsentManager.swift */; };
+		9EC797D0648E4E4482B7FFAE /* AdMobSlotViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EAB9A7FD9BFD4F35F42FBD9 /* AdMobSlotViews.swift */; };
+		9EFDE3C3B44277E31EDE9739 /* AdMobFullScreenAdManagers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E7075D454E16346C13BCFCE /* AdMobFullScreenAdManagers.swift */; };
 		3A2B3C4D5E6F701000000015 /* BackgroundEncodingCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000309 /* BackgroundEncodingCoordinator.swift */; };
 		3A2B3C4D5E6F701000000016 /* ProjectDocumentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000310 /* ProjectDocumentStore.swift */; };
 		3A2B3C4D5E6F701000000017 /* FCPXMLValidator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000311 /* FCPXMLValidator.swift */; };
@@ -200,6 +203,9 @@
 		3A2B3C4D5E6F701000000306 /* PendingSaveStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingSaveStore.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000307 /* AdGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdGate.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000308 /* AdProviders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdProviders.swift; sourceTree = "<group>"; };
+		9EABCC547DBEBE428BFDD867 /* AdMobConsentManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AdMobConsentManager.swift"; sourceTree = "<group>"; };
+		9EAB9A7FD9BFD4F35F42FBD9 /* AdMobSlotViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AdMobSlotViews.swift"; sourceTree = "<group>"; };
+		9E7075D454E16346C13BCFCE /* AdMobFullScreenAdManagers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AdMobFullScreenAdManagers.swift"; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000309 /* BackgroundEncodingCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundEncodingCoordinator.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000310 /* ProjectDocumentStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectDocumentStore.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000311 /* FCPXMLValidator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FCPXMLValidator.swift; sourceTree = "<group>"; };
@@ -526,6 +532,9 @@
 			children = (
 				3A2B3C4D5E6F701000000307 /* AdGate.swift */,
 				3A2B3C4D5E6F701000000308 /* AdProviders.swift */,
+				9EABCC547DBEBE428BFDD867 /* AdMobConsentManager.swift */,
+				9EAB9A7FD9BFD4F35F42FBD9 /* AdMobSlotViews.swift */,
+				9E7075D454E16346C13BCFCE /* AdMobFullScreenAdManagers.swift */,
 			);
 			path = Ads;
 			sourceTree = "<group>";
@@ -949,6 +958,9 @@
 				3A2B3C4D5E6F701000000012 /* PendingSaveStore.swift in Sources */,
 				3A2B3C4D5E6F701000000013 /* AdGate.swift in Sources */,
 				3A2B3C4D5E6F701000000014 /* AdProviders.swift in Sources */,
+				9E2C50D9F664716D1D699D36 /* AdMobConsentManager.swift in Sources */,
+				9EC797D0648E4E4482B7FFAE /* AdMobSlotViews.swift in Sources */,
+				9EFDE3C3B44277E31EDE9739 /* AdMobFullScreenAdManagers.swift in Sources */,
 				3A2B3C4D5E6F701000000015 /* BackgroundEncodingCoordinator.swift in Sources */,
 				3A2B3C4D5E6F701000000016 /* ProjectDocumentStore.swift in Sources */,
 				3A2B3C4D5E6F701000000020 /* FCPXMLProjectDocumentStore.swift in Sources */,

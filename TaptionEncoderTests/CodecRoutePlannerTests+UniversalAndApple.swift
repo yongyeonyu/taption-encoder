@@ -187,7 +187,11 @@ extension CodecRoutePlannerTests {
         let appEnvironmentURL = rootURL.appendingPathComponent("TaptionEncoder/App/AppEnvironment.swift")
         let homeViewURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeView.swift")
         let menuURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeMenuSheetView.swift")
-        let adProvidersText = try String(contentsOf: adProvidersURL, encoding: .utf8)
+        // The ad layer is split across AdProviders.swift and the AdMob* files next to it.
+        let adProvidersText = try ([adProvidersURL] + ["AdMobConsentManager.swift", "AdMobSlotViews.swift", "AdMobFullScreenAdManagers.swift"]
+            .map { adProvidersURL.deletingLastPathComponent().appendingPathComponent($0) })
+            .map { try String(contentsOf: $0, encoding: .utf8) }
+            .joined(separator: "\n")
         let appEnvironmentText = try String(contentsOf: appEnvironmentURL, encoding: .utf8)
         let homeViewText = try String(contentsOf: homeViewURL, encoding: .utf8)
         let menuText = try String(contentsOf: menuURL, encoding: .utf8)
