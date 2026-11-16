@@ -69,6 +69,8 @@ struct HomeView: View {
     @State private var pendingPhotoLibrarySelection: PhotoLibrarySelection?
     @State private var choosesSinglePhotoVideo = false
     @State private var activeMenuSheet: HomeMenuSheet?
+    /// Set by the promotion's Watch Ad button; the ad starts once the sheet has gone.
+    @State private var startsStarAdAfterMenuSheetDismiss = false
     /// Unlimited (Pro): no ads, infinite Stars, gold theme. Follows the cached flag live.
     @AppStorage(UserDefaultsLifetimeUnlockStore.key) private var isProUnlocked = false
     @State private var isOutputSizePopoverPresented = false
@@ -194,7 +196,7 @@ struct HomeView: View {
             .presentationDragIndicator(viewModel.activePreview == nil ? .visible : .hidden)
             .interactiveDismissDisabled(viewModel.activePreview != nil)
         }
-        .sheet(item: $activeMenuSheet) { sheet in
+        .sheet(item: $activeMenuSheet, onDismiss: startStarAdAfterPromotionClosedIfRequested) { sheet in
             HomeMenuSheetView(
                 sheet: sheet,
                 onOptimizationProfileChanged: { viewModel.selectEncodingOptimizationProfile($0) },
@@ -205,6 +207,8 @@ struct HomeView: View {
                 onWalletChanged: { Task { await viewModel.refreshStarsIfNeeded() } },
                 onWatchAd: watchAdFromStarPromotion
             )
+            // Buying Unlimited here repaints the open sheet in the Pro theme too.
+            .id(isProUnlocked)
         }
         .sheet(isPresented: $isOutputSettingsPresented) {
             outputSettingsSheet
@@ -587,7 +591,11 @@ struct HomeView: View {
         )
         clearMiniPlayerForNewSource(reason: "externalVideoOpen")
         AdMobBootstrapper.suppressAppOpenAdsForExternalPlayback()
-        viewModel.openExternalPlayerFile(url: url)
+        // A video handed over by another app is opened to be watched, so the player opens.
+        if activeMenuSheet == .starPromotion {
+            activeMenuSheet = nil
+        }
+        viewModel.openExternalPlayerFile(url: url, presentsPlayer: true)
     }
 
     private func clearMiniPlayerForNewSource(reason: String) {
@@ -661,14 +669,18 @@ struct HomeView: View {
         activeMenuSheet = .starPromotion
     }
 
-    /// The rewarded ad can't present over a sheet, so the sheet closes first.
+    /// The rewarded ad can't present over a sheet, so the sheet closes first and the ad starts
+    /// from the sheet's `onDismiss`, once the dismissal has really finished.
     private func watchAdFromStarPromotion() {
         AppLogger.info("Watch ad tapped in Star promotion", category: .ui)
+        startsStarAdAfterMenuSheetDismiss = true
         activeMenuSheet = nil
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(450))
-            viewModel.watchAdForStar()
-        }
+    }
+
+    private func startStarAdAfterPromotionClosedIfRequested() {
+        guard startsStarAdAfterMenuSheetDismiss else { return }
+        startsStarAdAfterMenuSheetDismiss = false
+        viewModel.watchAdForStar()
     }
 
     /// Once a day at launch, like other paid apps. Skipped while a file handed over at launch
@@ -676,6 +688,7 @@ struct HomeView: View {
     private func showLaunchStarPromotionIfDue() {
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
               activeMenuSheet == nil,
+              lastExternalVideoOpenURL == nil,
               viewModel.activePreview == nil,
               !viewModel.state.isBusy else { return }
         let schedule = StarPromotionSchedule()
@@ -1072,12 +1085,6 @@ struct HomeView: View {
                 .accessibilityIdentifier("menu.folderAccess")
 
                 Button {
-                    activeMenuSheet = .help
-                } label: {
-                    Label("Help", systemImage: "questionmark.circle")
-                }
-
-                Button {
                     activeMenuSheet = .batterySettings
                 } label: {
                     Label("Battery Settings", systemImage: "battery.100percent")
@@ -1089,17 +1096,13 @@ struct HomeView: View {
                     Label("Open Source Licenses", systemImage: "doc.text")
                 }
                 .accessibilityIdentifier("menu.openSourceLicenses")
-                Divider()
-                Button(action: resetHome) {
-                    Label("Reset", systemImage: "arrow.counterclockwise")
-                }
-                .disabled(!viewModel.state.canReset)
+
                 Button {
-                    AppLogger.info("Exit menu tapped", category: .ui)
-                    EncoderAppExitController.requestExit()
+                    activeMenuSheet = .help
                 } label: {
-                    Label("Exit", systemImage: "xmark.circle")
+                    Label("Help", systemImage: "questionmark.circle")
                 }
+                .accessibilityIdentifier("menu.help")
             } label: {
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: metrics.headerIconSize, weight: .semibold))

@@ -878,6 +878,17 @@ extension CodecRoutePlannerTests {
         // The badge opens the Get Stars promotion; the free ad is a button inside it.
         XCTAssertTrue(homeViewText.contains("activeMenuSheet = .starPromotion"))
         XCTAssertTrue(homeViewText.contains("private func watchAdFromStarPromotion()"))
+        XCTAssertTrue(homeViewText.contains("onDismiss: startStarAdAfterPromotionClosedIfRequested"))
+        XCTAssertFalse(homeViewText.contains("milliseconds(450)"))
+        // Menu: no Exit or Reset (Clear All does the same), Help last. Help shows no raw address.
+        XCTAssertFalse(homeViewText.contains("Label(\"Exit\", systemImage: \"xmark.circle\")"))
+        XCTAssertFalse(homeViewText.contains("Label(\"Reset\""))
+        let helpItem = try XCTUnwrap(homeViewText.range(of: "Label(\"Help\", systemImage: \"questionmark.circle\")"))
+        let licensesItem = try XCTUnwrap(homeViewText.range(of: "Label(\"Open Source Licenses\""))
+        XCTAssertLessThan(licensesItem.lowerBound, helpItem.lowerBound)
+        XCTAssertTrue(menuText.contains("link(\"Email\", icon: \"envelope\""))
+        XCTAssertFalse(menuText.contains("Text(AppConfiguration.supportEmail)"))
+        XCTAssertEqual(AppConfiguration.supportEmail, "bokki@bokkiyaw.com")
         XCTAssertTrue(homeViewText.contains("viewModel.watchAdForStar()"))
         XCTAssertTrue(homeViewText.contains("showLaunchStarPromotionIfDue()"))
         XCTAssertTrue(menuText.contains("showsPromotionHeader: true"))
@@ -2264,9 +2275,35 @@ extension CodecRoutePlannerTests {
         let unknown = try await fulfillment.fulfill(product: .stars10, transactionID: 99, isRevoked: true)
         let balance = await wallet.currentSnapshot().balance
 
-        XCTAssertEqual(refunded, .starsRevoked(5))
+        // The oldest pack is used first: pack 1 is fully used, so its refund takes nothing and
+        // the 5 Stars left belong to pack 2.
+        XCTAssertEqual(refunded, .starsRevoked(0))
         XCTAssertEqual(unknown, .starsRevoked(0))
-        XCTAssertEqual(balance, 0)
+        XCTAssertEqual(balance, 5)
+    }
+
+    func testRefundOfAUsedUpPackKeepsLaterPacksAndAdStars() async throws {
+        let wallet = FakeStarWalletStore()
+        let fulfillment = PurchaseFulfillment(walletStore: wallet, unlockStore: InMemoryLifetimeUnlockStore(unlocked: false))
+        _ = try await fulfillment.fulfill(product: .stars10, transactionID: 1, isRevoked: false)   // 10 + 10 bonus
+        for _ in 0..<15 {
+            _ = try await wallet.consumeStar(source: "test")
+        }
+        _ = try await fulfillment.fulfill(product: .stars50, transactionID: 2, isRevoked: false)   // 50
+        _ = try await wallet.earnStar(source: "ad")
+        _ = try await wallet.earnStar(source: "ad")
+        _ = try await wallet.earnStar(source: "ad")
+
+        let firstRefund = try await fulfillment.fulfill(product: .stars10, transactionID: 1, isRevoked: true)
+        let afterFirst = await wallet.currentSnapshot().balance
+        let secondRefund = try await fulfillment.fulfill(product: .stars50, transactionID: 2, isRevoked: true)
+        let afterSecond = await wallet.currentSnapshot()
+
+        XCTAssertEqual(firstRefund, .starsRevoked(5))      // 20 bought, 15 used
+        XCTAssertEqual(afterFirst, 53)                     // 50 from pack 2 + 3 from ads
+        XCTAssertEqual(secondRefund, .starsRevoked(50))
+        XCTAssertEqual(afterSecond.balance, 3)             // ad Stars stay
+        XCTAssertTrue(afterSecond.purchaseGrants.isEmpty)
     }
 
     func testStarPromotionShowsOncePerDayAndNeverToUnlimitedOwners() throws {

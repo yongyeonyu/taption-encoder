@@ -37,7 +37,7 @@ Corresponding source and relinking materials:
 Notices and materials requests: https://bokkiyaw.com/licenses/
 To request the complete corresponding FFmpeg source, build scripts, local
 changes, and materials needed to relink this BOKKI Encoder release with a
-modified LGPL library, contact support@bokkiyaw.com. This written offer is valid
+modified LGPL library, contact bokki@bokkiyaw.com. This written offer is valid
 for at least three years from the date this application version is
 distributed. Any charge will be no more than the reasonable cost of
 physically providing the materials.

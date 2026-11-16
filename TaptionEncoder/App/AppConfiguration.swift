@@ -5,8 +5,8 @@ struct AppConfiguration: Equatable {
     static let supportURL = URL(string: "https://bokkiyaw.com/support/encoder/")!
     static let privacyPolicyURL = URL(string: "https://bokkiyaw.com/privacy/encoder/")!
     static let openSourceURL = URL(string: "https://bokkiyaw.com/licenses/")!
-    static let supportEmail = "support@bokkiyaw.com"
-    static let supportEmailURL = URL(string: "mailto:support@bokkiyaw.com")!
+    static let supportEmail = "bokki@bokkiyaw.com"
+    static let supportEmailURL = URL(string: "mailto:\(supportEmail)")!
 
     /// Info.plist key filled from the `POSTHOG_API_KEY` build setting (`Config/PostHog.xcconfig`).
     static let postHogProjectTokenInfoKey = "POSTHOG_API_KEY"

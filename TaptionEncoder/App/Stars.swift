@@ -45,7 +45,8 @@ struct StarWalletSnapshot: Codable, Equatable {
     /// App Store transactions already credited. Written in the same save as the Stars they added,
     /// so a redelivered or concurrent transaction can never be credited twice.
     var creditedTransactionIDs: [UInt64] = []
-    /// Stars each purchase added, keyed by transaction id, so a refund knows what it may take back.
+    /// Unused Stars left from each purchase, keyed by transaction id, so a refund knows what it may
+    /// take back. Spending reduces the oldest pack first; used-up packs are removed.
     var purchaseGrants: [String: Int] = [:]
     /// Refunds already applied, so a redelivered revocation takes Stars back only once.
     var revokedTransactionIDs: [UInt64] = []
@@ -112,6 +113,20 @@ extension StarWalletSnapshot {
         return count
     }
 
+    /// Spending uses bought Stars first, oldest purchase first, and records what each pack has
+    /// left in `purchaseGrants`. A refund can then take back exactly that pack's unused Stars and
+    /// never Stars from a later pack or from ads. Packs used up are dropped, so the map stays small.
+    mutating func consumePurchasedStars(_ count: Int) {
+        var remaining = count
+        let oldestFirst = purchaseGrants.keys.sorted { (UInt64($0) ?? 0) < (UInt64($1) ?? 0) }
+        for key in oldestFirst where remaining > 0 {
+            let left = purchaseGrants[key] ?? 0
+            let used = min(left, remaining)
+            remaining -= used
+            purchaseGrants[key] = left - used > 0 ? left - used : nil
+        }
+    }
+
     /// Applies an App Store refund of a Star pack: takes back only what is still unused,
     /// so the balance never goes below zero. Returns the Stars removed (0 if already applied).
     mutating func revokePurchase(transactionID: UInt64, at now: Date) -> Int {
@@ -120,8 +135,8 @@ extension StarWalletSnapshot {
         }
         revokedTransactionIDs.append(transactionID)
         revokedTransactionIDs = Array(revokedTransactionIDs.suffix(Self.creditedTransactionLimit))
-        let granted = purchaseGrants.removeValue(forKey: String(transactionID)) ?? 0
-        let removed = min(granted, max(balance, 0))
+        let unused = purchaseGrants.removeValue(forKey: String(transactionID)) ?? 0
+        let removed = min(unused, max(balance, 0))
         guard removed > 0 else {
             return 0
         }
@@ -273,6 +288,7 @@ actor FakeStarWalletStore: StarWalletManaging {
             snapshot.totalEarned += delta
         } else if delta < 0 {
             snapshot.totalSpent += abs(delta)
+            snapshot.consumePurchasedStars(abs(delta))
         }
         return snapshot
     }
@@ -518,6 +534,7 @@ actor StarWalletStore: StarWalletManaging {
             snapshot.totalEarned += delta
         } else if delta < 0 {
             snapshot.totalSpent += abs(delta)
+            snapshot.consumePurchasedStars(abs(delta))
         }
         snapshot.events.append(
             StarLedgerEvent(

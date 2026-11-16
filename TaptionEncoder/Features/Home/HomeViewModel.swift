@@ -1751,17 +1751,19 @@ final class HomeViewModel: ObservableObject {
         state = .idle
     }
 
-    func openExternalPlayerFile(url: URL) {
+    /// `presentsPlayer`: true when another app handed the video over to be played (Files "Open in",
+    /// Share). Adding a file with the File button passes false: it only joins the list.
+    func openExternalPlayerFile(url: URL, presentsPlayer: Bool = false) {
         AppLogger.info(
             "External player file routed into queue flow",
             category: .fileImport,
-            metadata: ["name": url.lastPathComponent]
+            metadata: ["name": url.lastPathComponent, "presentsPlayer": "\(presentsPlayer)"]
         )
         startFilesFlow(
             url: url,
             autoStartAfterPrepare: false,
             autoOpenPreviewAfterPrepare: true,
-            presentsPreviewAfterPrepare: false
+            presentsPreviewAfterPrepare: presentsPlayer
         )
     }
 

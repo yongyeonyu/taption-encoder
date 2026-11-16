@@ -28,7 +28,7 @@ Notices and materials requests: https://bokkiyaw.com/licenses/
 To request the complete corresponding source, local changes, build scripts,
 third-party contrib source and license map, and materials needed to relink this
 BOKKI Encoder release with a modified LGPL library, contact
-support@bokkiyaw.com. This written offer is valid for at least three years from
+bokki@bokkiyaw.com. This written offer is valid for at least three years from
 the date this application version is distributed. Any charge will be no more
 than the reasonable cost of physically providing the materials.
 

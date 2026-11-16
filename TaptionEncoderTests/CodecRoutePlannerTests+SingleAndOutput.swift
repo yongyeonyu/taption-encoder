@@ -864,7 +864,8 @@ extension CodecRoutePlannerTests {
         XCTAssertFalse(sourceActionBarText.contains("var onSamples"))
         XCTAssertFalse(sourceActionBarText.contains("title: \"Sample\""))
         XCTAssertFalse(sourceActionBarText.contains("title: \"Reset\""))
-        XCTAssertTrue(homeViewText.contains("Label(\"Reset\", systemImage: \"arrow.counterclockwise\")"))
+        // Reset left the menu (2026-11-16): Clear All above the list does the same.
+        XCTAssertFalse(homeViewText.contains("Label(\"Reset\", systemImage: \"arrow.counterclockwise\")"))
         XCTAssertTrue(homeViewText.contains("Button(\"Clear All\", action: resetHome)"))
         XCTAssertTrue(homeViewText.contains("HomeImportBrowserView("))
         XCTAssertFalse(homeViewText.contains("onRequestLocationAccess:"))
@@ -886,7 +887,7 @@ extension CodecRoutePlannerTests {
         let homeContentEnd = try XCTUnwrap(homeViewText[homeContentStart.lowerBound...].range(of: "\n    private func sourceControls"))
         let homeContentText = String(homeViewText[homeContentStart.lowerBound..<homeContentEnd.lowerBound])
         XCTAssertFalse(homeContentText.contains("exitButton(metrics: metrics)"))
-        XCTAssertTrue(homeViewText.contains("Label(\"Exit\", systemImage: \"xmark.circle\")"))
+        XCTAssertFalse(homeViewText.contains("Label(\"Exit\", systemImage: \"xmark.circle\")"))
         XCTAssertFalse(projectText.contains("VideoDocumentPicker.swift"))
         XCTAssertTrue(homeViewText.contains("viewModel.navigateImportBrowserIntoFolder(id: $0)"))
         XCTAssertTrue(homeViewText.contains("onBack: { viewModel.navigateImportBrowserUp() }"))
@@ -964,7 +965,7 @@ extension CodecRoutePlannerTests {
             handlerText.range(of: "clearMiniPlayerForNewSource(reason: \"externalVideoOpen\")")
         )
         let previewRoutingRange = try XCTUnwrap(
-            handlerText.range(of: "viewModel.openExternalPlayerFile(url: url)")
+            handlerText.range(of: "viewModel.openExternalPlayerFile(url: url, presentsPlayer: true)")
         )
 
         XCTAssertTrue(openURLText.contains("handleExternalVideoOpen(url: url, source: \"scene\")"))

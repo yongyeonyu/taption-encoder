@@ -210,12 +210,7 @@ private struct WebsiteSupportContentView: View {
             link("Support", icon: "questionmark.circle", destination: AppConfiguration.supportURL, id: "help.support")
             link("Privacy Policy", icon: "hand.raised", destination: AppConfiguration.privacyPolicyURL, id: "help.privacy")
             link("Open-source Information", icon: "doc.text", destination: AppConfiguration.openSourceURL, id: "help.open-source")
-            link("Email Support", icon: "envelope", destination: AppConfiguration.supportEmailURL, id: "help.email")
-
-            Text(AppConfiguration.supportEmail)
-                .font(.caption)
-                .foregroundStyle(TaptionTheme.mutedText)
-                .textSelection(.enabled)
+            link("Email", icon: "envelope", destination: AppConfiguration.supportEmailURL, id: "help.email")
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
