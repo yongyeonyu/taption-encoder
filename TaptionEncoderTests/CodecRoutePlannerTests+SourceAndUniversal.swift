@@ -353,14 +353,19 @@ extension CodecRoutePlannerTests {
         )
         let thumbnailLegacyExtensions = thumbnailExtensionLiterals.subtracting(systemHandledExtensions)
 
+        // The app still decodes these, but they also name other kinds of files (VCD vs. generic data,
+        // Ogg Vorbis audio, TypeScript), so the exported movie type must not claim them system-wide.
+        let ambiguousExtensions: Set<String> = ["dat", "ogg", "ts"]
+        let claimedExtensions = externalPlayerExtensions.subtracting(ambiguousExtensions)
+        XCTAssertTrue(ambiguousExtensions.isSubset(of: launchExtensions), "Ambiguous extensions stay importable")
         XCTAssertTrue(
-            plistExtensions.isSuperset(of: externalPlayerExtensions),
-            "Missing Info.plist legacy video extensions: \(externalPlayerExtensions.subtracting(plistExtensions).sorted().joined(separator: ", "))"
+            plistExtensions.isSuperset(of: claimedExtensions),
+            "Missing Info.plist legacy video extensions: \(claimedExtensions.subtracting(plistExtensions).sorted().joined(separator: ", "))"
         )
         XCTAssertEqual(
             plistExtensions,
-            externalPlayerExtensions,
-            "Info.plist should only claim currently supported Taption Encoder-only video extensions."
+            claimedExtensions,
+            "Info.plist should only claim unambiguous Taption Encoder-only video extensions."
         )
         XCTAssertTrue(
             plistExtensions.isDisjoint(with: systemHandledExtensions),
@@ -378,14 +383,20 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(documentContentTypes.isSuperset(of: ["com.taption.legacy-video"]))
         XCTAssertTrue(documentContentTypes.isSuperset(of: legacySystemContentTypes))
         XCTAssertTrue(documentContentTypes.isSuperset(of: standardVideoContentTypes))
-        XCTAssertEqual(documentHandlerRanks, ["Owner"])
+        // Owner only for the app's own type; system types get Alternate so the app never takes them over.
+        XCTAssertEqual(documentHandlerRanks, ["Owner", "Alternate"])
+        XCTAssertEqual(legacyDocumentType["LSItemContentTypes"] as? [String], ["com.taption.legacy-video"])
         XCTAssertEqual(legacyDocumentType["LSHandlerRank"] as? String, "Owner")
         XCTAssertEqual(legacyDocumentType["CFBundleTypeRole"] as? String, "Viewer")
+        let legacySystemDocumentType = try XCTUnwrap(documentTypes.first { documentType in
+            (documentType["LSItemContentTypes"] as? [String])?.contains("public.avi") == true
+        })
         XCTAssertTrue(
-            Set(legacyDocumentType["LSItemContentTypes"] as? [String] ?? []).isSuperset(of: legacySystemContentTypes),
+            Set(legacySystemDocumentType["LSItemContentTypes"] as? [String] ?? []).isSuperset(of: legacySystemContentTypes),
             "Legacy document type should claim Files-resolved Taption Encoder video UTIs."
         )
-        XCTAssertEqual(standardVideoDocumentType["LSHandlerRank"] as? String, "Owner")
+        XCTAssertEqual(legacySystemDocumentType["LSHandlerRank"] as? String, "Alternate")
+        XCTAssertEqual(standardVideoDocumentType["LSHandlerRank"] as? String, "Alternate")
         XCTAssertEqual(standardVideoDocumentType["CFBundleTypeRole"] as? String, "Viewer")
         XCTAssertEqual(documentIconFiles, ["AppIcon60x60"])
         XCTAssertEqual(exportedIdentifiers, ["com.taption.legacy-video"])

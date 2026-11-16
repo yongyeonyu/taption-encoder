@@ -65,6 +65,9 @@ actor PhotoKitVideoLoader: PhotoVideoLoading {
               let resource = PhotoLibraryVideoResource.currentResource(for: asset) else { throw PhotoLibraryVideoError.unavailable }
         guard resource.originalFilename == video.fileName else { throw PhotoLibraryVideoError.changed }
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let bytes = PhotoImportStorage.reportedSize(of: resource) {
+            try PhotoImportStorage.ensureSpace(forBytes: bytes, at: destination.deletingLastPathComponent())
+        }
         let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = true
         do {
@@ -78,6 +81,81 @@ actor PhotoKitVideoLoader: PhotoVideoLoading {
             try? FileManager.default.removeItem(at: destination)
             throw error
         }
+    }
+}
+
+/// Temporary copies of Photos videos: free-space checks, partial-file cleanup and sweeping.
+enum PhotoImportStorage {
+    static let photoImportsFolderName = "TaptionPhotoImports"
+    static let albumImportsFolderName = "TaptionAlbumImports"
+    /// Headroom kept free beyond the video itself so an import cannot fill the device.
+    static let headroomBytes: Int64 = 64 * 1024 * 1024
+
+    static func importRoots(in temporaryDirectory: URL = FileManager.default.temporaryDirectory) -> [URL] {
+        [photoImportsFolderName, albumImportsFolderName].map {
+            temporaryDirectory.appendingPathComponent($0, isDirectory: true)
+        }
+    }
+
+    /// PhotoKit has no public size property; read it only when the getter exists so KVC cannot raise.
+    static func reportedSize(of resource: PHAssetResource) -> Int64? {
+        guard resource.responds(to: Selector(("fileSize"))),
+              let size = (resource.value(forKey: "fileSize") as? NSNumber)?.int64Value, size > 0 else { return nil }
+        return size
+    }
+
+    static func availableCapacity(at url: URL) -> Int64? {
+        let probe = FileSystemStorageChecker.existingAncestor(of: url)
+        guard let values = try? probe.resourceValues(forKeys: [
+            .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey
+        ]) else { return nil }
+        return values.volumeAvailableCapacityForImportantUsage ?? values.volumeAvailableCapacity.map(Int64.init)
+    }
+
+    /// Unknown capacity is not treated as full; the write itself still fails cleanly.
+    static func ensureSpace(forBytes bytes: Int64, at directory: URL,
+                            available: (URL) -> Int64? = PhotoImportStorage.availableCapacity(at:)) throws {
+        let (sum, overflow) = max(0, bytes).addingReportingOverflow(headroomBytes)
+        let needed = overflow ? Int64.max : sum
+        guard let free = available(directory), free < needed else { return }
+        throw TaptionVideoCoreError.insufficientStorage(requiredBytes: needed, availableBytes: free)
+    }
+
+    /// Takes over a file the system already copied; copies only when a move is impossible.
+    static func adopt(_ source: URL, to destination: URL, fileManager: FileManager = .default) throws {
+        try? fileManager.removeItem(at: destination)
+        do {
+            try fileManager.moveItem(at: source, to: destination)
+        } catch {
+            do {
+                let size = (try? source.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init) ?? 0
+                try ensureSpace(forBytes: size, at: destination.deletingLastPathComponent())
+                try fileManager.copyItem(at: source, to: destination)
+            } catch {
+                try? fileManager.removeItem(at: destination)
+                throw error
+            }
+        }
+    }
+
+    /// Deletes every entry under the import folders that holds none of `keeping`.
+    /// Call it only while no import is being written: an in-flight file is not in the set.
+    @discardableResult
+    static func sweepStaleImports(keeping: Set<URL>,
+                                  temporaryDirectory: URL = FileManager.default.temporaryDirectory,
+                                  fileManager: FileManager = .default) -> [URL] {
+        let kept = keeping.filter(\.isFileURL).map(MediaFileIdentity.canonicalURL)
+        var removed: [URL] = []
+        for root in importRoots(in: temporaryDirectory) {
+            if kept.contains(MediaFileIdentity.canonicalURL(root)) { continue }
+            guard let children = try? fileManager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { continue }
+            for child in children {
+                let entry = MediaFileIdentity.canonicalURL(child)
+                let inUse = kept.contains { $0 == entry || MediaFileIdentity.folder(entry, contains: $0) }
+                if !inUse, (try? fileManager.removeItem(at: child)) != nil { removed.append(child) }
+            }
+        }
+        return removed
     }
 }
 

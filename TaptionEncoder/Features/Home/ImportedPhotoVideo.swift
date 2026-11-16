@@ -11,7 +11,7 @@ struct ImportedPhotoVideo: Transferable {
             SentTransferredFile(video.url)
         } importing: { received in
             let directoryURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("TaptionPhotoImports", isDirectory: true)
+                .appendingPathComponent(PhotoImportStorage.photoImportsFolderName, isDirectory: true)
             try FileManager.default.createDirectory(
                 at: directoryURL,
                 withIntermediateDirectories: true
@@ -22,8 +22,9 @@ struct ImportedPhotoVideo: Transferable {
                 : received.file.lastPathComponent
             let destinationURL = directoryURL
                 .appendingPathComponent(UUID().uuidString + "_" + sourceName)
-            try? FileManager.default.removeItem(at: destinationURL)
-            try FileManager.default.copyItem(at: received.file, to: destinationURL)
+            // received.file is already a private system copy: move it so a large video
+            // does not need twice its size; adopt() copies only if the move fails.
+            try PhotoImportStorage.adopt(received.file, to: destinationURL)
             return ImportedPhotoVideo(url: destinationURL, displayName: sourceName)
         }
     }

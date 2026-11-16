@@ -9,11 +9,21 @@
 	  NSPrivacyAccessedAPITypes in the same pull request. See
 	  docs/code-review/README.md §5.5.
 
-	  Current audit (2026-10-24):
-	    - UserDefaults ............ used (settings, flags)  -> CA92.1
-	    - File timestamp APIs ..... not used
-	    - Disk space APIs ......... not used
-	    - System boot time APIs ... not used
+	  Current audit (2026-11-16). Covers app code and the statically linked
+	  libraries that ship no manifest of their own (libvlc via SwiftVLC,
+	  TaptionFFmpegDecodeBridge). Google Mobile Ads / UMP ship their own.
+	  The widget and thumbnail extensions call none of these APIs.
+	    - UserDefaults ............ settings, flags, folder bookmarks -> CA92.1
+	    - File timestamp APIs ..... URL creation/modification date keys
+	                                (MediaInspector, HomeViewModel),
+	                                attributesOfItem (AppLogger), stat()
+	                                (MediaFileIdentity), stat/fstat/lstat/
+	                                fstatat (libvlc, FFmpeg) -> C617.1, 3B52.1
+	    - Disk space APIs ......... volumeAvailableCapacity(ForImportantUsage)
+	                                (StorageChecking), fstatfs (libvlc) -> E174.1
+	    - System boot time APIs ... ProcessInfo.systemUptime (AV1 pipeline,
+	                                progress throttling), mach_absolute_time
+	                                (libvlc) -> 35F9.1
 	    - Active keyboard APIs .... not used
 	-->
 	<key>NSPrivacyTracking</key>
@@ -48,6 +58,35 @@
 			<array>
 				<!-- CA92.1: access to user defaults is limited to the app's own data. -->
 				<string>CA92.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<!-- C617.1: timestamps of files inside the app container (logs, outputs, temporary imports). -->
+				<string>C617.1</string>
+				<!-- 3B52.1: timestamps of files and folders the user picked (source fingerprinting). -->
+				<string>3B52.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryDiskSpace</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<!-- E174.1: check free space before writing converted or imported videos. -->
+				<string>E174.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<!-- 35F9.1: elapsed time between in-app events (encode stall timeouts, progress throttling). -->
+				<string>35F9.1</string>
 			</array>
 		</dict>
 	</array>

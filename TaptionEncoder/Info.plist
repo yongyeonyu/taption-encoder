@@ -20,7 +20,7 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>Legacy Video Files</string>
+			<string>Taption Legacy Video</string>
 			<key>CFBundleTypeIconFiles</key>
 			<array>
 				<string>AppIcon60x60</string>
@@ -32,6 +32,21 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.taption.legacy-video</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Legacy Video Files</string>
+			<key>CFBundleTypeIconFiles</key>
+			<array>
+				<string>AppIcon60x60</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
 				<string>public.avi</string>
 				<string>org.smpte.mxf</string>
 				<string>public.dv-movie</string>
@@ -59,7 +74,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
-			<string>Owner</string>
+			<string>Alternate</string>
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>public.audiovisual-content</string>
@@ -94,7 +109,7 @@
 		<key>UIFileSharingEnabled</key>
 		<true/>
 		<key>NSPhotoLibraryUsageDescription</key>
-		<string>앨범의 영상을 선택하고 같은 앨범의 이전·다음 영상을 미리보기로 탐색하기 위해 사진 접근 권한이 필요합니다.</string>
+		<string>BOKKI Encoder uses Photos access so you can choose a video from an album and preview the previous and next videos in the same album.</string>
 		<key>NSPhotoLibraryAddUsageDescription</key>
 		<string>BOKKI Encoder saves converted H.265 videos as new Photos assets.</string>
 		<key>NSSupportsLiveActivities</key>
@@ -173,7 +188,6 @@
 					<string>rm</string>
 					<string>rmvb</string>
 					<string>mxf</string>
-					<string>ts</string>
 					<string>mts</string>
 					<string>m2ts</string>
 					<string>m2t</string>
@@ -185,10 +199,8 @@
 					<string>mpe</string>
 					<string>vob</string>
 					<string>mod</string>
-					<string>dat</string>
 					<string>dv</string>
 					<string>dif</string>
-					<string>ogg</string>
 					<string>ogv</string>
 					<string>ogm</string>
 					<string>flv</string>
