@@ -1,3 +1,4 @@
+import CoreMedia
 import Foundation
 import XCTest
 @testable import Taption_Encoder
@@ -293,6 +294,46 @@ final class RefactoringRegressionTests: XCTestCase {
         let batch = FolderEncodingBatch(folderName: "Selection", sourceKind: .files, fileURLs: [url, alias, url])
         XCTAssertEqual(batch.fileURLs, [url]); XCTAssertEqual(batch.itemStates.count, 1)
         XCTAssertEqual(batch.cardSnapshots().count, 1)
+    }
+
+    func testSoftwareFrameTimingStaysWithinOneFrameAfterAnHour() {
+        let frameIndex = 107_892 // about one hour at 29.97 fps
+        for (numerator, denominator) in [(30_000, 1_001), (24_000, 1_001), (60_000, 1_001), (25, 1), (30, 1)] {
+            let fps = Double(numerator) / Double(denominator)
+            let duration = SW_FrameTiming.frameDuration(framesPerSecond: fps)
+            let pts = SW_FrameTiming.presentationTime(frameIndex: frameIndex, frameDuration: duration)
+            let trueSeconds = Double(frameIndex) * Double(denominator) / Double(numerator)
+            XCTAssertLessThan(abs(pts.seconds - trueSeconds), 1 / fps, "\(numerator)/\(denominator)")
+        }
+        XCTAssertEqual(SW_FrameTiming.frameDuration(framesPerSecond: 29.97), CMTime(value: 1_001, timescale: 30_000))
+        XCTAssertEqual(SW_FrameTiming.frameDuration(framesPerSecond: 23.976), CMTime(value: 1_001, timescale: 24_000))
+        XCTAssertEqual(SW_FrameTiming.frameDuration(framesPerSecond: 25), CMTime(value: 3_600, timescale: 90_000))
+        // The old 1/600 tick rounded 29.97 to 30 and ran 3.6 s ahead after an hour.
+        let legacy = CMTimeMultiply(CMTime(seconds: 1_001.0 / 30_000.0, preferredTimescale: 600), multiplier: Int32(frameIndex))
+        XCTAssertGreaterThan(abs(legacy.seconds - Double(frameIndex) * 1_001 / 30_000), 3)
+    }
+
+    func testSoftwareFrameHoldIsCappedAtTwoSecondsOrTenPercentOfDecodedFrames() {
+        let thirty = SW_FrameTiming.frameDuration(framesPerSecond: 30)
+        XCTAssertEqual(SW_FrameTiming.maximumHeldFrameCount(decodedFrameCount: 100, frameDuration: thirty), 60)
+        XCTAssertEqual(SW_FrameTiming.maximumHeldFrameCount(decodedFrameCount: 10_000, frameDuration: thirty), 1_000)
+        let ntsc = SW_FrameTiming.frameDuration(framesPerSecond: 30_000.0 / 1_001.0)
+        XCTAssertEqual(SW_FrameTiming.maximumHeldFrameCount(decodedFrameCount: 0, frameDuration: ntsc), 60)
+        XCTAssertEqual(SW_FrameTiming.maximumHeldFrameCount(decodedFrameCount: 50, frameDuration: .invalid), 60)
+        // A one-minute TS whose header claims 26 hours may only gain 180 held frames, not 2.8 million.
+        let corruptExpected = 26 * 3_600 * 30
+        let heldTarget = min(corruptExpected, 1_800 + SW_FrameTiming.maximumHeldFrameCount(
+            decodedFrameCount: 1_800, frameDuration: thirty))
+        XCTAssertEqual(heldTarget, 1_980)
+    }
+
+    func testBridgeProgressGateOnlyMovesForward() {
+        let gate = SW_MonotonicFractionGate()
+        XCTAssertEqual(gate.advance(to: 0.2), 0.2)
+        XCTAssertNil(gate.advance(to: 0.1))
+        XCTAssertNil(gate.advance(to: 0.2))
+        XCTAssertNil(gate.advance(to: .nan))
+        XCTAssertEqual(gate.advance(to: 0.3), 0.3)
     }
 }
 

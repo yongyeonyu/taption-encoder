@@ -931,10 +931,14 @@ private struct MPEGVideoSequenceHeaderParser {
     }
 
     static func parse(url: URL) -> SequenceInfo? {
-        guard let data = try? Data(contentsOf: url, options: [.mappedIfSafe]) else {
+        // Only the head is parsed, and a file the system will not map would otherwise be read whole.
+        guard let handle = try? FileHandle(forReadingFrom: url) else {
             return nil
         }
-        return parse(data: data)
+        defer {
+            try? handle.close()
+        }
+        return parse(data: handle.readData(ofLength: 4 * 1_024 * 1_024))
     }
 
     private static func parse(data: Data) -> SequenceInfo? {

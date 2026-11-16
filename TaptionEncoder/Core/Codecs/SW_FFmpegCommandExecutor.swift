@@ -790,6 +790,8 @@ struct SW_FFmpegDecodeBridgeCommandRunner: SW_FFmpegCommandRunning {
     /// frames and has none to spare for a higher rate.
     var frameRate: TaptionRationalFrameRate?
     var scaleMode: TaptionVideoScaleMode
+    /// Written frames over expected frames, 0...1, reported from the writer queue.
+    var progressHandler: @Sendable (Double) -> Void
 
     init(
         maximumFrameCount: Int32 = 0,
@@ -800,7 +802,8 @@ struct SW_FFmpegDecodeBridgeCommandRunner: SW_FFmpegCommandRunning {
         color: TaptionColorDescription = TaptionColorDescription(),
         resizeTo: TaptionPixelSize? = nil,
         frameRate: TaptionRationalFrameRate? = nil,
-        scaleMode: TaptionVideoScaleMode = .default
+        scaleMode: TaptionVideoScaleMode = .default,
+        progressHandler: @escaping @Sendable (Double) -> Void = { _ in }
     ) {
         self.maximumFrameCount = maximumFrameCount
         self.targetBitrate = targetBitrate
@@ -811,6 +814,7 @@ struct SW_FFmpegDecodeBridgeCommandRunner: SW_FFmpegCommandRunning {
         self.resizeTo = resizeTo
         self.frameRate = frameRate
         self.scaleMode = scaleMode
+        self.progressHandler = progressHandler
     }
 
     func run(commandPlan: SW_FFmpegCommandPlan) async throws -> SW_FFmpegCommandRunResult {
@@ -824,7 +828,8 @@ struct SW_FFmpegDecodeBridgeCommandRunner: SW_FFmpegCommandRunning {
             color: color,
             resizeTo: resizeTo,
             frameRate: frameRate,
-            scaleMode: scaleMode
+            scaleMode: scaleMode,
+            progressHandler: progressHandler
         )
         return SW_FFmpegCommandRunResult(
             exitCode: 0,
@@ -859,6 +864,7 @@ enum SW_FFmpegDecodeBridgeFallbackTranscoder {
         progress(TaptionEncodingProgress(stage: .preparing, fractionCompleted: 0))
         progress(TaptionEncodingProgress(stage: .encoding, fractionCompleted: 0.01))
         let advancedOptions = request.options.outputPolicy.advancedOptions
+        let progressGate = SW_MonotonicFractionGate()
         let result = try await SW_FFmpegDecodeBridgeCommandRunner(
             targetBitrate: advancedOptions.targetBitrate,
             preserveAudioWhenPossible: request.options.preserveAudioWhenPossible,
@@ -868,7 +874,13 @@ enum SW_FFmpegDecodeBridgeFallbackTranscoder {
             color: outputColor,
             resizeTo: advancedOptions.resizeTo,
             frameRate: advancedOptions.frameRate,
-            scaleMode: advancedOptions.resolvedScaleMode
+            scaleMode: advancedOptions.resolvedScaleMode,
+            progressHandler: { fraction in
+                guard let reported = progressGate.advance(to: 0.01 + 0.98 * min(max(fraction, 0), 1)) else {
+                    return
+                }
+                progress(TaptionEncodingProgress(stage: .encoding, fractionCompleted: reported))
+            }
         ).run(commandPlan: commandPlan)
         guard result.exitCode == 0 else {
             throw SW_FFmpegCommandExecutionError.commandFailed(
@@ -891,6 +903,21 @@ enum SW_FFmpegDecodeBridgeFallbackTranscoder {
             outputVideoCodec: .hevc,
             outputAudioTrackCount: outputAudioTrackCount
         )
+    }
+}
+
+/// Lets a fraction through only when it moves forward, so a caller's progress bar never steps back.
+final class SW_MonotonicFractionGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lastFraction = -Double.infinity
+
+    func advance(to fraction: Double) -> Double? {
+        guard fraction.isFinite else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        guard fraction > lastFraction else { return nil }
+        lastFraction = fraction
+        return fraction
     }
 }
 
@@ -1102,7 +1129,8 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
         color: TaptionColorDescription,
         resizeTo: TaptionPixelSize? = nil,
         frameRate requestedFrameRate: TaptionRationalFrameRate? = nil,
-        scaleMode: TaptionVideoScaleMode = .default
+        scaleMode: TaptionVideoScaleMode = .default,
+        progressHandler: @escaping (Double) -> Void = { _ in }
     ) async throws -> SW_FFmpegDecodeBridgeRunReport {
         guard [.mp4, .mov].contains(TaptionVideoContainer.inferred(from: commandPlan.outputURL)) else {
             throw SW_FFmpegDecodeBridgeRunnerError.unsupportedOutput(commandPlan.outputURL)
@@ -1155,7 +1183,7 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
         let usesDirectNV12 = !resizesFrame
             && Int(targetSize.width).isMultiple(of: 2)
             && Int(targetSize.height).isMultiple(of: 2)
-        let frameDuration = CMTime(seconds: 1.0 / frameRate, preferredTimescale: 600)
+        let frameDuration = SW_FrameTiming.frameDuration(framesPerSecond: frameRate)
         let expectedFrameCount = SW_FFmpegDecodeBridgeWriterMetadata.expectedFrameCount(
             durationSeconds: probe.durationSeconds,
             frameRate: frameRate,
@@ -1234,6 +1262,14 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
             )
         }
         writer.startSession(atSourceTime: .zero)
+        // A throw from here on would leave the writer running on a half-written file. This defer runs after the
+        // one below that stops the decode contexts, so nothing appends while the writer is cancelled.
+        var didFinishWriting = false
+        defer {
+            if !didFinishWriting, writer.status == .writing {
+                writer.cancelWriting()
+            }
+        }
 
         let context = SW_AV1FrameWriterContext(
             writer: writer,
@@ -1253,7 +1289,7 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
             decimationRatio: framePlan.decimationRatio,
             maximumPendingFrameCount: optimizationProfile.softwareFramePipelineDepth,
             backpressureSleepMicroseconds: optimizationProfile.writerBackpressureSleepMicroseconds,
-            progressHandler: { _ in }
+            progressHandler: progressHandler
         )
         let nv12Context = usesDirectNV12
             ? SW_FFmpegNV12FrameOutputContext(writerContext: context, targetSize: targetSize)
@@ -1276,6 +1312,8 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
             nv12Context: nv12Context,
             audioContext: audioContext
         )
+        // A stop request can end the C decode without an error; a cancelled run must not finish a cut-short file.
+        try Task.checkCancellation()
 
         try context.finishVideoInput()
         try audioContext?.finishAudioInput()
@@ -1286,6 +1324,7 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
             writer.endSession(atSourceTime: sessionEndTime)
         }
         try await finishWriter(writer)
+        didFinishWriting = true
         guard FileManager.default.fileExists(atPath: commandPlan.outputURL.path) else {
             throw SW_FFmpegDecodeBridgeRunnerError.outputMissing(commandPlan.outputURL)
         }
@@ -1333,12 +1372,24 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
         audioContext: SW_AV1AudioWriterContext?
     ) async throws -> DecodedVideoResult {
         guard let audioContext else {
-            return try decode(
-                sourceURL: sourceURL,
-                maximumFrameCount: maximumFrameCount,
-                context: videoContext,
-                nv12Context: nv12Context
-            )
+            // The C decode blocks until the last frame, so Cancel has to reach it through the context.
+            do {
+                return try await withTaskCancellationHandler {
+                    try decode(
+                        sourceURL: sourceURL,
+                        maximumFrameCount: maximumFrameCount,
+                        context: videoContext,
+                        nv12Context: nv12Context
+                    )
+                } onCancel: {
+                    videoContext.requestCancellation()
+                }
+            } catch {
+                if Task.isCancelled {
+                    throw CancellationError()
+                }
+                throw error
+            }
         }
 
         let state = ConcurrentMediaDecodeState()
