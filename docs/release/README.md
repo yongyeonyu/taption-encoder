@@ -3,7 +3,7 @@
 How a build gets from `main` to App Store review. Written from the 1.1.14 (57) run on 2026-10-26,
 with the measured numbers from that run rather than estimates.
 
-Status (2026-11-17): **1.1.15 (62) uploading to TestFlight**: build 61 plus the five behaviour-preserving refactors (HomeViewModel, AdProviders, QueuePreviewViews and two codec files, which need a real-device transcode check). What's New, review notes and the header and search-result creative are filled in App Store Connect; screenshots still show the old UI; not submitted for review.
+Status (2026-11-17): **1.1.15 (63) uploading to TestFlight**: build 62 plus the multi-area code review fixes and performance edits (home screen, app-open and full-screen ads, background tasks, preview and save, codec frame timing and route caching). The codec and preview changes need a real-device check. Build 62 is VALID on TestFlight. What's New, review notes and the header and search-result creative are filled in App Store Connect; screenshots still show the old UI; not submitted for review.
 Last released: 1.1.14 (57), approved 2026-10-27.
 
 **Every outward-facing step — archive for distribution, upload, editing the App Store Connect record,
