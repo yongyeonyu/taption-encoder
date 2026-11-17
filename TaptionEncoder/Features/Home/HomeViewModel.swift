@@ -4627,6 +4627,9 @@ final class HomeViewModel: ObservableObject {
 
             do {
                 try await preflightFolderBatch()
+                // Cancel can land while the last item is being inspected. Without this check the
+                // queue would go on to prepare the first item and undo the cancel.
+                try Task.checkCancellation()
                 guard folderBatch?.hasEncodableFiles == true else {
                     AppLogger.error(
                         "Batch preflight found no encodable videos for selected output",
