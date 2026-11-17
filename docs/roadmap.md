@@ -17,7 +17,7 @@ These are the owner's to do or decide; nothing here is for an AI session to do u
 | 2 | **App Privacy label** in App Store Connect (web) | Other Diagnostic Data, used for App Functionality, not linked to the user, not used for tracking. This declares the PostHog error and warning logs |
 | 3 | **Paid Applications agreement** | Needs #1 to be approved; check that it shows Active under Agreements, Tax and Banking. The four in-app purchases cannot be sold without it |
 | 4 | **Real-device check of the latest build** | List in §2 |
-| 5 | **OK to submit** | Attach the latest build and the four in-app purchases to the 1.1.15 submission (`release.md` §7, §9). Checked 2026-11-18: the 1.1.15 record still has build 60 attached (63 is processed and valid), and the four purchases are `READY_TO_SUBMIT`. The build has to be swapped, and the copyright line, which holds an account id instead of `© 2026 BOKKIYAW`, corrected, before submitting |
+| 5 | **OK to submit** | Attach the latest build and the four in-app purchases to the 1.1.15 submission (`release.md` §7, §9). Checked 2026-11-18: the 1.1.15 record still has build 60 attached (63 is processed and valid), and the four purchases are `READY_TO_SUBMIT`. The build has to be swapped, before submitting. The copyright line was corrected to `© 2026 BOKKIYAW` on 2026-11-18 |
 
 ### Seller name stays the owner's
 
@@ -29,8 +29,7 @@ the BOKKIYAW brand is the copyright line (`© 2026 BOKKIYAW`), the metadata and 
 
 ### Fix in the record before submitting
 
-- the 1.1.15 build: 60 is attached, the latest is valid (an App Store Connect edit; needs the owner's OK)
-- the copyright line: `© 2026 BOKKIYAW` (same)
+- the 1.1.15 build: 60 is attached, the latest is valid. Swap it once the device check is done, so the final build goes in once (an App Store Connect edit; needs the owner's OK)
 
 The name does not change, so the screenshots, header creative and What's New stay as they are. The homepage
 pages (a separate repository; the support address is `bokki@bokkiyaw.com`) should carry the same brand.
