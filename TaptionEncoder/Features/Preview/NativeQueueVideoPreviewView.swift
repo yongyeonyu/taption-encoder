@@ -197,7 +197,7 @@ struct NativeQueueVideoPreviewView: View {
                 switch verticalAction {
                 case .brightness:
                     let brightness = min(max(gestureStartValue + delta, 0), 1)
-                    UIScreen.main.brightness = CGFloat(brightness)
+                    QueuePreviewScreenBrightness.shared.set(CGFloat(brightness))
                     gestureFeedback = QueuePreviewGestureFeedback(systemImage: "sun.max.fill",
                         text: "Brightness \(Int((brightness * 100).rounded()))%")
                 case .volume:

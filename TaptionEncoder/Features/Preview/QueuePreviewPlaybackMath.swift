@@ -121,3 +121,29 @@ enum QueuePreviewPlaybackMath {
     }
 }
 
+/// The preview's brightness swipe changes the device's screen brightness, which iOS keeps after the
+/// app lets go. This remembers the brightness from before the first swipe and puts it back when the
+/// preview closes or the app goes to the background.
+final class QueuePreviewScreenBrightness {
+    private let read: () -> CGFloat
+    private let write: (CGFloat) -> Void
+    private(set) var originalBrightness: CGFloat?
+
+    init(read: @escaping () -> CGFloat, write: @escaping (CGFloat) -> Void) {
+        self.read = read
+        self.write = write
+    }
+
+    func set(_ brightness: CGFloat) {
+        if originalBrightness == nil {
+            originalBrightness = read()
+        }
+        write(min(max(brightness, 0), 1))
+    }
+
+    func restore() {
+        guard let originalBrightness else { return }
+        self.originalBrightness = nil
+        write(originalBrightness)
+    }
+}

@@ -44,7 +44,13 @@ struct QueueVideoPreviewView: View {
         // Keep orientation ownership stable while swiping between VLC and native playback.
         ZStack { playerView }
             .onAppear { AppOrientationController.shared.activatePreviewOrientations() }
-            .onDisappear { AppOrientationController.shared.restorePortrait() }
+            .onDisappear {
+                AppOrientationController.shared.restorePortrait()
+                QueuePreviewScreenBrightness.shared.restore()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                QueuePreviewScreenBrightness.shared.restore()
+            }
             .onChange(of: preview.id) { _, _ in engineOverride = nil }
             .videoFolderAccessRequest(id: preview.id, directoryURL: preview.folderAccessURL,
                 onRequest: onRequestFolderAccess, onConnect: { onAuthorizeFolder($0, 0) })
@@ -1260,7 +1266,7 @@ private struct VLCQueueVideoPreviewView: View {
                 containerHeight: containerSize.height
             ))
             let brightness = min(max(startValue + delta, 0), 1)
-            UIScreen.main.brightness = brightness
+            QueuePreviewScreenBrightness.shared.set(brightness)
             showGestureFeedback(
                 systemImage: "sun.max.fill",
                 text: "Brightness \(Int((brightness * 100).rounded()))%",
@@ -2144,4 +2150,11 @@ struct QueuePreviewSystemVolumeBridgeView: UIViewRepresentable {
     func updateUIView(_ volumeView: MPVolumeView, context _: Context) {
         controller.attach(volumeView: volumeView)
     }
+}
+
+extension QueuePreviewScreenBrightness {
+    static let shared = QueuePreviewScreenBrightness(
+        read: { UIScreen.main.brightness },
+        write: { UIScreen.main.brightness = $0 }
+    )
 }

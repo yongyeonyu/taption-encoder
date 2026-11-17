@@ -292,6 +292,28 @@ final class RefactoringRegressionTests: XCTestCase {
         }
     }
 
+    func testPreviewBrightnessRestoresTheValueFromBeforeTheFirstSwipe() {
+        var screen: CGFloat = 0.4
+        let brightness = QueuePreviewScreenBrightness(read: { screen }, write: { screen = $0 })
+
+        brightness.restore()
+        XCTAssertEqual(screen, 0.4, "restore without a swipe must not touch the screen")
+
+        brightness.set(0.9)
+        brightness.set(1.7)
+        XCTAssertEqual(screen, 1, "values are clamped to 0...1")
+        XCTAssertEqual(brightness.originalBrightness, 0.4)
+
+        brightness.restore()
+        XCTAssertEqual(screen, 0.4)
+        XCTAssertNil(brightness.originalBrightness)
+
+        screen = 0.6
+        brightness.set(0.1)
+        brightness.restore()
+        XCTAssertEqual(screen, 0.6, "a later preview remembers the brightness it started from")
+    }
+
     func testScopeHandoffRetainsSharedFolderAndAcquiresBeforeReleasing() {
         let folder = URL(fileURLWithPath: "/granted/folder", isDirectory: true)
         let file = folder.appendingPathComponent("movie.mp4")
