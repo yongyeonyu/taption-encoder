@@ -312,6 +312,19 @@ final class RefactoringRegressionTests: XCTestCase {
         brightness.set(0.1)
         brightness.restore()
         XCTAssertEqual(screen, 0.6, "a later preview remembers the brightness it started from")
+
+        // Leaving the app (Home, lock) gives the system brightness back; returning re-applies the choice.
+        screen = 0.5
+        brightness.set(0.05)
+        brightness.suspend()
+        XCTAssertEqual(screen, 0.5, "the system brightness is back while the app is inactive")
+        brightness.resume()
+        XCTAssertEqual(screen, 0.05, "the preview's brightness returns with the preview")
+        brightness.restore()
+        XCTAssertEqual(screen, 0.5)
+        brightness.suspend()
+        brightness.resume()
+        XCTAssertEqual(screen, 0.5, "nothing to resume once the preview has closed")
     }
 
     func testScopeHandoffRetainsSharedFolderAndAcquiresBeforeReleasing() {

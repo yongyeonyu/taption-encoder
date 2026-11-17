@@ -48,8 +48,11 @@ struct QueueVideoPreviewView: View {
                 AppOrientationController.shared.restorePortrait()
                 QueuePreviewScreenBrightness.shared.restore()
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
-                QueuePreviewScreenBrightness.shared.restore()
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+                QueuePreviewScreenBrightness.shared.suspend()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                QueuePreviewScreenBrightness.shared.resume()
             }
             .onChange(of: preview.id) { _, _ in engineOverride = nil }
             .videoFolderAccessRequest(id: preview.id, directoryURL: preview.folderAccessURL,

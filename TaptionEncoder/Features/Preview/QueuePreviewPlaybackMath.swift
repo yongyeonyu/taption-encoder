@@ -128,6 +128,8 @@ final class QueuePreviewScreenBrightness {
     private let read: () -> CGFloat
     private let write: (CGFloat) -> Void
     private(set) var originalBrightness: CGFloat?
+    /// The brightness the user chose in the preview, kept while the app is inactive so it can come back.
+    private(set) var adjustedBrightness: CGFloat?
 
     init(read: @escaping () -> CGFloat, write: @escaping (CGFloat) -> Void) {
         self.read = read
@@ -138,12 +140,28 @@ final class QueuePreviewScreenBrightness {
         if originalBrightness == nil {
             originalBrightness = read()
         }
-        write(min(max(brightness, 0), 1))
+        let clamped = min(max(brightness, 0), 1)
+        adjustedBrightness = clamped
+        write(clamped)
     }
 
     func restore() {
         guard let originalBrightness else { return }
         self.originalBrightness = nil
+        adjustedBrightness = nil
         write(originalBrightness)
+    }
+
+    /// The app is about to lose the screen (Home, lock, call): give the system its own brightness back
+    /// now, because iOS ignores a write once the app is in the background.
+    func suspend() {
+        guard let originalBrightness else { return }
+        write(originalBrightness)
+    }
+
+    /// The app is active again with the preview still open: bring the chosen brightness back.
+    func resume() {
+        guard originalBrightness != nil, let adjustedBrightness else { return }
+        write(adjustedBrightness)
     }
 }
