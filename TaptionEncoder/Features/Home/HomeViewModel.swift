@@ -1021,7 +1021,9 @@ final class HomeViewModel: ObservableObject {
 
     private func applyPolledAdState(_ state: AdLoadState, operationID: UUID) -> Bool {
         guard rewardedAdPollingID == operationID else { return false }
-        rewardedAdState = state
+        // Assigning an unchanged value still publishes, so a Home that is waiting for an ad
+        // would re-render every second for nothing.
+        if rewardedAdState != state { rewardedAdState = state }
         return state != .ready && !isWatchingStarAd && !LifetimeUnlock.isActive
     }
 
