@@ -2086,7 +2086,7 @@ extension CodecRoutePlannerTests {
         XCTAssertFalse(cardContentText.contains("dragHandle"))
         XCTAssertTrue(homeViewText.contains("onSelect: { viewModel.selectFileCard(id: $0) }"))
         XCTAssertTrue(homeViewText.contains("onPlay: { viewModel.openPreviewForFileCard(id: $0) }"))
-        XCTAssertTrue(homeViewText.contains("viewModel.toggleQueueFileSelection(id: $0)"))
+        XCTAssertTrue(homeViewText.contains("viewModel.tapQueueFileCheckbox(id: $0)"))
         XCTAssertTrue(homeViewText.contains("viewModel.deleteQueueFile(id: $0)"))
         XCTAssertTrue(homeViewText.contains("viewModel.moveQueueFiles(draggedID: draggedID, before: targetID)"))
         XCTAssertTrue(homeViewText.contains("viewModel.finishQueueMove()"))
