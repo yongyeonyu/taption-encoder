@@ -909,7 +909,7 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(loadedFilesText.contains("ImportBrowserBackButton("))
         XCTAssertTrue(loadedFilesText.contains("ImportBrowserToolbarButton("))
         // The browser's chrome names the semantic roles directly; the private alias palette it
-        // used to carry is gone (see the design-system document's adoption rules).
+        // used to carry is gone (see the adoption rules in docs/design-system.md).
         XCTAssertTrue(loadedFilesText.contains(".background(TaptionTheme.surface)"))
         XCTAssertTrue(loadedFilesText.contains("TaptionTheme.accent.opacity(0.22)"))
         XCTAssertTrue(loadedFilesText.contains(".simultaneousGesture(backSwipeGesture)"))

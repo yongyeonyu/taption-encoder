@@ -1,0 +1,290 @@
+# Release runbook
+
+How a build gets from `main` to App Store review, plus the App Store assets and in-app products that
+go with it. The workflow rules (verify, push hook, commits) are in [`development.md`](development.md);
+what is still open is in [`roadmap.md`](roadmap.md).
+
+**Every outward-facing step — archive for distribution, upload, editing the App Store Connect record,
+submitting for review — needs the owner's explicit OK each time.** A previous OK does not carry over.
+
+Build products go on the work volume, not the internal disk (see [`CLAUDE.md`](../CLAUDE.md)); the
+commands below use `WORK=/Volumes/TaptionEncoderWork2`. The App Store Connect app id is `6780777838`,
+the bundle id `com.taption.encoder`, the team `4FWG8XXYM7`.
+
+---
+
+## 1. What a release touches
+
+| Surface | Where | Count |
+|---|---|---|
+| `MARKETING_VERSION` | `TaptionEncoder.xcodeproj/project.pbxproj` | 8 |
+| `CURRENT_PROJECT_VERSION` | same file | 8 |
+| `CFBundleShortVersionString` / `CFBundleVersion` | 3 × `Info.plist`, indirected | 0 edits |
+
+The eight are the project-level Debug/Release pair plus Debug/Release for each of the three targets.
+The `Info.plist` files read `$(MARKETING_VERSION)` and `$(CURRENT_PROJECT_VERSION)`, so they are never
+edited by hand, and a partial bump silently produces an archive whose extensions disagree with the app.
+Bump all sixteen lines or none:
+
+```bash
+grep -c "MARKETING_VERSION = <version>;"      TaptionEncoder.xcodeproj/project.pbxproj   # expect 8
+grep -c "CURRENT_PROJECT_VERSION = <build>;"  TaptionEncoder.xcodeproj/project.pbxproj   # expect 8
+```
+
+## 2. Check App Store Connect before bumping
+
+A version record may already exist (an earlier version once sat in `PREPARE_FOR_SUBMISSION` with no
+build, no `whatsNew` and stale review notes). If one exists, `CFBundleShortVersionString` has to equal
+that string exactly or the upload will not attach to it: the version is not free to choose.
+
+`scripts/upload-appstore-screenshots.py` exposes `token()`, `call()`, `find_app()` and
+`editable_version()`; import it rather than rewriting the JWT signing. It needs `ASC_API_KEY` and
+`ASC_API_ISSUER` in the environment and the key at `~/.appstoreconnect/private_keys/AuthKey_<ASC_API_KEY>.p8`.
+
+```text
+GET /v1/apps/6780777838/appStoreVersions?fields[appStoreVersions]=versionString,appStoreState
+```
+
+## 3. Bump, verify, push
+
+A version bump is **T3**: two constants, nothing reachable at runtime. Keep it its own commit so that
+stays true. Push through the verify hook (see `development.md` §3). A verify that times out with no
+failed test is machine load, not the change.
+
+## 4. Archive and export
+
+**Pin `-derivedDataPath`.** `prepare_relink_materials.sh` needs the release object files, the
+`LinkFileList`, the dependency info and the `xcactivitylog`, which only exist under a DerivedData tree
+you can name afterwards.
+
+```bash
+xcodebuild archive \
+  -project TaptionEncoder.xcodeproj -scheme TaptionEncoder -configuration Release \
+  -destination 'generic/platform=iOS' \
+  -archivePath  "$WORK/release/<version>/TaptionEncoder.xcarchive" \
+  -derivedDataPath "$WORK/release/<version>/dd" \
+  -allowProvisioningUpdates -skipPackagePluginValidation \
+  COMPILER_INDEX_STORE_ENABLE=NO \
+  OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'
+
+xcodebuild -exportArchive \
+  -archivePath "$WORK/release/<version>/TaptionEncoder.xcarchive" \
+  -exportOptionsPlist ExportOptions.plist \
+  -exportPath "$WORK/release/<version>/export" -allowProvisioningUpdates
+```
+
+`ExportOptions.plist` is not in the repository. The one that works:
+
+```xml
+<key>method</key>                         <string>app-store-connect</string>
+<key>destination</key>                    <string>export</string>
+<key>signingStyle</key>                   <string>automatic</string>
+<key>teamID</key>                         <string>4FWG8XXYM7</string>
+<key>uploadSymbols</key>                  <true/>
+<key>manageAppVersionAndBuildNumber</key> <false/>
+```
+
+`manageAppVersionAndBuildNumber` must be **false**; with it true, Xcode may renumber the build and the
+archive you validated is no longer the build you shipped.
+
+Archive plus export takes about 5–8 minutes on a quiet machine. The export directory holds
+`Taption Encoder.ipa`, `DistributionSummary.plist`, `ExportOptions.plist` and `Packaging.log`.
+
+**`-exportArchive` on Xcode 27.1 does not produce `App Thinning Size Report.txt`.** The report now
+exists only in Xcode Organizer for an uploaded build, and the open-source gate (§10) requires it.
+
+## 5. Verify the IPA
+
+```bash
+unzip -q "export/Taption Encoder.ipa" -d "$WORK/tmp/ipacheck"
+A="$WORK/tmp/ipacheck/Payload/Taption Encoder.app"
+/usr/libexec/PlistBuddy -c "Print:CFBundleShortVersionString" "$A/Info.plist"
+/usr/libexec/PlistBuddy -c "Print:CFBundleVersion"            "$A/Info.plist"
+/usr/libexec/PlistBuddy -c "Print:CFBundleIdentifier"         "$A/Info.plist"
+for p in "$A"/PlugIns/*.appex; do /usr/libexec/PlistBuddy -c "Print:CFBundleVersion" "$p/Info.plist"; done
+/usr/libexec/PlistBuddy -c "Print:POSTHOG_API_KEY" "$A/Info.plist" | cut -c1-4    # expect phc_
+```
+
+Expect the marketing version, the build number on the app **and every extension**, and
+`com.taption.encoder`. The real PostHog key comes from the gitignored `Config/PostHog.local.xcconfig`;
+a missing prefix means an archive built without it. `DistributionSummary.plist` is the second opinion.
+
+## 6. Upload
+
+```bash
+xcrun altool --upload-app -f "export/Taption Encoder.ipa" -t ios \
+  --apiKey "$ASC_API_KEY" --apiIssuer "$ASC_API_ISSUER"
+```
+
+`altool` is found with `xcrun --find altool`; a bare `altool` does not resolve. Success prints a
+delivery UUID, which **is** the build id in the API. An `ERROR … CDUploaderStateInfoResumeFilePath`
+line followed by `UPLOAD SUCCEEDED with no errors` is harmless. Processing takes a few minutes; poll
+rather than guess:
+
+```text
+GET /v1/builds?filter[app]=<app id>&filter[version]=<build>&fields[builds]=version,processingState
+```
+
+until `processingState = VALID`.
+
+## 7. Fill the record
+
+In this order. Most of it is **per localization**: a set or text written to `en-US` does not appear in `ko`.
+
+| Edit | Call | Note |
+|---|---|---|
+| Attach the build | `PATCH /v1/appStoreVersions/{id}/relationships/build` | body `{"data":{"type":"builds","id":…}}` |
+| What's New | `PATCH /v1/appStoreVersionLocalizations/{id}` | one call per locale |
+| Review notes | `PATCH /v1/appStoreReviewDetails/{id}` | keep the previous release line, prepend the new one |
+| Screenshots | §8 | `scripts/replace-appstore-screenshots.py` |
+| Header / search-result creative | §8 | uploaded in the web UI |
+
+**Write What's New from a feature diff against the previous release's build commit, not from the last
+few commits.** A released version's `whatsNew` answers `409 STATE_ERROR`, so a wrong note stays until
+the next version. Check scope by presence: `git show <previous build commit>:<file> | grep <symbol>`;
+zero hits means the feature is new in this release.
+
+**A relationship `PATCH` answers `204 No Content`.** That is success; checking only for 200/201 makes an
+attached build look failed.
+
+### In-app purchases
+
+The app is free with ads and Stars (the currency a conversion costs).
+
+| Product ID | Type | Price |
+|---|---|---|
+| `com.taption.encoder.stars.10` | consumable | 10 Stars, $0.99 |
+| `com.taption.encoder.stars.50` | consumable | 50 Stars, $2.99 |
+| `com.taption.encoder.stars.100` | consumable | 100 Stars, $4.99 |
+| `com.taption.encoder.unlock.lifetime` | non-consumable | Unlimited, $9.99: removes ads, conversion is free of Stars, gold theme |
+
+- The first Star purchase of any pack adds 10 bonus Stars.
+- **Refunds:** Apple refunds the payment; the app removes only that pack's unused Stars, oldest pack first
+  and never below zero. A refunded Unlimited turns ads back on.
+- **Restore Purchases** restores Unlimited only; Star packs are consumables.
+- A "Get Stars" promotion opens once a day at launch (never for Unlimited owners) and from the Star badge.
+- The Store sheet suppresses app-open ads while it is on screen, with a 20-second grace after it closes.
+- Products must exist in App Store Connect before the build that uses them is reviewed, and first-time
+  in-app purchases are submitted **together with an app version**. The review notes say where the Store
+  sheet and Restore Purchases are.
+- Selling requires the Paid Applications agreement, which depends on the owner's business registration.
+
+---
+
+## 8. App Store assets
+
+### Screenshots
+
+Display types in use, and what App Store Connect accepts:
+
+| Display type | Sizes used | Per locale |
+|---|---|---|
+| `APP_IPHONE_65` | 1242 × 2688 (or 1284 × 2778) | 5 |
+| `APP_IPAD_PRO_3GEN_129` | 2064 × 2752 or 2048 × 2732 portrait | 5 |
+| `APP_IPHONE_DUO` | inner 2007 × 2853, outer 1398 × 2034, both portrait, one set | 2, en-US and ko only |
+
+- A set holds at most 10 screenshots and is **per localization**.
+- A larger set is scaled for smaller devices, so no 6.1" set is needed; **delete stale small sets**
+  rather than leaving old art on the most common phones.
+- No alpha channel (App Store Connect rejects it).
+- The five screens, in order: list, select, output settings, preview player, Unlimited (gold) home.
+  Captions are in `scripts/appstore-captions.py`, one title and subtitle per screen for each of the 18
+  locales (`ar-SA de-DE en-US es-ES fr-FR hi id it ja ko ms pt-BR ru th tr vi zh-Hans zh-Hant`).
+
+**Pipeline** (all outputs under `design/appstore/bokki/`):
+
+1. Capture the **English UI** once per device (iPhone 11 Pro Max, iPad Pro 13", iPhone Duo) into
+   `captures2/<device>/`. Debug builds take two launch arguments: `--taption-fake-store` (a fake store
+   so Stars can be "bought") and `--taption-debug-pro` (Unlimited without a purchase).
+2. `python3 scripts/compose-appstore-screenshots.py [--device ipad] [--locale …]` composes every
+   locale into the gitignored `out2/<locale>/` (frame, caption, RTL and complex scripts through raqm).
+   `scripts/compose-appstore-duo.py` builds the two raw Duo images.
+3. `python3 scripts/replace-appstore-screenshots.py --display-type <type> --prefix <iphone|ipad|duo> [--locale …]`
+   uploads the new set, then deletes the old. It deletes first when old plus new would exceed 10.
+   `--remove-only` drops a display type; `--dry-run` validates sizes without touching the record.
+
+**Capture gotchas**
+
+- Simulator screenshots lag the last UI event by one step; wait, then capture with `xcrun simctl io <dev>
+  screenshot`. The live AdMob test banner fills within about 3 seconds of launch; the composer pastes
+  the app's own unloaded "Advertisement" slot over it, taken from a frame grabbed right after launch.
+- `--taption-debug-pro` sets the cached unlock flag (`com.taption.encoder.lifetimeUnlock.cached`) in
+  the app's preferences and it **persists**. To return to the ad-supported state, stop the app, set the
+  key to `false` in the app container's `Library/Preferences/com.taption.encoder.plist` (edit it with
+  Python's `plistlib`; `plutil -replace` fails on dotted keys) and relaunch, or reinstall.
+- iOS 27.1 supports only the iPhone Duo device type; iPhone and iPad simulators are created on iOS 27.0.
+  Create your own simulators (never `verify-local` / `verify-ci`) and delete them afterwards.
+- Videos go into the app's `Documents/Videos` folder (`simctl get_app_container … data`); then Folder →
+  Browse → On My iPhone → BOKKI Encoder → Videos → Open → Import All. The first Open right after granting
+  access silently fails; tap Folder again. `simctl addmedia` can hang under load.
+- Non-Unlimited launches show a full-screen test ad on the first Folder import; close it.
+- **Duo:** the device boots folded and `simctl` has no fold command, so pose changes go through the
+  Simulator app. `simctl io <dev> screenshot --display=3` is the inner panel (2007 × 2853) and
+  `--display=1` the outer (1398 × 2034); rotate the device to portrait first, or the capture comes out
+  sideways. Without `--display`, `simctl` picks whichever panel it likes. The default mask policy writes
+  rounded corners as alpha, which App Store Connect rejects. The unfolded canvas (2007 × 2853) is 6.9 %
+  larger than the panel's native 1878 × 2670 px; that is Apple's number, so layouts render at 669 × 951 pt.
+- Always pass `--locale` for every locale that should carry a Duo set; a set uploaded to one locale does
+  not appear in another.
+
+### Header and search-result creative
+
+| Asset | Sizes |
+|---|---|
+| Product page header | 5244 × 2950 or 3840 × 1646 |
+| Search results | 5244 × 2950, 3840 × 2560 or 1920 × 1280 |
+
+- The product-page header and the search-result image can share one file (the "use header asset in search
+  results" checkbox).
+- Keep the icon, name and tagline in the safe area, roughly x 1600–3650 and y 450–1800, so every crop keeps them.
+- A locale without its own asset falls back to en-US.
+- `python3 scripts/compose-appstore-creative.py` renders en-US, ko, zh-Hans, zh-Hant and ja; upload in the web UI.
+
+---
+
+## 9. Submit
+
+`POST /v1/appStoreVersionSubmissions` is retired. The current flow is three calls:
+
+```text
+POST  /v1/reviewSubmissions            {platform: IOS, app: <app id>}
+POST  /v1/reviewSubmissionItems        {reviewSubmission: …, appStoreVersion: …}
+PATCH /v1/reviewSubmissions/{id}       {submitted: true}      → WAITING_FOR_REVIEW
+```
+
+Reuse an open submission in `READY_FOR_REVIEW` or `IN_PROGRESS` instead of creating a second one.
+`releaseType` is `AFTER_APPROVAL`, so the version goes live on approval. Attach the in-app purchases to
+the same submission (§7). **Do not submit until the owner says so.**
+
+## 10. The open-source distribution gate
+
+`Vendor/OpenSourceCompliance/verify_public_distribution_gate.sh` wants five inputs: the xcarchive, the
+distribution IPA, the corresponding-source bundle, the relinking bundle and the App Thinning Size
+Report. Tooling and policy are in [`Vendor/OpenSourceCompliance/README.md`](../Vendor/OpenSourceCompliance/README.md).
+From a command line only three can be produced:
+
+- **Relinking bundle: producible.** `prepare_relink_materials.sh` with the §4 paths gives
+  `RelinkMaterials.tar.xz` (about 88 objects, 4.4 MB). Capture it **before** the DerivedData tree is
+  deleted; the objects are not reproducible without a full rebuild.
+- **Corresponding-source bundle: not producible here.** It needs `--contrib-tarballs-dir` holding all 56
+  archives named in `libvlc-ios-contrib-manifest.tsv`, and the manifest records filenames and sha512
+  digests only, with no upstream URLs, so there is no fetch path.
+- **App Thinning Size Report: not producible here** (§4).
+
+The gate is fail-closed on both, so it cannot pass from a command line; every shipped build so far has
+been in this state. Closing it is on the roadmap. Under the owner's 2026-10-06 instruction an external
+legal approval record is not a prerequisite for upload or submission, so `--legal-approval` is omitted;
+that changes nothing about the licence obligations.
+
+## 11. Artifacts
+
+`$WORK/release/<version>/` holds the evidence: `TaptionEncoder.xcarchive` (about 75 MB),
+`export/Taption Encoder.ipa` (about 27 MB), `export/DistributionSummary.plist` and
+`RelinkMaterials.tar.xz`. The DerivedData tree is disposable once the relinking bundle exists. Delete
+what you created when you are done.
+
+## 12. After it goes live
+
+The submission state is the source of truth, not the App Store listing page. A rejection arrives as an
+`appStoreVersions` state change plus a resolution-centre message. The review notes are what a reviewer
+reads first, so keep them describing the build that was actually uploaded.

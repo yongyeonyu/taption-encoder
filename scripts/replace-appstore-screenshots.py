@@ -6,7 +6,7 @@
 
 Reads design/appstore/bokki/out2/<locale>/<prefix>-NN.png, uploads each new image to the locale's set
 first, and deletes the old screenshots only after every new one finished processing, so a failed run
-never leaves a locale empty. The previous set is backed up separately (see docs/release/README.md).
+never leaves a locale empty. The previous set is backed up separately (see docs/release.md §8).
 
 Needs ASC_API_KEY and ASC_API_ISSUER in the environment and the matching .p8 in
 ~/.appstoreconnect/private_keys/. It reuses the helpers of upload-appstore-screenshots.py.

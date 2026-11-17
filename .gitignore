@@ -30,5 +30,5 @@ build/
 # PostHog project token for local and release builds (see Config/PostHog.xcconfig).
 /Config/PostHog.local.xcconfig
 
-# Generated App Store screenshots (rebuild with scripts/compose-appstore-screenshots-v2.py)
+# Generated App Store screenshots (rebuild with scripts/compose-appstore-screenshots.py)
 /design/appstore/bokki/out2/

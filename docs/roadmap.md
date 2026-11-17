@@ -1,0 +1,119 @@
+# Roadmap: what is still open
+
+Only unfinished work lives here. When something is done it is deleted from this file, and anything
+lasting goes into [`development.md`](development.md), [`release.md`](release.md) or
+[`design-system.md`](design-system.md). Last reviewed 2026-11-17, against version 1.1.15 (build 63,
+uploaded and processed, **not yet submitted for review**).
+
+---
+
+## 1. Blocking the 1.1.15 submission
+
+These are the owner's to do or decide; nothing here is for an AI session to do unasked.
+
+| # | What | Notes |
+|---|---|---|
+| 1 | **Business registration and the app-name change** | Do not submit for review before both are done |
+| 2 | **App Privacy label** in App Store Connect (web) | Other Diagnostic Data, used for App Functionality, not linked to the user, not used for tracking. This declares the PostHog error and warning logs |
+| 3 | **Paid Applications agreement** | Depends on #1. The four in-app purchases cannot be sold without it |
+| 4 | **Real-device check of the latest build** | List in §2 |
+| 5 | **OK to submit** | Attach the latest build and the four in-app purchases to the 1.1.15 submission (`release.md` §7, §9) |
+
+### After the name change
+
+Everything that shows the name has to be redone, and the screenshots carry it in their frames:
+
+- App Store Connect name and seller name
+- What's New and review notes (all locales that have them: en, ko, zh-Hans, ja)
+- the header and search-result creative, and all 18 locales of screenshots
+  (`release.md` §8; recompose with the scripts, then re-upload)
+- the product, support, privacy and licence pages on the homepage (a separate repository; the support
+  address is `bokki@bokkiyaw.com`)
+
+---
+
+## 2. Real-device checks
+
+T1 and T2 changes below have only passed the simulator and the unit tests.
+
+- **Codec paths**
+  - the refactored codec files (the HEVC transcoder enums and the FFmpeg decode-bridge transcoder);
+  - converting 29.97 fps and 240 fps sources while changing resolution (frame duration is now exact, so
+    audio and video should stay aligned and the frame-rate check should pass);
+  - a portrait 3GP with rotation and an HDR source whose VLC probe fails (rotation and HDR should survive).
+- **Preview and import**
+  - the volume slider, and the folder bookmark refresh after a bookmark goes stale;
+  - a file opened from Files with "Open in" or Share plays immediately.
+- **Ads and purchases**
+  - no ad appears while the Store sheet is open or within 20 seconds after it closes;
+  - the app-open ad appears only after a real return from the background, not after Control Center or a
+    system alert;
+  - Watch Ad grants a Star after the sheet closes; a refund removes only the refunded pack's unused Stars;
+  - Restore Purchases brings back Unlimited, and a refunded Unlimited turns ads back on.
+- **Home**
+  - Manual size is disabled (with the explanatory message) for a source of unknown length;
+  - the Convert button's count against checked rows: with two of four rows checked the button still reads
+    "Convert 4 videos". Decide whether that is intended before the next screenshot pass.
+
+---
+
+## 3. Deferred code work
+
+Each item was found in review and left alone on purpose, because a fix needs a device or a decision.
+
+**Codec and media** (T1)
+
+- **Colour and rotation of VLC-only files.** When AVFoundation cannot read a file (an MKV, for example) and
+  only VLC can, it is treated as SDR 8-bit with rotation 0 (`MediaInspector.swift`, the VLC section). The
+  fix touches both VLC probing and the encode command.
+- **A wasted 4K frame decode during the VLC check.** Fixing it needs a probe-only C function that does not
+  decode a frame.
+- **AMR sample rate.** The expected output sample rate differs from the hardware path
+  (`TaptionVideoEncodingPlan.swift`).
+- **PCM and ALAC audio in MOV** appear to come out as AAC (`CodecOutputCatalog.swift`), and output validation
+  does not look at the audio codec. Adding a check risks deleting valid outputs on a false positive, so
+  confirm on a device first.
+- **Unverified suspicions:** the audio fourCCs `aacp` and `aace` are missing; the audio route planner
+  ignores the container; the storage-space estimate is off.
+- **Performance candidate.** The hardware reader/writer polling loops (`Task.sleep` of 100–250 µs). Not
+  measured, because the machine was too loaded to give numbers.
+
+**Preview and save** (T2)
+
+- The preview player's brightness restore needs a product decision.
+- Preview start-up delay needs an on-device measurement.
+
+**Code health**
+
+- `HomeViewModel.swift` is still about 6,800 lines. Splits so far were move-only (output presentation, save
+  finalisation); more are needed before any lint rule on file length can be enabled.
+- About 16 `print(` calls and 5 `try!` / `as!` remain in the app target; the standard says new ones are
+  blockers, the existing ones should be cleared.
+- SwiftFormat and SwiftLint are not introduced (`development.md` §8).
+
+---
+
+## 4. Release and CI tooling
+
+- **The release pipeline is not in the repository.** The push → archive → export → IPA check → upload
+  sequence is run by a per-build shell script kept on the work volume; fold it into `scripts/` (with the
+  export options template) so it is reviewed and versioned.
+- **Open-source distribution gate cannot pass from a command line** (`release.md` §10): the manifest needs
+  upstream URLs for the 56 contrib archives so the corresponding-source bundle can be built, and the App
+  Thinning Size Report has to be generated from Xcode Organizer.
+- **CI depends on one Mac** and its runner. Moving to hosted `macos-26` has to wait for a hosted image with
+  Xcode 27, or the runner has to move to a dedicated machine (`development.md` §7).
+
+---
+
+## 5. App Store assets
+
+- iPad **landscape** screenshots were not captured; the iPad sets hold five portrait images only.
+- The iPhone Duo set exists only for en-US and ko.
+- Header and search-result creative exists for five locales (en-US, ko, zh-Hans, zh-Hant, ja); the other
+  thirteen fall back to en-US.
+- Only a few of the composed locales were checked by eye. Walk through ar-SA, hi and th in particular
+  (right-to-left layout and complex scripts), and the longest German and Russian captions.
+- The capture pipeline is still manual, because there is no way to seed the queue from a launch argument.
+  `--taption-fake-store` and `--taption-debug-pro` exist; a seed argument that loads fixture clips and
+  hides the ad slots would make the pipeline repeatable.

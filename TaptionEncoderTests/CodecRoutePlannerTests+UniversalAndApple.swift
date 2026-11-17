@@ -310,7 +310,7 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(outputSummaryText.contains(".foregroundStyle(TaptionTheme.success)"))
     }
 
-    /// §3.4 F1 of the design-system document: the measured 3.70:1 step has to exist as a role,
+    /// §3.4 of docs/design-system.md: the measured 3.70:1 step has to exist as a role,
     /// and it has to be used where the border carries interactivity. An enabled control's edge is
     /// its only boundary, so a 1.51:1 hairline leaves a low-vision user without one.
     ///

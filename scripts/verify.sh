@@ -3,7 +3,7 @@
 #
 # Why this exists: GitHub's macos-26 runner image ships Xcode 26.6 only, and this
 # project needs the iOS 27 SDK, so the hosted CI build is skipped (see
-# docs/code-review/README.md §6). Until that changes, this script *is* the gate.
+# docs/development.md §7). Until that changes, this script *is* the gate.
 #
 # Usage:
 #   ./scripts/verify.sh            # build + full test suite

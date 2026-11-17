@@ -37,8 +37,8 @@ enum TaptionColor {
     static let ink100 = Color(taptionHex: 0xE8F3F7)
 
     /// The one palette step that clears 3:1 against every surface (3.70:1 on `surface`).
-    /// It exists for control boundaries — see `TaptionTheme.focusBorder` and §3.4 F1 of the
-    /// design-system document.
+    /// It exists for control boundaries — see `TaptionTheme.focusBorder` and §3.4 of
+    /// `docs/design-system.md`.
     static let focus500 = Color(taptionHex: 0x628391)
 
     static let cyan500 = Color(taptionHex: 0x6DD0E5)

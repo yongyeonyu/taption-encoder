@@ -4,12 +4,12 @@
 # Enable once per clone:
 #   git config core.hooksPath .githooks
 #
-# Skip in an emergency (and say why in the PR):
+# Skip in an emergency (and say why in the commit):
 #   SKIP_VERIFY=1 git push
 #
 # This exists because the hosted CI cannot build this project yet: the
 # macos-26 runner image only has Xcode 26.6 and the project needs the iOS 27
-# SDK. See docs/code-review/README.md §6.
+# SDK. See docs/development.md §7.
 
 set -uo pipefail
 
