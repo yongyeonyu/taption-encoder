@@ -250,6 +250,17 @@ struct FolderEncodingBatch {
         return checked.isEmpty ? remainingEncodableFileCount : checked.count
     }
 
+    /// The videos "Merge into One" joins, in queue order: the checked rows when any are checked,
+    /// otherwise every video left in the queue.
+    var mergeTargetURLs: [URL] {
+        let checked = checkedConvertTargetURLs
+        guard checked.isEmpty else { return checked }
+        let startIndex = min(max(currentIndex, 0), fileURLs.count)
+        return fileURLs.dropFirst(startIndex).filter {
+            itemStates[$0]?.isEnabled != false && itemStates[$0]?.isFinished != true && isInRunScope($0)
+        }
+    }
+
     /// Marks the item at `currentIndex` done for this run.
     mutating func markCurrentItemFinished() {
         guard fileURLs.indices.contains(currentIndex) else { return }

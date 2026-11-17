@@ -52,7 +52,6 @@ final class HomeViewModel: ObservableObject {
     @Published private(set) var state: HomeScreenState
     @Published private(set) var selectedOutput: TaptionOutputSelection
     @Published private(set) var multiFileEncodingPrompt: MultiFileEncodingPrompt?
-    @Published private(set) var multiFileMergeUnavailableAlert: MultiFileMergeUnavailableAlert?
     @Published private(set) var starLimitedSelectionPrompt: StarLimitedSelectionPrompt?
     /// The video the user was trying to select when the ad was offered; checked once the Star arrives.
     private var selectAfterStarURL: URL?
@@ -87,6 +86,9 @@ final class HomeViewModel: ObservableObject {
     private let previewFolderBookmarks: PreviewFolderBookmarkStore
     private var hasRequestedInitialFolderAccess = false
     private var activeTask: Task<Void, Never>?
+    /// While a merged file is being converted: the merged temp file and the first clip's folder, where the
+    /// result is saved instead of next to the temp file.
+    private var mergedSource: (mergedURL: URL, outputFolderURL: URL)?
     private var encodingStartTask: Task<Void, Never>?
     private var encodingStartOperationID: UUID?
     private var preparationOperationID: UUID?
@@ -156,7 +158,6 @@ final class HomeViewModel: ObservableObject {
         )
         self.state = .idle
         self.multiFileEncodingPrompt = nil
-        self.multiFileMergeUnavailableAlert = nil
         self.pendingSaveDestinationPrompt = nil
         self.savedFolderPrompt = nil
         self.starWalletSnapshot = .empty
@@ -464,7 +465,6 @@ final class HomeViewModel: ObservableObject {
 
     private func resetMultiFileEncodingDecision() {
         multiFileEncodingPrompt = nil
-        multiFileMergeUnavailableAlert = nil
         hasConfirmedSeparateMultiFileEncoding = false
     }
 
@@ -3062,13 +3062,95 @@ final class HomeViewModel: ObservableObject {
         guard multiFileEncodingPrompt?.id == prompt.id else {
             return
         }
-        AppLogger.warning(
-            "Multi-file merge requested but unavailable",
-            category: .encoding,
-            metadata: ["count": "\(prompt.fileCount)"]
-        )
         multiFileEncodingPrompt = nil
-        multiFileMergeUnavailableAlert = MultiFileMergeUnavailableAlert()
+        guard let batch = folderBatch, state.canSelectSource, canStartNewSourceFlow() else { return }
+        let urls = batch.mergeTargetURLs
+        guard urls.count > 1, let first = urls.first else {
+            AppLogger.warning("Merge ignored because fewer than two videos are left", category: .encoding)
+            return
+        }
+        AppLogger.info(
+            "Multi-file merge started",
+            category: .encoding,
+            metadata: ["count": "\(urls.count)"]
+        )
+        dismissPreview()
+        invalidateEncodingStart()
+        let names = Dictionary(uniqueKeysWithValues: urls.map { ($0, $0.lastPathComponent) })
+        let directory = VideoMerger.workingDirectory
+        try? FileManager.default.removeItem(at: directory)
+        let outputURL = VideoMerger.outputURL(firstClip: URL(fileURLWithPath: names[first] ?? first.lastPathComponent),
+                                              directory: directory)
+        let startedAt = Date()
+        state = .encoding(mergeProgressSnapshot(fraction: 0, count: urls.count, startedAt: startedAt))
+        activeTask?.cancel()
+        activeTask = Task { [weak self] in
+            do {
+                try await VideoMerger.merge(
+                    urls: urls,
+                    to: outputURL,
+                    displayName: { names[$0] ?? $0.lastPathComponent },
+                    progress: { fraction in
+                        Task { @MainActor [weak self] in
+                            self?.updateMergeProgress(fraction: fraction, count: urls.count, startedAt: startedAt)
+                        }
+                    }
+                )
+                self?.finishMerge(outputURL: outputURL, outputFolderURL: first.deletingLastPathComponent(), count: urls.count)
+            } catch {
+                self?.handleMergeFailure(error, outputURL: outputURL)
+            }
+        }
+    }
+
+    private func mergeProgressSnapshot(fraction: Double, count: Int, startedAt: Date) -> EncodingProgressSnapshot {
+        let elapsed = Date().timeIntervalSince(startedAt)
+        let remaining: TimeInterval? = fraction > 0.05 ? elapsed * (1 - fraction) / fraction : nil
+        return EncodingProgressSnapshot(
+            stage: .preparing,
+            fractionCompleted: fraction,
+            elapsedTime: elapsed,
+            estimatedRemainingTime: remaining,
+            backendLabel: "Merge",
+            outputSummary: "one video from \(count) clips"
+        )
+    }
+
+    private func updateMergeProgress(fraction: Double, count: Int, startedAt: Date) {
+        guard case .encoding(let current) = state, current.backendLabel == "Merge" else { return }
+        state = .encoding(mergeProgressSnapshot(fraction: fraction, count: count, startedAt: startedAt))
+    }
+
+    /// The merged file is converted like any single video, so it costs one Star.
+    private func finishMerge(outputURL: URL, outputFolderURL: URL, count: Int) {
+        guard case .encoding(let current) = state, current.backendLabel == "Merge" else {
+            try? FileManager.default.removeItem(at: outputURL)
+            return
+        }
+        AppLogger.info("Multi-file merge finished", category: .encoding, metadata: ["count": "\(count)"])
+        activeTask = nil
+        state = .idle
+        mergedSource = (outputURL, outputFolderURL)
+        startFilesFlow(url: outputURL, autoStartAfterPrepare: true, securityScopedRootURL: outputFolderURL)
+    }
+
+    private func handleMergeFailure(_ error: Error, outputURL: URL) {
+        try? FileManager.default.removeItem(at: outputURL)
+        if error is CancellationError || state == .cancelling {
+            AppLogger.info("Multi-file merge cancelled", category: .encoding)
+            activeTask = nil
+            state = .cancelled
+            return
+        }
+        fail(
+            with: HomeErrorPresenter.messageError(
+                title: "Merge failed",
+                summary: "The selected videos could not be merged into one.",
+                recovery: "Merge only MP4 or MOV videos, or encode the videos separately.",
+                diagnostic: error.localizedDescription
+            ),
+            logMessage: "Merge failed: \(error.localizedDescription)"
+        )
     }
 
     /// The checkbox on a row. A video the Stars do not cover cannot be converted yet, so its checkbox offers
@@ -3112,14 +3194,6 @@ final class HomeViewModel: ObservableObject {
         batch.multiSelectedURLs.insert(url)
         folderBatch = batch
         objectWillChange.send()
-    }
-
-    func dismissMultiFileMergeUnavailableAlert() {
-        guard multiFileMergeUnavailableAlert != nil else {
-            return
-        }
-        AppLogger.info("Multi-file merge unavailable alert dismissed", category: .encoding)
-        multiFileMergeUnavailableAlert = nil
     }
 
     func openSavedFolder(prompt: SavedFolderPrompt) {
@@ -3655,6 +3729,10 @@ final class HomeViewModel: ObservableObject {
             job.plan.finalOutputURL = nil
         }
         applySelectedFolderBatchDestination(to: &job, source: source)
+        if let mergedSource, source.url.standardizedFileURL == mergedSource.mergedURL.standardizedFileURL,
+           let fileName = job.plan.finalOutputURL?.lastPathComponent {
+            job.plan.finalOutputURL = mergedSource.outputFolderURL.appendingPathComponent(fileName)
+        }
         AppLogger.info(
             "Prepare encoding job created",
             category: .mediaInspection,

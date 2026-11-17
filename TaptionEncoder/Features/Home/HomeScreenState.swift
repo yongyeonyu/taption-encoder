@@ -1183,18 +1183,6 @@ struct StarLimitedSelectionPrompt: Identifiable, Equatable {
     }
 }
 
-struct MultiFileMergeUnavailableAlert: Identifiable, Equatable {
-    let id = UUID()
-
-    var title: String {
-        "Merge Unavailable"
-    }
-
-    var message: String {
-        "Merging selected videos into one output is not available in this build yet. Choose Encode Separately to continue."
-    }
-}
-
 struct PendingSaveDestinationPrompt: Identifiable, Equatable {
     var id: UUID {
         job.id

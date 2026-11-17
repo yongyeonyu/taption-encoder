@@ -232,7 +232,6 @@ struct HomeView: View {
             )
         }
         .multiFileEncodingDialog(viewModel: viewModel)
-        .multiFileMergeUnavailableAlert(viewModel: viewModel)
         .starLimitedSelectionAlert(viewModel: viewModel)
         .pendingSaveDestinationDialog(viewModel: viewModel)
         .savedFolderDialog(viewModel: viewModel)
@@ -1671,27 +1670,6 @@ private extension View {
             }
         } message: { prompt in
             Text(prompt.message)
-        }
-    }
-
-    func multiFileMergeUnavailableAlert(viewModel: HomeViewModel) -> some View {
-        alert(
-            viewModel.multiFileMergeUnavailableAlert?.title ?? "Merge Unavailable",
-            isPresented: Binding(
-                get: { viewModel.multiFileMergeUnavailableAlert != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        viewModel.dismissMultiFileMergeUnavailableAlert()
-                    }
-                }
-            ),
-            presenting: viewModel.multiFileMergeUnavailableAlert
-        ) { _ in
-            Button("OK") {
-                viewModel.dismissMultiFileMergeUnavailableAlert()
-            }
-        } message: { alert in
-            Text(alert.message)
         }
     }
 

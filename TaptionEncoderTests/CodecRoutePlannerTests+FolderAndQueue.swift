@@ -256,7 +256,7 @@ extension CodecRoutePlannerTests {
     }
 
     @MainActor
-    func testMultiFileStartPromptsBeforeEncodingAndMergeChoiceShowsUnavailableAlert() async throws {
+    func testMultiFileStartPromptsBeforeEncodingAndMergeOfUnreadableFilesFailsWithoutCharging() async throws {
         let directoryURL = temporaryDirectoryURL()
         defer {
             try? FileManager.default.removeItem(at: directoryURL)
@@ -294,12 +294,127 @@ extension CodecRoutePlannerTests {
             atPath: directoryURL.appendingPathComponent("a_taption.mp4").path
         ))
 
+        // These "videos" are text files, so the merge cannot read them: it fails and no Star is taken.
         viewModel.chooseMergeEncodingForMultiFilePrompt(prompt: prompt)
-
         XCTAssertNil(viewModel.multiFileEncodingPrompt)
-        XCTAssertEqual(viewModel.multiFileMergeUnavailableAlert?.title, "Merge Unavailable")
-        XCTAssertEqual(viewModel.state.title, "Ready to encode")
+        try await waitForCondition(timeout: 5) { viewModel.state.title == "Merge failed" }
         XCTAssertEqual(viewModel.starWalletSnapshot.balance, 2)
+    }
+
+    @MainActor
+    func testMergeIntoOneJoinsTheVideosAndConvertsTheResultForOneStar() async throws {
+        let directoryURL = try makeEvidenceDirectory(named: "merge-flow")
+        defer {
+            try? FileManager.default.removeItem(at: directoryURL)
+        }
+        let fileURLs = [
+            directoryURL.appendingPathComponent("a.mp4"),
+            directoryURL.appendingPathComponent("b.mp4"),
+            directoryURL.appendingPathComponent("c.mp4")
+        ]
+        for url in fileURLs {
+            try await writeEvidenceVideo(size: CGSize(width: 128, height: 72), seconds: 0.5, fill: .white, to: url)
+        }
+
+        let walletStore = FakeStarWalletStore(snapshot: makeStarWalletSnapshot(balance: 3))
+        let viewModel = HomeViewModel(
+            environment: makeHomeViewModelTestEnvironment(
+                pendingSaveStore: FakePendingSaveStore(),
+                mediaInspector: StubMediaInspector(asset: makeAsset(sourceCodec: .h264)),
+                encoderService: ImmediateEncoderService(outputData: Data("encoded".utf8)),
+                starWalletStore: walletStore
+            )
+        )
+
+        await viewModel.refreshStarsIfNeeded()
+        viewModel.startFilesFlow(urls: fileURLs)
+        try await waitForReadyToStartState(in: viewModel)
+        viewModel.startPreparedEncoding()
+        let prompt = try XCTUnwrap(viewModel.multiFileEncodingPrompt)
+        XCTAssertEqual(prompt.fileCount, 3)
+
+        viewModel.chooseMergeEncodingForMultiFilePrompt(prompt: prompt)
+        try await waitForCondition(timeout: 30) {
+            if let prompt = viewModel.pendingSaveDestinationPrompt {
+                viewModel.chooseFolderForPendingSave(prompt: prompt)
+            }
+            if case .completed = viewModel.state { return true }
+            if case .failed = viewModel.state { return true }
+            return false
+        }
+
+        XCTAssertEqual(viewModel.state.title, "Save Complete", viewModel.state.detail)
+        // Saved next to the first clip, not next to the temporary merged file.
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: directoryURL.appendingPathComponent("a_merged_taption.mp4").path
+        ))
+        XCTAssertFalse(FileManager.default.fileExists(
+            atPath: directoryURL.appendingPathComponent("b_taption.mp4").path
+        ))
+        XCTAssertEqual(viewModel.starWalletSnapshot.balance, 2)
+    }
+
+    func testVideoMergerJoinsClipsInOrderAtTheFirstClipsSize() async throws {
+        let directoryURL = try makeEvidenceDirectory(named: "merger")
+        defer {
+            try? FileManager.default.removeItem(at: directoryURL)
+        }
+        let landscape = directoryURL.appendingPathComponent("landscape.mp4")
+        let portrait = directoryURL.appendingPathComponent("portrait.mov")
+        try await writeEvidenceVideo(size: CGSize(width: 128, height: 72), seconds: 1, fill: .white, to: landscape,
+                                     withPCMAudio: true)
+        try await writeEvidenceVideo(size: CGSize(width: 72, height: 128), seconds: 0.5, fill: .noise, to: portrait)
+        let output = VideoMerger.outputURL(firstClip: landscape, directory: directoryURL)
+        XCTAssertEqual(output.lastPathComponent, "landscape_merged.mov")
+
+        try await VideoMerger.merge(urls: [landscape, portrait], to: output, progress: { _ in })
+
+        let merged = AVURLAsset(url: output)
+        let duration = try await merged.load(.duration).seconds
+        XCTAssertEqual(duration, 1.5, accuracy: 0.15)
+        let videoTracks = try await merged.loadTracks(withMediaType: .video)
+        let track = try XCTUnwrap(videoTracks.first)
+        let size = try await track.load(.naturalSize)
+        XCTAssertEqual(size.width, 128)
+        XCTAssertEqual(size.height, 72)
+        let audioTracks = try await merged.loadTracks(withMediaType: .audio)
+        XCTAssertFalse(audioTracks.isEmpty)
+    }
+
+    func testVideoMergerFitsAPortraitClipInsideALandscapeFrame() {
+        let render = CGSize(width: 1920, height: 1080)
+        let transform = VideoMerger.aspectFitTransform(
+            naturalSize: CGSize(width: 1080, height: 1920),
+            preferredTransform: .identity,
+            renderSize: render
+        )
+        let placed = CGRect(origin: .zero, size: CGSize(width: 1080, height: 1920)).applying(transform)
+        XCTAssertEqual(placed.height, 1080, accuracy: 0.5)
+        XCTAssertEqual(placed.width, 607.5, accuracy: 0.5)
+        XCTAssertEqual(placed.midX, 960, accuracy: 0.5)
+        XCTAssertEqual(placed.minY, 0, accuracy: 0.5)
+
+        // A phone video stored sideways with a 90° rotation shows upright and fills a portrait frame.
+        let rotate = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 1080, ty: 0)
+        let natural = CGSize(width: 1920, height: 1080)
+        XCTAssertEqual(VideoMerger.displaySize(naturalSize: natural, preferredTransform: rotate),
+                       CGSize(width: 1080, height: 1920))
+        let upright = CGRect(origin: .zero, size: natural).applying(VideoMerger.aspectFitTransform(
+            naturalSize: natural, preferredTransform: rotate, renderSize: CGSize(width: 1080, height: 1920)))
+        XCTAssertEqual(upright.minX, 0, accuracy: 0.5)
+        XCTAssertEqual(upright.minY, 0, accuracy: 0.5)
+        XCTAssertEqual(upright.width, 1080, accuracy: 0.5)
+        XCTAssertEqual(upright.height, 1920, accuracy: 0.5)
+    }
+
+    func testVideoMergerNeedsTwoClips() async {
+        do {
+            try await VideoMerger.merge(urls: [URL(fileURLWithPath: "/tmp/one.mp4")],
+                                        to: URL(fileURLWithPath: "/tmp/out.mov"), progress: { _ in })
+            XCTFail("expected tooFewClips")
+        } catch {
+            XCTAssertEqual(error as? VideoMerger.MergeError, .tooFewClips)
+        }
     }
 
     @MainActor

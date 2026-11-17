@@ -37,28 +37,28 @@ pages (a separate repository; the support address is `bokki@bokkiyaw.com`) shoul
 
 ## 2. Real-device checks
 
-T1 and T2 changes below have only passed the simulator and the unit tests.
+Confirmed on the iPhone 18 Pro Max (2026-11-17/18): checked-rows convert and its Star charge, the Store
+and Control Center ad rules, the Watch Ad Star, 240 fps, HDR10 kept, Files "Open in" playback, the
+volume slider and brightness widgets, and the folder bookmark refresh after a rename.
+
+Still to check on a device (simulator and unit tests only so far):
 
 - **Codec paths**
-  - the refactored codec files (the HEVC transcoder enums and the FFmpeg decode-bridge transcoder);
-  - converting 29.97 fps and 240 fps sources while changing resolution (frame duration is now exact, so
-    audio and video should stay aligned and the frame-rate check should pass);
-  - a portrait 3GP with rotation and an HDR source whose VLC probe fails (rotation and HDR should survive).
-- **Preview and import**
-  - the volume slider, and the folder bookmark refresh after a bookmark goes stale;
-  - a file opened from Files with "Open in" or Share plays immediately.
-- **Ads and purchases**
-  - no ad appears while the Store sheet is open or within 20 seconds after it closes;
-  - the app-open ad appears only after a real return from the background, not after Control Center or a
-    system alert;
-  - Watch Ad grants a Star after the sheet closes; a refund removes only the refunded pack's unused Stars;
+  - converting a 29.97 fps source while changing resolution (the iPhone camera cannot record one);
+  - a portrait 3GP with rotation and an HDR source whose VLC probe fails.
+- **Purchases** (needs a sandbox tester in Settings → Developer)
+  - a sandbox purchase of each pack; a refund removes only the refunded pack's unused Stars;
   - Restore Purchases brings back Unlimited, and a refunded Unlimited turns ads back on.
 - **Home**
-  - Manual size is disabled (with the explanatory message) for a source of unknown length;
-  - with rows checked, Convert counts, charges and encodes only the checked rows, including when the
-    open review is an unchecked row; with nothing checked it covers the whole queue.
-- **Preview brightness**
-  - a brightness swipe is undone when the preview closes and when the app goes to the background.
+  - after a batch finishes, its rows still play and swipe away; the last one empties Home;
+  - tapping a video the Stars do not cover offers an ad, and the Star from it checks the video;
+  - album browser Select mode queues every chosen video in album order;
+  - **Merge into One** joins the chosen videos (first clip's size and frame rate, black bars for other
+    shapes), converts the result for one Star, and saves it next to the first clip; cancelling mid-merge
+    leaves the queue as it was.
+- **Preview**
+  - the hardware volume buttons show the same volume widget as the slider;
+  - a brightness swipe is undone when the preview closes and when the app goes to the iPhone's Home.
 
 ---
 
