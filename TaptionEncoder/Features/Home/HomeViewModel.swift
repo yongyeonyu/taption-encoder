@@ -701,6 +701,14 @@ final class HomeViewModel: ObservableObject {
             category: .ui,
             metadata: ["profile": profile.rawValue]
         )
+        // The profile applies to the next encode, so it may change at any time. Re-preparing the
+        // source is only safe when no finished output is waiting to be saved: it would replace
+        // the pending-save screen and strand the encoded file.
+        guard canChangeOutputSelection,
+              state.pendingSaveJob == nil,
+              state.completedTemporaryOutput == nil else {
+            return
+        }
         refreshPreparedSourceAfterOutputChange()
     }
 
