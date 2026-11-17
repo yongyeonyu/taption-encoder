@@ -309,7 +309,7 @@ private struct EncodingFileCardView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(!file.isEnabled)
+            .disabled(!file.isEnabled && !file.isStarLimited)
             .accessibilityLabel(file.isMultiSelected ? "Deselect \(file.fileName)" : "Select \(file.fileName)")
             .accessibilityHint("Select videos to move or remove them together.")
             .accessibilityIdentifier("queue.selection.\(file.fileName)")

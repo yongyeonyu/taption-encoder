@@ -1721,6 +1721,68 @@ extension CodecRoutePlannerTests {
     }
 
     @MainActor
+    func testSelectingAVideoTheStarsDoNotCoverOffersAnAdAndKeepsTheSelection() async throws {
+        let directoryURL = temporaryDirectoryURL()
+        defer {
+            try? FileManager.default.removeItem(at: directoryURL)
+        }
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let fileURLs = ["a.mp4", "b.mp4", "c.mp4", "d.mp4"].map { directoryURL.appendingPathComponent($0) }
+        for url in fileURLs {
+            try Data("source".utf8).write(to: url)
+        }
+
+        let rewardedAdProvider = RecordingRewardedAdProvider(currentState: .ready, showResult: .earnedReward)
+        let viewModel = HomeViewModel(
+            environment: makeHomeViewModelTestEnvironment(
+                pendingSaveStore: FakePendingSaveStore(),
+                mediaInspector: StubMediaInspector(asset: makeAsset(sourceCodec: .h264)),
+                rewardedAdProvider: rewardedAdProvider,
+                starWalletStore: FakeStarWalletStore(snapshot: makeStarWalletSnapshot(balance: 2))
+            )
+        )
+        defer { viewModel.reset() }
+
+        await viewModel.refreshStarsIfNeeded()
+        viewModel.startFilesFlow(urls: fileURLs)
+        try await waitForReadyToStartState(in: viewModel)
+        try await waitForCondition(timeout: 5) { viewModel.rewardedAdState == .ready }
+
+        // Two Stars cover a and b; c and d are "Need Stars".
+        viewModel.toggleQueueFileSelection(id: fileURLs[0].absoluteString)
+        viewModel.toggleQueueFileSelection(id: fileURLs[1].absoluteString)
+        viewModel.toggleQueueFileSelection(id: fileURLs[2].absoluteString)
+
+        let prompt = try XCTUnwrap(viewModel.starLimitedSelectionPrompt)
+        XCTAssertEqual(prompt.fileName, "c.mp4")
+        XCTAssertEqual(
+            viewModel.fileCardSnapshots.filter(\.isMultiSelected).map(\.fileName),
+            ["a.mp4", "b.mp4"],
+            "the checks already made must survive"
+        )
+
+        // "Not now" leaves everything as it was.
+        viewModel.dismissStarLimitedSelectionPrompt()
+        XCTAssertNil(viewModel.starLimitedSelectionPrompt)
+        XCTAssertEqual(viewModel.fileCardSnapshots.filter(\.isMultiSelected).count, 2)
+
+        // Tapping the row of the same video does not drop the checks either.
+        viewModel.selectFileCard(id: fileURLs[2].absoluteString)
+        let rowPrompt = try XCTUnwrap(viewModel.starLimitedSelectionPrompt)
+        XCTAssertEqual(viewModel.fileCardSnapshots.filter(\.isMultiSelected).count, 2)
+
+        // Watching the ad earns a Star; c becomes available and is checked.
+        viewModel.watchAdForStarLimitedSelection(prompt: rowPrompt)
+        try await waitForCondition(timeout: 5) {
+            viewModel.fileCardSnapshots.filter(\.isMultiSelected).map(\.fileName) == ["a.mp4", "b.mp4", "c.mp4"]
+        }
+        XCTAssertEqual(viewModel.starWalletSnapshot.balance, 3)
+        XCTAssertEqual(viewModel.convertActionTitle, "Convert 3 videos · 3 Stars")
+        let shown = await rewardedAdProvider.recordedShowCallCount()
+        XCTAssertEqual(shown, 1)
+    }
+
+    @MainActor
     func testQueueSwipeSelectionAndDeleteSelectedItems() async throws {
         let directoryURL = temporaryDirectoryURL()
         defer {

@@ -1165,6 +1165,24 @@ struct MultiFileEncodingPrompt: Identifiable, Equatable {
     }
 }
 
+/// Shown when a video the Stars cannot cover is selected: instead of dropping the selection, the user
+/// is offered a rewarded ad for one more Star.
+struct StarLimitedSelectionPrompt: Identifiable, Equatable {
+    let id = UUID()
+    var url: URL
+    var fileName: String
+    var balance: Int
+
+    var title: String {
+        "Not Enough Stars"
+    }
+
+    var message: String {
+        let stars = balance == 1 ? "1 Star" : "\(balance) Stars"
+        return "You have \(stars), so \"\(fileName)\" cannot be included yet. Watch a short ad to earn 1 Star and add it?"
+    }
+}
+
 struct MultiFileMergeUnavailableAlert: Identifiable, Equatable {
     let id = UUID()
 

@@ -53,6 +53,9 @@ final class HomeViewModel: ObservableObject {
     @Published private(set) var selectedOutput: TaptionOutputSelection
     @Published private(set) var multiFileEncodingPrompt: MultiFileEncodingPrompt?
     @Published private(set) var multiFileMergeUnavailableAlert: MultiFileMergeUnavailableAlert?
+    @Published private(set) var starLimitedSelectionPrompt: StarLimitedSelectionPrompt?
+    /// The video the user was trying to select when the ad was offered; checked once the Star arrives.
+    private var selectAfterStarURL: URL?
     @Published private(set) var pendingSaveDestinationPrompt: PendingSaveDestinationPrompt?
     @Published private(set) var savedFolderPrompt: SavedFolderPrompt?
     @Published private(set) var starWalletSnapshot: StarWalletSnapshot
@@ -1804,6 +1807,10 @@ final class HomeViewModel: ObservableObject {
 
         if var batch = folderBatch,
            let selectedURL = queueURL(for: id, in: batch) {
+            if batch.itemStates[selectedURL]?.isStarLimited == true {
+                offerAdForStarLimitedSelection(url: selectedURL)
+                return
+            }
             if batch.multiSelectedURLs.contains(selectedURL) {
                 batch.multiSelectedURLs.remove(selectedURL)
             } else {
@@ -2193,6 +2200,11 @@ final class HomeViewModel: ObservableObject {
         }
 
         let item = batch.itemStates[selectedURL] ?? .queued
+        if item.isStarLimited, !batch.multiSelectedURLs.isEmpty, !state.isBusy {
+            // Keep the checks the user made; ask whether to earn a Star for this one instead.
+            offerAdForStarLimitedSelection(url: selectedURL)
+            return
+        }
         let clearedSelectionCount = batch.multiSelectedURLs.count
         if clearedSelectionCount > 0 {
             batch.multiSelectedURLs.removeAll()
@@ -2845,6 +2857,7 @@ final class HomeViewModel: ObservableObject {
             await refreshRewardedAdState(startPollingIfNeeded: true)
 
             guard result.adResult == .earnedReward else {
+                selectAfterStarURL = nil
                 return
             }
 
@@ -2854,6 +2867,7 @@ final class HomeViewModel: ObservableObject {
                 metadata: ["balance": "\(result.snapshot.balance)"]
             )
             applyFolderStarBudgetToCurrentBatchIfReady()
+            selectVideoAfterStarEarned()
 
             if shouldAutoResumeBatchAfterStarEarn,
                let review = state.preparedEncodingReview,
@@ -2866,6 +2880,7 @@ final class HomeViewModel: ObservableObject {
             }
         } catch {
             isWatchingStarAd = false
+            selectAfterStarURL = nil
             AppLogger.error(
                 "Watch ad for star failed",
                 category: .ads,
@@ -3033,6 +3048,36 @@ final class HomeViewModel: ObservableObject {
         )
         multiFileEncodingPrompt = nil
         multiFileMergeUnavailableAlert = MultiFileMergeUnavailableAlert()
+    }
+
+    private func offerAdForStarLimitedSelection(url: URL) {
+        guard !state.isBusy, !LifetimeUnlock.isActive else { return }
+        AppLogger.info("Ad offered for a video the Stars do not cover", category: .ads,
+                       metadata: ["balance": "\(starWalletSnapshot.balance)"])
+        starLimitedSelectionPrompt = StarLimitedSelectionPrompt(
+            url: url, fileName: url.lastPathComponent, balance: starWalletSnapshot.balance)
+    }
+
+    func dismissStarLimitedSelectionPrompt() {
+        starLimitedSelectionPrompt = nil
+    }
+
+    func watchAdForStarLimitedSelection(prompt: StarLimitedSelectionPrompt) {
+        guard starLimitedSelectionPrompt?.id == prompt.id else { return }
+        starLimitedSelectionPrompt = nil
+        // Only remembered when the ad can play now; otherwise this just warms the next ad up.
+        selectAfterStarURL = rewardedAdState == .ready ? prompt.url : nil
+        watchAdForStar()
+    }
+
+    /// After the Star arrives the budget is re-applied, so the video may be selectable now: check it.
+    private func selectVideoAfterStarEarned() {
+        guard let url = selectAfterStarURL else { return }
+        selectAfterStarURL = nil
+        guard var batch = folderBatch, batch.itemStates[url]?.isEnabled == true else { return }
+        batch.multiSelectedURLs.insert(url)
+        folderBatch = batch
+        objectWillChange.send()
     }
 
     func dismissMultiFileMergeUnavailableAlert() {
