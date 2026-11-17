@@ -13,6 +13,9 @@ struct TaptionEncodingLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TaptionEncodingLiveActivityAttributes.self) { context in
             TaptionEncodingLockScreenView(state: context.state)
+                // The app stopped updating (killed or suspended): dim the frozen progress instead of
+                // presenting it as live.
+                .opacity(context.isStale ? 0.5 : 1)
                 .activityBackgroundTint(Color.black)
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
