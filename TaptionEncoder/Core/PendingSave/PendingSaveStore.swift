@@ -46,13 +46,21 @@ actor FilePendingSaveStore: PendingSaveStoring {
     private let fileURL: URL
     private let recoveryDirectoryURL: URL
     private let isRegularFile: (URL) throws -> Bool
+    /// Files in the recovery folder last written before this moment, that no manifest entry names, are removed.
+    /// `nil` keeps every file.
+    private let orphanedOutputCutoff: Date?
+
+    /// How far before the cutoff a file must have been written; absorbs clock changes.
+    private static let orphanedOutputMargin: TimeInterval = 5 * 60
 
     init(fileURL: URL = FilePendingSaveStore.defaultFileURL(),
          recoveryDirectoryURL: URL = TaptionEncoderStorageLocations.pendingEncodedVideosDirectoryURL,
-         isRegularFile: @escaping (URL) throws -> Bool = FilePendingSaveStore.isRegularFile) {
+         isRegularFile: @escaping (URL) throws -> Bool = FilePendingSaveStore.isRegularFile,
+         orphanedOutputCutoff: Date? = ProcessLaunchDate.current) {
         self.fileURL = fileURL
         self.recoveryDirectoryURL = recoveryDirectoryURL
         self.isRegularFile = isRegularFile
+        self.orphanedOutputCutoff = orphanedOutputCutoff
     }
 
     static func isRegularFile(at url: URL) throws -> Bool {
@@ -105,6 +113,7 @@ actor FilePendingSaveStore: PendingSaveStoring {
         }
 
         validStates.sort { $0.createdAt < $1.createdAt }
+        removeOrphanedOutputs(namedBy: states)
 
         if recoveredCount > 0 || missingCount > 0 {
             try writeStates(validStates)
@@ -121,6 +130,32 @@ actor FilePendingSaveStore: PendingSaveStoring {
         }
 
         return validStates
+    }
+
+    /// The manifest entry is written only after an encode ends, so a kill or jetsam mid-encode (or a failed delete
+    /// after a save) leaves a file in the recovery folder that nothing points at. It can be gigabytes and the user
+    /// cannot see it. Only files from an earlier launch go; one written by this launch may be a running encode.
+    private func removeOrphanedOutputs(namedBy states: [TaptionPendingSaveState]) {
+        guard let orphanedOutputCutoff else { return }
+        let limit = orphanedOutputCutoff.addingTimeInterval(-Self.orphanedOutputMargin)
+        let referenced = Set(states.map { $0.temporaryOutputURL.lastPathComponent })
+        let manifestName = fileURL.lastPathComponent
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: recoveryDirectoryURL,
+            includingPropertiesForKeys: [.isRegularFileKey, .contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        var removed = 0
+        for file in files where file.lastPathComponent != manifestName && !referenced.contains(file.lastPathComponent) {
+            guard let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey]),
+                  values.isRegularFile == true,
+                  let modified = values.contentModificationDate, modified < limit else { continue }
+            if (try? FileManager.default.removeItem(at: file)) != nil { removed += 1 }
+        }
+        if removed > 0 {
+            AppLogger.warning("Removed encoded outputs no pending save pointed at",
+                              category: .saving, metadata: ["removed": "\(removed)"])
+        }
     }
 
     func removePendingState(id: UUID) async throws {
@@ -197,5 +232,18 @@ private extension JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return decoder
+    }()
+}
+
+/// When this process started, so files an earlier launch left behind can be told from ones this launch is writing.
+enum ProcessLaunchDate {
+    static let current: Date? = {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&mib, UInt32(mib.count), &info, &size, nil, 0) == 0, size > 0 else { return nil }
+        let start = info.kp_proc.p_un.__p_starttime
+        guard start.tv_sec > 0 else { return nil }
+        return Date(timeIntervalSince1970: TimeInterval(start.tv_sec) + TimeInterval(start.tv_usec) / 1_000_000)
     }()
 }
