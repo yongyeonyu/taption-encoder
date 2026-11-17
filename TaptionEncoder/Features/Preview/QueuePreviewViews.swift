@@ -2099,20 +2099,23 @@ final class QueuePreviewSystemVolumeController: ObservableObject {
         min(max(value, 0), 1)
     }
 
+    private var attachRetry: Task<Void, Never>?
+
+    /// SwiftUI calls this from every `updateUIView`, and `volume` is published, so each volume change comes back
+    /// here. Attaching is done once per slider; it must not write the system volume.
     func attach(volumeView: MPVolumeView) {
         volumeView.showsVolumeSlider = true
         if let slider = volumeView.subviews.compactMap({ $0 as? UISlider }).first {
+            attachRetry?.cancel()
+            attachRetry = nil
             volumeSlider = slider
-            slider.setValue(volume, animated: false)
-            slider.sendActions(for: .valueChanged)
             return
         }
-
-        Task { @MainActor [weak self, weak volumeView] in
+        guard attachRetry == nil else { return }
+        attachRetry = Task { @MainActor [weak self, weak volumeView] in
             try? await Task.sleep(nanoseconds: 50_000_000)
-            guard let volumeView else {
-                return
-            }
+            self?.attachRetry = nil
+            guard !Task.isCancelled, let volumeView else { return }
             self?.attach(volumeView: volumeView)
         }
     }
