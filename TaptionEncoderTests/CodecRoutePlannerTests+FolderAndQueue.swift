@@ -2004,13 +2004,17 @@ extension CodecRoutePlannerTests {
         }
         XCTAssertEqual(adReasons, [.completedSave])
 
-        // Play and tap both open the source again.
+        // Play and tap both open the source again, and closing the player leaves the card where it was.
         viewModel.openPreviewForFileCard(id: card.id)
         try await waitForCondition(timeout: 3) { viewModel.activePreview?.sourceURL == sourceURL }
-        viewModel.dismissPreview()
+        viewModel.closePreviewFromPlayer()
+        XCTAssertNil(viewModel.activePreview)
+        XCTAssertEqual(viewModel.fileCardSnapshots.map(\.id), [card.id])
+        XCTAssertEqual(viewModel.state.title, "Save Complete")
         viewModel.selectFileCard(id: card.id)
         try await waitForCondition(timeout: 3) { viewModel.activePreview?.sourceURL == sourceURL }
-        viewModel.dismissPreview()
+        viewModel.closePreviewFromPlayer()
+        XCTAssertEqual(viewModel.fileCardSnapshots.map(\.id), [card.id])
 
         viewModel.tapQueueFileCheckbox(id: card.id)
         XCTAssertEqual(viewModel.fileCardSnapshots.first?.isMultiSelected, true)
@@ -2020,6 +2024,21 @@ extension CodecRoutePlannerTests {
         viewModel.deleteQueueFile(id: card.id)
         XCTAssertTrue(viewModel.fileCardSnapshots.isEmpty)
         XCTAssertEqual(viewModel.state, .idle)
+    }
+
+    func testQueueCardSwipeRunsTheActionWhereTheIconIsFullyDrawn() {
+        let threshold = QueueCardSwipePolicy.actionThreshold(contentScale: 1)
+        XCTAssertEqual(threshold, 44)
+        XCTAssertEqual(QueueCardSwipePolicy.action(offset: threshold, threshold: threshold), .delete)
+        XCTAssertEqual(QueueCardSwipePolicy.action(offset: 112, threshold: threshold), .delete)
+        XCTAssertEqual(QueueCardSwipePolicy.action(offset: -threshold, threshold: threshold), .select)
+        XCTAssertEqual(QueueCardSwipePolicy.action(offset: threshold - 1, threshold: threshold), .none)
+        XCTAssertEqual(QueueCardSwipePolicy.action(offset: -(threshold - 1), threshold: threshold), .none)
+        XCTAssertEqual(QueueCardSwipePolicy.action(offset: .nan, threshold: threshold), .none)
+        // Small screens never get a threshold under 40 pt.
+        XCTAssertEqual(QueueCardSwipePolicy.actionThreshold(contentScale: 0.5), 40)
+        XCTAssertTrue(QueueCardSwipePolicy.startsHorizontally(translation: CGSize(width: 40, height: 20)))
+        XCTAssertFalse(QueueCardSwipePolicy.startsHorizontally(translation: CGSize(width: 20, height: 40)))
     }
 
     @MainActor
@@ -2247,9 +2266,11 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(loadedFilesPanelText.contains("onSelect()"))
         XCTAssertTrue(loadedFilesPanelText.contains("DragGesture(minimumDistance: 28"))
         XCTAssertTrue(loadedFilesPanelText.contains(".onChanged { value in"))
-        XCTAssertTrue(loadedFilesPanelText.contains(".onEnded { value in"))
+        XCTAssertTrue(loadedFilesPanelText.contains(".onEnded { _ in"))
         XCTAssertTrue(loadedFilesPanelText.contains("isSwipeGestureActive = true"))
-        XCTAssertTrue(loadedFilesPanelText.contains("if horizontal < 0"))
+        XCTAssertTrue(loadedFilesPanelText.contains("QueueCardSwipePolicy.action(offset: swipeOffset, threshold: actionThreshold)"))
+        XCTAssertTrue(loadedFilesPanelText.contains("case .select: onToggleSelection()"))
+        XCTAssertTrue(loadedFilesPanelText.contains("case .delete: onDelete()"))
         XCTAssertTrue(loadedFilesPanelText.contains("resetSwipeOffset()"))
         XCTAssertTrue(loadedFilesPanelText.contains("isSwipeGestureActive = false"))
         XCTAssertTrue(loadedFilesPanelText.contains("onToggleSelection()"))

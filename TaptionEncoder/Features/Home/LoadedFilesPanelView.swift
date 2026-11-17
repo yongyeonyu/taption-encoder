@@ -4,6 +4,29 @@ import SwiftVLC
 import UIKit
 import UniformTypeIdentifiers
 
+/// What a horizontal swipe on a queue card does. The distance that runs the action is the distance at
+/// which the trash icon (or the select label) is fully drawn, so what the person sees is what happens
+/// on release, and a drag that started sideways stays a sideways drag however the finger drifts.
+enum QueueCardSwipePolicy: Equatable {
+    case none, select, delete
+
+    static func actionThreshold(contentScale: CGFloat) -> CGFloat {
+        max(40, 44 * contentScale)
+    }
+
+    static func startsHorizontally(translation: CGSize) -> Bool {
+        abs(translation.width) > abs(translation.height) * 1.15
+    }
+
+    /// Right runs delete, left runs select; short of the threshold nothing runs.
+    static func action(offset: CGFloat, threshold: CGFloat) -> QueueCardSwipePolicy {
+        guard offset.isFinite, threshold > 0 else { return .none }
+        if offset >= threshold { return .delete }
+        if offset <= -threshold { return .select }
+        return .none
+    }
+}
+
 private enum QueueCardSwipeIntent {
     case none
     case select
@@ -438,27 +461,22 @@ private struct EncodingFileCardView: View {
     private var swipeGesture: some Gesture {
         DragGesture(minimumDistance: 28, coordinateSpace: .local)
             .onChanged { value in
-                let horizontal = value.translation.width
-                let vertical = value.translation.height
-                guard abs(horizontal) > abs(vertical) * 1.15 else {
+                // Once sideways, always sideways: a wobble up or down must not cancel the swipe.
+                guard isSwipeGestureActive || QueueCardSwipePolicy.startsHorizontally(translation: value.translation) else {
                     return
                 }
                 isSwipeGestureActive = true
-                swipeOffset = clampedSwipeOffset(horizontal)
+                swipeOffset = clampedSwipeOffset(value.translation.width)
             }
-            .onEnded { value in
-                let horizontal = clampedSwipeOffset(value.translation.width)
-                let vertical = value.translation.height
-                guard abs(horizontal) > 46,
-                      abs(horizontal) > abs(vertical) * 1.35 else {
-                    resetSwipeOffset()
-                    return
-                }
-
-                if horizontal < 0, abs(horizontal) >= actionThreshold {
-                    onToggleSelection()
-                } else if horizontal >= actionThreshold {
-                    onDelete()
+            .onEnded { _ in
+                // The offset on screen is what the person saw when they let go.
+                let action = isSwipeGestureActive
+                    ? QueueCardSwipePolicy.action(offset: swipeOffset, threshold: actionThreshold)
+                    : .none
+                switch action {
+                case .delete: onDelete()
+                case .select: onToggleSelection()
+                case .none: break
                 }
                 resetSwipeOffset()
             }
@@ -484,7 +502,7 @@ private struct EncodingFileCardView: View {
 
     @ViewBuilder
     private var deleteSwipeTrashOverlay: some View {
-        let progress = min(1, max(0, swipeOffset) / swipeLimit)
+        let progress = min(1, max(0, swipeOffset) / actionThreshold)
         if swipeOffset > 0 {
             Image(systemName: "trash.fill")
                 .font(.system(size: max(24, 32 * contentScale), weight: .bold))
@@ -622,7 +640,7 @@ private struct EncodingFileCardView: View {
     }
 
     private var actionThreshold: CGFloat {
-        max(58, 72 * contentScale)
+        QueueCardSwipePolicy.actionThreshold(contentScale: contentScale)
     }
 
     private var visualIntentThreshold: CGFloat {

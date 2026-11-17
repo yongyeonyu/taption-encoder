@@ -2138,6 +2138,12 @@ final class HomeViewModel: ObservableObject {
         guard activePreview != nil else { return }
         if let context = singleFilePreviewContext {
             dismissPreview()
+            // Playing a row of a finished list changes nothing: the saved video's source is still the
+            // current review, which would otherwise look like a queue edit and rebuild an empty queue.
+            if case .completed = state, folderBatch == nil, context.queuedURLs.isEmpty,
+               !lastBatchFileCards.isEmpty {
+                return
+            }
             let existing = folderBatch?.fileURLs ?? [(currentReview ?? state.preparedEncodingReview)?.source.url].compactMap { $0 }
             guard existing != context.queuedURLs else { return }
             var batch = FolderEncodingBatch(folderURL: context.sourceKind == .photos ? nil : context.initialURL.deletingLastPathComponent(),
