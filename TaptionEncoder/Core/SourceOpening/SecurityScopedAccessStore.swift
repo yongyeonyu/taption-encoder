@@ -13,6 +13,7 @@ final class SecurityScopedAccessStore {
     }
 
     var count: Int { acquired.count }
+    var urls: [URL] { Array(acquired.values) }
     func contains(_ url: URL) -> Bool { acquired[url.standardizedFileURL] != nil }
 
     @discardableResult

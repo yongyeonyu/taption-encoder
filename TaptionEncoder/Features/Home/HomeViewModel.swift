@@ -94,6 +94,9 @@ final class HomeViewModel: ObservableObject {
     private var standaloneSelectedQueueIDs: Set<String> = []
     private(set) var pendingSaveQueue: [PendingSaveJob] = []
     private var lastBatchFileCards: [EncodingFileCardSnapshot] = []
+    /// What a finished list needs to play its rows again: finishing a batch drops the queue and releases
+    /// file access, so both are kept here and used only while the finished list is on screen.
+    private var finishedBatchPreview: (context: SingleFilePreviewContext, scopeURLs: [URL])?
     private var selectionInspectionTask: Task<Void, Never>?
     private var previewInspectionTask: Task<Void, Never>?
     private var inspectedMediaCache = TaptionInspectedMediaCache()
@@ -1941,6 +1944,9 @@ final class HomeViewModel: ObservableObject {
         if openBatchPreviewForFileCard(id: id) {
             return
         }
+        if openFinishedBatchPreview(id: id) {
+            return
+        }
 
         guard !state.isBusy else {
             AppLogger.info(
@@ -1957,6 +1963,21 @@ final class HomeViewModel: ObservableObject {
         }
 
         presentPreview(preview)
+    }
+
+    /// A finished list keeps its rows on screen; tapping one plays the source again. The queue is gone by
+    /// then, so the preview context saved at the end of the batch is put back and file access re-acquired.
+    private func openFinishedBatchPreview(id: String) -> Bool {
+        guard case .completed = state, !lastBatchFileCards.isEmpty,
+              let finished = finishedBatchPreview,
+              let url = finished.context.fileURLs.first(where: { $0.absoluteString == id }) else {
+            return false
+        }
+        securityScopedAccess.replace(with: finished.scopeURLs)
+        singleFilePreviewContext = finished.context
+        AppLogger.info("Finished list row opened for preview", category: .ui,
+                       metadata: ["name": finished.context.displayName(for: url)])
+        return openSingleFileSiblingPreview(url: url)
     }
 
     func openConnectedFilesFolder(_ folderURL: URL) {
@@ -5043,6 +5064,16 @@ final class HomeViewModel: ObservableObject {
             ]
         )
         lastBatchFileCards = batch.cardSnapshots()
+        var finishedContext = singleFilePreviewContext ?? SingleFilePreviewContext(
+            initialURL: batch.fileURLs.first ?? batch.folderURL ?? URL(fileURLWithPath: "/"),
+            fileURLs: batch.fileURLs, queuedURLs: [])
+        if singleFilePreviewContext == nil {
+            finishedContext.sourceKind = batch.sourceKind
+            finishedContext.sourceName = batch.folderName
+            finishedContext.items = batch.itemStates
+        }
+        finishedContext.queuedURLs = []
+        finishedBatchPreview = batch.fileURLs.isEmpty ? nil : (finishedContext, securityScopedAccess.urls)
         folderBatch = nil
         currentReview = nil
         resetMultiFileEncodingDecision()

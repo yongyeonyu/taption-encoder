@@ -1684,6 +1684,43 @@ extension CodecRoutePlannerTests {
     }
 
     @MainActor
+    func testFinishedListRowsStillPlayAfterTheBatchIsDone() async throws {
+        let directoryURL = temporaryDirectoryURL()
+        defer {
+            try? FileManager.default.removeItem(at: directoryURL)
+        }
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let fileURLs = ["a.mp4", "b.mp4"].map { directoryURL.appendingPathComponent($0) }
+        for url in fileURLs {
+            try Data("source".utf8).write(to: url)
+        }
+
+        let viewModel = HomeViewModel(
+            environment: makeHomeViewModelTestEnvironment(
+                pendingSaveStore: FakePendingSaveStore(),
+                mediaInspector: StubMediaInspector(asset: makeAsset(sourceCodec: .h264)),
+                encoderService: ImmediateEncoderService(outputData: Data("encoded".utf8)),
+                starWalletStore: FakeStarWalletStore(snapshot: makeStarWalletSnapshot(balance: 10))
+            )
+        )
+        defer { viewModel.reset() }
+
+        await viewModel.refreshStarsIfNeeded()
+        viewModel.startFilesFlow(urls: fileURLs)
+        try await waitForReadyToStartState(in: viewModel)
+        viewModel.startPreparedEncoding()
+        try await chooseFolderForPendingSaveDestination(in: viewModel)
+        try await waitForCompletedSave(in: viewModel, timeout: 5)
+        XCTAssertEqual(viewModel.fileCardSnapshots.map(\.fileName), ["a.mp4", "b.mp4"])
+        XCTAssertNil(viewModel.activePreview)
+
+        viewModel.openPreviewForFileCard(id: fileURLs[1].absoluteString)
+        try await waitForCondition(timeout: 5) { viewModel.activePreview != nil }
+
+        XCTAssertEqual(viewModel.activePreview?.sourceURL, fileURLs[1])
+    }
+
+    @MainActor
     func testQueueSwipeSelectionAndDeleteSelectedItems() async throws {
         let directoryURL = temporaryDirectoryURL()
         defer {
