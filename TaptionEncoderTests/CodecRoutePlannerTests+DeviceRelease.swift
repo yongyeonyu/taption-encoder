@@ -39,6 +39,22 @@ extension CodecRoutePlannerTests {
         )
     }
 
+    func testSourceFrameDurationUsesTheExactIntervalOnlyForConstantRateSources() {
+        let ntsc = CMTime(value: 1001, timescale: 30000)
+        // A one-second 29.97 clip averages 29.95: the exact interval wins.
+        XCTAssertEqual(HW_AppleHEVCCodecAlgorithm.sourceFrameDuration(nominalFrameRate: 29.948, minFrameDuration: ntsc),
+                       ntsc)
+        XCTAssertEqual(HW_AppleHEVCCodecAlgorithm.sourceFrameDuration(nominalFrameRate: 29.97, minFrameDuration: nil),
+                       ntsc)
+        // A phone clip averaging 29.5 fps with a 240 fps passage keeps its average, so frames are not duplicated.
+        let vfr = HW_AppleHEVCCodecAlgorithm.sourceFrameDuration(
+            nominalFrameRate: 29.5, minFrameDuration: CMTime(value: 1, timescale: 240))
+        XCTAssertEqual(1 / vfr.seconds, 29.5, accuracy: 0.05)
+        let thirty = HW_AppleHEVCCodecAlgorithm.sourceFrameDuration(
+            nominalFrameRate: 30, minFrameDuration: CMTime(value: 1, timescale: 30))
+        XCTAssertEqual(thirty.seconds, 1.0 / 30, accuracy: 0.000_001)
+    }
+
     /// 29.97 fps (30000/1001) is what most cameras and TV material use, and the iPhone camera cannot record
     /// it. Changing the size must not round the frame rate to 30, drop or repeat frames, or let the sound drift.
     func testDevice2997SourceResizedKeepsItsFrameRateAndSync() async throws {
@@ -50,15 +66,17 @@ extension CodecRoutePlannerTests {
         let sourceURL = directory.appendingPathComponent("ntsc.mp4")
         try await writeEvidenceVideo(
             size: CGSize(width: 1280, height: 720),
-            seconds: 4,
+            // One second: writeEvidenceVideo writes all frames before the sound, and AVAssetWriter stops
+            // accepting frames once picture runs about a second ahead of sound.
+            seconds: 1,
             fill: .white,
             to: sourceURL,
             withPCMAudio: true,
             frameDuration: CMTime(value: 1001, timescale: 30000)
         )
         let sourceTracks = try await AVURLAsset(url: sourceURL).loadTracks(withMediaType: .video)
-        let sourceFPS = try await XCTUnwrap(sourceTracks.first).load(.nominalFrameRate)
-        XCTAssertEqual(Double(sourceFPS), 29.97, accuracy: 0.02)
+        let sourceVideo = try XCTUnwrap(sourceTracks.first)
+        let sourceDuration = try await sourceVideo.load(.timeRange).duration.seconds
 
         let outputURL = directory.appendingPathComponent("ntsc-640.mp4")
         try await hevcTranscode(sourceURL, to: outputURL, resizeTo: TaptionPixelSize(width: 640, height: 360),
@@ -69,18 +87,21 @@ extension CodecRoutePlannerTests {
         let audioTracks = try await output.loadTracks(withMediaType: .audio)
         let video = try XCTUnwrap(videoTracks.first)
         let audio = try XCTUnwrap(audioTracks.first)
-        let fps = try await video.load(.nominalFrameRate)
+        // nominalFrameRate is frames / track length, which a one-second clip cannot pin to 29.97; the frame
+        // duration itself can.
+        let frameDuration = try await video.load(.minFrameDuration).seconds
         let size = try await video.load(.naturalSize)
         let videoDuration = try await video.load(.timeRange).duration.seconds
         let audioDuration = try await audio.load(.timeRange).duration.seconds
         let sourceFrames = try await encodedVideoSampleData(at: sourceURL).count
         let outputFrames = try await encodedVideoSampleData(at: outputURL).count
-        print("NTSC EVIDENCE fps=\(fps) size=\(size) video=\(videoDuration)s audio=\(audioDuration)s frames=\(sourceFrames)->\(outputFrames)")
+        print("NTSC EVIDENCE frame=\(frameDuration)s size=\(size) source=\(sourceDuration)s video=\(videoDuration)s audio=\(audioDuration)s frames=\(sourceFrames)->\(outputFrames)")
 
-        XCTAssertEqual(Double(fps), 29.97, accuracy: 0.02, "the frame rate was rounded")
+        XCTAssertEqual(frameDuration, 1001.0 / 30000.0, accuracy: 0.000_01, "the frame rate was rounded")
         XCTAssertEqual(size, CGSize(width: 640, height: 360))
         XCTAssertEqual(outputFrames, sourceFrames, "frames were dropped or repeated")
-        XCTAssertEqual(videoDuration, audioDuration, accuracy: 0.1, "sound and picture lengths drifted apart")
+        XCTAssertEqual(videoDuration, sourceDuration, accuracy: 0.005, "the picture got longer or shorter")
+        XCTAssertEqual(videoDuration, audioDuration, accuracy: 0.02, "sound and picture lengths drifted apart")
         #endif
     }
 
@@ -149,7 +170,7 @@ extension CodecRoutePlannerTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let landscape = directory.appendingPathComponent("landscape.mov")
         let portrait = directory.appendingPathComponent("portrait.mov")
-        try await writeEvidenceVideo(size: CGSize(width: 1920, height: 1080), seconds: 2, fill: .white,
+        try await writeEvidenceVideo(size: CGSize(width: 1920, height: 1080), seconds: 1, fill: .white,
                                      to: landscape, withPCMAudio: true,
                                      frameDuration: CMTime(value: 1001, timescale: 30000))
         try await writeEvidenceVideo(size: CGSize(width: 1920, height: 1080), seconds: 1, fill: .noise,
@@ -167,7 +188,7 @@ extension CodecRoutePlannerTests {
         let audioTracks = try await asset.loadTracks(withMediaType: .audio)
         print("MERGE SHAPES EVIDENCE size=\(size) fps=\(fps) duration=\(duration) audio=\(audioTracks.count)")
         XCTAssertEqual(size, CGSize(width: 1920, height: 1080))
-        XCTAssertEqual(duration, 3, accuracy: 0.15)
+        XCTAssertEqual(duration, 2, accuracy: 0.15)
         XCTAssertEqual(Double(fps), 29.97, accuracy: 0.1)
         XCTAssertEqual(audioTracks.count, 1)
         #endif

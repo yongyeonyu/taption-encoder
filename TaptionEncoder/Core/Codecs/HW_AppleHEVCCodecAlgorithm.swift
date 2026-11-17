@@ -632,6 +632,7 @@ enum HW_AppleHEVCCodecAlgorithm {
         let preferredTransform = try await videoTrack.load(.preferredTransform)
         let nominalFrameRate = try await videoTrack.load(.nominalFrameRate)
         let timeRange = try await videoTrack.load(.timeRange)
+        let sourceTimeScale = (try? await videoTrack.load(.naturalTimeScale)) ?? 0
         let formatDescriptions = try await videoTrack.load(.formatDescriptions)
         let sourceColor = TaptionVideoColorDescriptionProbe.colorDescription(from: formatDescriptions)
 
@@ -827,6 +828,12 @@ enum HW_AppleHEVCCodecAlgorithm {
         videoInput.performsMultiPassEncodingIfSupported = false
         // A composition has already rotated and scaled the picture, so the writer must not transform it again.
         videoInput.transform = composition == nil ? preferredTransform : .identity
+        // The default 1/600 s track clock cannot hold 1001/30000, so 29.97 fps frames alternated between 1/30 and
+        // 1/28.6 s. Use the composition's frame clock, or the source track's own.
+        let mediaTimeScale = composition?.frameDuration.timescale ?? sourceTimeScale
+        if mediaTimeScale > 0 {
+            videoInput.mediaTimeScale = mediaTimeScale
+        }
         guard writer.canAdd(videoInput) else {
             throw TaptionVideoCoreError.exportFailed("Sized-encode HEVC writer input could not be added.")
         }
@@ -880,6 +887,17 @@ enum HW_AppleHEVCCodecAlgorithm {
         let progressTimeRange = composition == nil
             ? timeRange
             : CMTimeRange(start: .zero, duration: timeRange.duration)
+        // Where the file ends: the source's picture, or its sound when that runs longer. Without an explicit end the
+        // writer guesses the last frame's length, which made a resized 29.97 fps file about two frames longer than
+        // its source and than its own sound.
+        var sourceEnd = timeRange.end
+        if audioInput != nil,
+           let audioTrack = try? await asset.loadTracks(withMediaType: .audio).first,
+           let audioRange = try? await audioTrack.load(.timeRange),
+           audioRange.end > sourceEnd {
+            sourceEnd = audioRange.end
+        }
+        let sessionEnd = composition == nil ? sourceEnd : sourceEnd - timeRange.start
 
         do {
             async let videoFrameCount = appendReaderWriterVideoSamples(
@@ -904,6 +922,7 @@ enum HW_AppleHEVCCodecAlgorithm {
                 throw TaptionVideoCoreError.exportFailed("Sized-encode reader produced no video frames.")
             }
 
+            writer.endSession(atSourceTime: sessionEnd)
             await writer.finishWriting()
             guard writer.status == .completed,
                   FileManager.default.fileExists(atPath: request.outputURL.path) else {
@@ -1526,6 +1545,7 @@ enum HW_AppleHEVCCodecAlgorithm {
         let naturalSize = try await videoTrack.load(.naturalSize)
         let preferredTransform = try await videoTrack.load(.preferredTransform)
         let nominalFrameRate = try await videoTrack.load(.nominalFrameRate)
+        let minFrameDuration = try? await videoTrack.load(.minFrameDuration)
         let duration = try await asset.load(.duration)
         let displayedRect = CGRect(origin: .zero, size: naturalSize)
             .applying(preferredTransform)
@@ -1611,7 +1631,8 @@ enum HW_AppleHEVCCodecAlgorithm {
 
         let composition = AVMutableVideoComposition()
         composition.renderSize = renderSize
-        composition.frameDuration = frameDuration(for: targetFrameRateValue ?? Double(nominalFrameRate))
+        composition.frameDuration = targetFrameRateValue.map { frameDuration(for: $0) }
+            ?? sourceFrameDuration(nominalFrameRate: nominalFrameRate, minFrameDuration: minFrameDuration)
         composition.instructions = [instruction]
         return composition
     }
@@ -1661,6 +1682,20 @@ enum HW_AppleHEVCCodecAlgorithm {
     private static func sizesAreEquivalent(_ lhs: CGSize, _ rhs: CGSize) -> Bool {
         abs(lhs.width.rounded() - rhs.width.rounded()) < 1
             && abs(lhs.height.rounded() - rhs.height.rounded()) < 1
+    }
+
+    /// The source's own frame interval when it is constant. `nominalFrameRate` is frames divided by track length,
+    /// which for a short 29.97 fps clip reads 29.95 and misses the exact NTSC timing; the shortest interval is exact,
+    /// and trusted when it agrees with the average within 1%. A variable-rate source (a phone clip with a slow
+    /// passage) has a much shorter shortest interval and keeps the average, so no frames are duplicated.
+    static func sourceFrameDuration(nominalFrameRate: Float, minFrameDuration: CMTime?) -> CMTime {
+        let average = Double(nominalFrameRate)
+        if let minFrameDuration, minFrameDuration.isValid, minFrameDuration.seconds > 0,
+           average.isFinite, average > 0,
+           abs(1 / minFrameDuration.seconds - average) / average < 0.01 {
+            return frameDuration(for: 1 / minFrameDuration.seconds)
+        }
+        return frameDuration(for: average)
     }
 
     private static func frameDuration(for nominalFrameRate: Double) -> CMTime {

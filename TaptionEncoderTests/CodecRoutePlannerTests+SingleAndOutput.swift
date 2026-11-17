@@ -1520,7 +1520,13 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(plan.outputPolicy.advancedOptions.color, TaptionColorDescription())
         XCTAssertEqual(plan.outputPolicy.advancedOptions.rotationDegrees, 0)
         XCTAssertEqual(plan.codecRoute, TaptionCodecRoute(sourceCodec: .av1, outputCodec: .hevc))
+        // A phone that decodes AV1 in hardware runs this route fully in hardware; the simulator decodes
+        // AV1 in software and encodes HEVC in hardware.
+        let deviceRoute = TaptionCodecRoutePlanner.selectRoute(for: asset, outputCodec: .hevc, requestedMode: .automatic)
+        XCTAssertEqual(plan.codecExecutionKind, deviceRoute.executionKind)
+        #if targetEnvironment(simulator)
         XCTAssertEqual(plan.codecExecutionKind, .mixed)
+        #endif
         XCTAssertEqual(plan.finalOutputURL?.path, "/tmp/input_taption.mov")
         XCTAssertEqual(plan.encoderSelection.requestedMode, .automatic)
         XCTAssertEqual(plan.videoCommandPlan?.routeSummary, "AV1 to H.265 / HEVC")

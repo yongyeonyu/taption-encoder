@@ -542,6 +542,7 @@ extension CodecRoutePlannerTests {
         )
         input.expectsMediaDataInRealTime = false
         input.transform = transform
+        input.mediaTimeScale = max(frameDuration.timescale, 600)
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(
             assetWriterInput: input,
             sourcePixelBufferAttributes: [
