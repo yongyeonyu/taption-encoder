@@ -18,7 +18,13 @@ struct PreviewFolderBookmarkStore {
             return PreviewFolderBookmarkStore.outcome(for: error, bookmark: data)
         }
     }
-    var create: (URL) -> Data? = { try? $0.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) }
+    /// A URL from a resolved bookmark is only readable while its security scope is open; without it renewing a
+    /// stale bookmark fails and the stale one is kept. Starting access is balanced and harmless when already open.
+    var create: (URL) -> Data? = { url in
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+    }
 
     func folders(containing file: URL) -> [URL] {
         authorizedFolders().filter { MediaFileIdentity.folder($0, contains: file) }
