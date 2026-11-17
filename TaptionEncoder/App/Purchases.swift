@@ -284,7 +284,9 @@ actor StoreKitPurchaseService: PurchaseServing {
                 owned = true
             }
         }
-        if owned || lifetimeChangeCount == changeCountAtStart {
+        // A purchase, refund or revocation that landed during the scan is newer than the scan itself
+        // (even when the scan saw the old "owned" state), so it wins in both directions.
+        if lifetimeChangeCount == changeCountAtStart {
             fulfillment.unlockStore.setUnlocked(owned)
         }
         return fulfillment.unlockStore.isUnlocked
