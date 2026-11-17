@@ -1454,6 +1454,7 @@ struct HomeView: View {
                     }
                 )
                 .tint(TaptionTheme.accent)
+                .disabled(!viewModel.canUseManualOutputSize)
 
                 HStack {
                     Text("\(Int(range.lowerBound.rounded())) MB")
@@ -1499,6 +1500,7 @@ struct HomeView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .buttonStyle(.plain)
+        .disabled(preset == .manual && !viewModel.canUseManualOutputSize)
     }
 
     private func outputSizeDraftText(fallback: String) -> String {

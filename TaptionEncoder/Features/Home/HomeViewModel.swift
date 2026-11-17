@@ -655,6 +655,10 @@ final class HomeViewModel: ObservableObject {
         guard selectedOutput.sizePreset != preset else {
             return
         }
+        guard preset != .manual || canUseManualOutputSize else {
+            AppLogger.info("Manual output size ignored because the video length is unknown", category: .ui)
+            return
+        }
 
         selectedOutput.sizePreset = preset
         if preset == .manual, selectedOutput.targetSizeMB == nil {
@@ -671,7 +675,7 @@ final class HomeViewModel: ObservableObject {
     }
 
     func updateOutputTargetSizeMB(_ value: Double) {
-        guard canChangeOutputSizeSelection else {
+        guard canChangeOutputSizeSelection, canUseManualOutputSize else {
             return
         }
 

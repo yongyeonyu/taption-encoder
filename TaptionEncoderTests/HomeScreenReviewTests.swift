@@ -220,4 +220,15 @@ final class HomeScreenReviewTests: XCTestCase {
         XCTAssertTrue(list.contains("let selectedCount = selectedFileCount"))
         XCTAssertFalse(list.contains("selectedGroupCount: selectedFileCount"))
     }
+
+    func testManualSizeIsNotOfferedWhenTheVideoLengthIsUnknown() throws {
+        let model = try sourceText("TaptionEncoder/Features/Home/HomeViewModel.swift")
+        XCTAssertTrue(model.contains("guard preset != .manual || canUseManualOutputSize else {"))
+        XCTAssertTrue(model.contains("guard canChangeOutputSizeSelection, canUseManualOutputSize else {"))
+        let presentation = try sourceText("TaptionEncoder/Features/Home/HomeViewModel+OutputPresentation.swift")
+        XCTAssertTrue(presentation.contains("var canUseManualOutputSize: Bool {"))
+        let home = try sourceText("TaptionEncoder/Features/Home/HomeView.swift")
+        XCTAssertTrue(home.contains(".disabled(preset == .manual && !viewModel.canUseManualOutputSize)"))
+        XCTAssertTrue(home.contains(".disabled(!viewModel.canUseManualOutputSize)"))
+    }
 }

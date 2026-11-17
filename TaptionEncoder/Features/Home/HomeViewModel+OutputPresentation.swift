@@ -116,6 +116,9 @@ extension HomeViewModel {
         if let encodedOutputSizeText {
             return "Encoded output: \(encodedOutputSizeText)."
         }
+        if selectedOutput.sizePreset == .manual, !canUseManualOutputSize {
+            return "Manual size needs a known video length. The source quality is kept."
+        }
         return "Estimated output: \(selectedOutputTargetSizeText)."
     }
 
@@ -133,6 +136,18 @@ extension HomeViewModel {
 
     var canChangeOutputSelection: Bool {
         !state.isBusy && pendingSaveQueue.isEmpty
+    }
+
+    /// A requested size needs the video's length to become a bitrate. Without it the request would
+    /// be ignored silently, so the manual size is not offered for such a video.
+    var canUseManualOutputSize: Bool {
+        guard let asset = selectedAssetForOutputConfiguration else {
+            return true
+        }
+        guard let duration = asset.duration else {
+            return false
+        }
+        return duration.isFinite && duration > 0
     }
 
     var canChangeOutputSizeSelection: Bool {
