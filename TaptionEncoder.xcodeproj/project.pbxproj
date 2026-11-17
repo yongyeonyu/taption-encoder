@@ -116,6 +116,7 @@
 		8A2B3C4D5E6F701000000208 /* CodecRoutePlannerTests+SingleAndOutput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2B3C4D5E6F701000000228 /* CodecRoutePlannerTests+SingleAndOutput.swift */; };
 		8A2B3C4D5E6F701000000209 /* CodecRoutePlannerTests+SourceAndUniversal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2B3C4D5E6F701000000229 /* CodecRoutePlannerTests+SourceAndUniversal.swift */; };
 		8A2B3C4D5E6F701000000210 /* CodecRoutePlannerTests+UniversalAndApple.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2B3C4D5E6F701000000230 /* CodecRoutePlannerTests+UniversalAndApple.swift */; };
+		8A2B3C4D5E6F7010000009B0 /* CodecRoutePlannerTests+DeviceRelease.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2B3C4D5E6F7010000009B1 /* CodecRoutePlannerTests+DeviceRelease.swift */; };
 		9A2B3C4D5E6F701000000001 /* OpenSourceNotices in Resources */ = {isa = PBXBuildFile; fileRef = 9A2B3C4D5E6F701000000101 /* OpenSourceNotices */; };
 		AA2B3C4D5E6F701000000001 /* TestVideoSeeder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2B3C4D5E6F701000000101 /* TestVideoSeeder.swift */; };
 		B10000000000000000000001 /* ThumbnailProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000101 /* ThumbnailProvider.swift */; };
@@ -289,6 +290,7 @@
 		8A2B3C4D5E6F701000000228 /* CodecRoutePlannerTests+SingleAndOutput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CodecRoutePlannerTests+SingleAndOutput.swift"; sourceTree = "<group>"; };
 		8A2B3C4D5E6F701000000229 /* CodecRoutePlannerTests+SourceAndUniversal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CodecRoutePlannerTests+SourceAndUniversal.swift"; sourceTree = "<group>"; };
 		8A2B3C4D5E6F701000000230 /* CodecRoutePlannerTests+UniversalAndApple.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CodecRoutePlannerTests+UniversalAndApple.swift"; sourceTree = "<group>"; };
+		8A2B3C4D5E6F7010000009B1 /* CodecRoutePlannerTests+DeviceRelease.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CodecRoutePlannerTests+DeviceRelease.swift"; sourceTree = "<group>"; };
 		9A2B3C4D5E6F701000000101 /* OpenSourceNotices */ = {isa = PBXFileReference; lastKnownFileType = folder; path = OpenSourceNotices; sourceTree = "<group>"; };
 		AA2B3C4D5E6F701000000101 /* TestVideoSeeder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestVideoSeeder.swift; sourceTree = "<group>"; };
 		ACC87F4CD4CF9E262B4F4A5D /* TaptionEncoderLiveActivityExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; name = TaptionEncoderLiveActivityExtension.appex; path = TaptionEncoderLiveActivityExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -749,6 +751,7 @@
 				8A2B3C4D5E6F701000000228 /* CodecRoutePlannerTests+SingleAndOutput.swift */,
 				8A2B3C4D5E6F701000000229 /* CodecRoutePlannerTests+SourceAndUniversal.swift */,
 				8A2B3C4D5E6F701000000230 /* CodecRoutePlannerTests+UniversalAndApple.swift */,
+				8A2B3C4D5E6F7010000009B1 /* CodecRoutePlannerTests+DeviceRelease.swift */,
 				5F31DA34F2410418BCCCC3F7 /* Fixtures */,
 			);
 			path = TaptionEncoderTests;
@@ -1086,6 +1089,7 @@
 				8A2B3C4D5E6F701000000208 /* CodecRoutePlannerTests+SingleAndOutput.swift in Sources */,
 				8A2B3C4D5E6F701000000209 /* CodecRoutePlannerTests+SourceAndUniversal.swift in Sources */,
 				8A2B3C4D5E6F701000000210 /* CodecRoutePlannerTests+UniversalAndApple.swift in Sources */,
+				8A2B3C4D5E6F7010000009B0 /* CodecRoutePlannerTests+DeviceRelease.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

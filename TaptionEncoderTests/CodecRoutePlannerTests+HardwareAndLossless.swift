@@ -518,13 +518,19 @@ extension CodecRoutePlannerTests {
         seconds: Double,
         fill: EvidenceFill,
         to url: URL,
-        withPCMAudio: Bool = false
+        withPCMAudio: Bool = false,
+        frameDuration: CMTime = CMTime(value: 1, timescale: 30),
+        transform: CGAffineTransform = .identity
     ) async throws {
         try? FileManager.default.removeItem(at: url)
         let width = Int(size.width)
         let height = Int(size.height)
-        let frameRate: Int32 = 30
-        let fileType: AVFileType = url.pathExtension.lowercased() == "mov" ? .mov : .mp4
+        let fileType: AVFileType
+        switch url.pathExtension.lowercased() {
+        case "mov": fileType = .mov
+        case "3gp": fileType = .mobile3GPP
+        default: fileType = .mp4
+        }
         let writer = try AVAssetWriter(outputURL: url, fileType: fileType)
         let input = AVAssetWriterInput(
             mediaType: .video,
@@ -535,6 +541,7 @@ extension CodecRoutePlannerTests {
             ]
         )
         input.expectsMediaDataInRealTime = false
+        input.transform = transform
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(
             assetWriterInput: input,
             sourcePixelBufferAttributes: [
@@ -588,7 +595,7 @@ extension CodecRoutePlannerTests {
         }
         writer.startSession(atSourceTime: .zero)
 
-        let frameCount = max(1, Int(seconds * Double(frameRate)))
+        let frameCount = max(1, Int((seconds / frameDuration.seconds).rounded()))
         for index in 0..<frameCount {
             while !input.isReadyForMoreMediaData {
                 try await Task.sleep(nanoseconds: 5_000_000)
@@ -635,7 +642,7 @@ extension CodecRoutePlannerTests {
             CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
             guard adaptor.append(
                 pixelBuffer,
-                withPresentationTime: CMTime(value: CMTimeValue(index), timescale: frameRate)
+                withPresentationTime: CMTimeMultiply(frameDuration, multiplier: Int32(index))
             ) else {
                 throw writer.error ?? NSError(
                     domain: "TaptionEncoderTests",

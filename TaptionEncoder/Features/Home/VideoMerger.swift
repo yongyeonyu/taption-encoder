@@ -66,6 +66,33 @@ enum VideoMerger {
             ))
     }
 
+    /// The colour description of a clip, as AVVideoComposition wants it. Nil unless all three are tagged.
+    struct ColorTags: Equatable {
+        var primaries: String
+        var transfer: String
+        var matrix: String
+
+        init?(formatDescriptions: [CMFormatDescription]) {
+            guard let description = formatDescriptions.first,
+                  let primaries = CMFormatDescriptionGetExtension(
+                      description, extensionKey: kCMFormatDescriptionExtension_ColorPrimaries) as? String,
+                  let transfer = CMFormatDescriptionGetExtension(
+                      description, extensionKey: kCMFormatDescriptionExtension_TransferFunction) as? String,
+                  let matrix = CMFormatDescriptionGetExtension(
+                      description, extensionKey: kCMFormatDescriptionExtension_YCbCrMatrix) as? String else {
+                return nil
+            }
+            self.primaries = primaries
+            self.transfer = transfer
+            self.matrix = matrix
+        }
+
+        var isHDR: Bool {
+            transfer == (kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG as String)
+                || transfer == (kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ as String)
+        }
+    }
+
     /// Merges `urls` in order into `outputURL`. `progress` gets the export's fraction (0...1).
     /// Cancelling the calling task stops the export and throws `CancellationError`.
     static func merge(
@@ -87,6 +114,7 @@ enum VideoMerger {
         var cursor = CMTime.zero
         var renderSize: CGSize?
         var frameDuration = CMTime(value: 1, timescale: 30)
+        var color: ColorTags?
 
         for url in urls {
             try Task.checkCancellation()
@@ -138,6 +166,7 @@ enum VideoMerger {
             }
 
             if renderSize == nil {
+                color = ColorTags(formatDescriptions: (try? await source.load(.formatDescriptions)) ?? [])
                 renderSize = displaySize(naturalSize: naturalSize, preferredTransform: transform)
                 if frameRate > 0 {
                     frameDuration = CMTime(seconds: 1.0 / Double(frameRate), preferredTimescale: 600_000)
@@ -163,6 +192,13 @@ enum VideoMerger {
         videoComposition.renderSize = renderSize ?? CGSize(width: 1920, height: 1080)
         videoComposition.frameDuration = frameDuration
         videoComposition.instructions = instructions
+        // Without the first clip's colour tags the composition renders in SDR (BT.709), so an HDR recording
+        // would come out flattened. With them, the HEVC preset writes the merged file in the same HDR format.
+        if let color {
+            videoComposition.colorPrimaries = color.primaries
+            videoComposition.colorTransferFunction = color.transfer
+            videoComposition.colorYCbCrMatrix = color.matrix
+        }
 
         guard let session = AVAssetExportSession(
             asset: composition,

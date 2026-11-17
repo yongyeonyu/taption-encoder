@@ -1,0 +1,175 @@
+//
+//  CodecRoutePlannerTests+DeviceRelease.swift
+//  The real-device checks from docs/roadmap.md §2 that a test can make without a person: they need the
+//  device's HEVC encoder, so they are skipped in the simulator. Run them on a phone with
+//    xcodebuild test-without-building -destination 'platform=iOS,id=<UDID>' \
+//      -only-testing:TaptionEncoderTests/CodecRoutePlannerTests/testDevice2997SourceResizedKeepsItsFrameRateAndSync
+//
+
+import AVFoundation
+import CoreMedia
+import XCTest
+@testable import Taption_Encoder
+
+extension CodecRoutePlannerTests {
+    private func hevcTranscode(
+        _ sourceURL: URL,
+        to outputURL: URL,
+        resizeTo: TaptionPixelSize? = nil,
+        keepAudio: Bool
+    ) async throws {
+        _ = try await HW_AppleHEVCCodecAlgorithm.transcode(
+            request: TaptionCodecTranscodeRequest(
+                sourceURL: sourceURL,
+                outputURL: outputURL,
+                route: TaptionCodecRoute(sourceCodec: .h264, outputCodec: .hevc),
+                options: TaptionCodecTranscodeOptions(
+                    outputPolicy: TaptionVideoOutputPolicy(
+                        videoCodec: .hevc,
+                        container: .mp4,
+                        advancedOptions: TaptionAdvancedOutputOptions(
+                            resizeTo: resizeTo,
+                            targetBitrate: 2_000_000
+                        )
+                    ),
+                    preserveAudioWhenPossible: keepAudio
+                )
+            ),
+            progress: { _ in }
+        )
+    }
+
+    /// 29.97 fps (30000/1001) is what most cameras and TV material use, and the iPhone camera cannot record
+    /// it. Changing the size must not round the frame rate to 30, drop or repeat frames, or let the sound drift.
+    func testDevice2997SourceResizedKeepsItsFrameRateAndSync() async throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("Needs a device HEVC encoder.")
+        #else
+        let directory = try makeEvidenceDirectory(named: "ntsc-resize")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("ntsc.mp4")
+        try await writeEvidenceVideo(
+            size: CGSize(width: 1280, height: 720),
+            seconds: 4,
+            fill: .white,
+            to: sourceURL,
+            withPCMAudio: true,
+            frameDuration: CMTime(value: 1001, timescale: 30000)
+        )
+        let sourceTracks = try await AVURLAsset(url: sourceURL).loadTracks(withMediaType: .video)
+        let sourceFPS = try await XCTUnwrap(sourceTracks.first).load(.nominalFrameRate)
+        XCTAssertEqual(Double(sourceFPS), 29.97, accuracy: 0.02)
+
+        let outputURL = directory.appendingPathComponent("ntsc-640.mp4")
+        try await hevcTranscode(sourceURL, to: outputURL, resizeTo: TaptionPixelSize(width: 640, height: 360),
+                                keepAudio: true)
+
+        let output = AVURLAsset(url: outputURL)
+        let videoTracks = try await output.loadTracks(withMediaType: .video)
+        let audioTracks = try await output.loadTracks(withMediaType: .audio)
+        let video = try XCTUnwrap(videoTracks.first)
+        let audio = try XCTUnwrap(audioTracks.first)
+        let fps = try await video.load(.nominalFrameRate)
+        let size = try await video.load(.naturalSize)
+        let videoDuration = try await video.load(.timeRange).duration.seconds
+        let audioDuration = try await audio.load(.timeRange).duration.seconds
+        let sourceFrames = try await encodedVideoSampleData(at: sourceURL).count
+        let outputFrames = try await encodedVideoSampleData(at: outputURL).count
+        print("NTSC EVIDENCE fps=\(fps) size=\(size) video=\(videoDuration)s audio=\(audioDuration)s frames=\(sourceFrames)->\(outputFrames)")
+
+        XCTAssertEqual(Double(fps), 29.97, accuracy: 0.02, "the frame rate was rounded")
+        XCTAssertEqual(size, CGSize(width: 640, height: 360))
+        XCTAssertEqual(outputFrames, sourceFrames, "frames were dropped or repeated")
+        XCTAssertEqual(videoDuration, audioDuration, accuracy: 0.1, "sound and picture lengths drifted apart")
+        #endif
+    }
+
+    /// A phone records portrait video as landscape pixels plus a 90° rotation tag. The converted file has to
+    /// show upright: either the tag is kept or the pixels are turned, but the displayed shape stays portrait.
+    func testDeviceRotatedPortraitRecordingStaysUpright() async throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("Needs a device HEVC encoder.")
+        #else
+        let directory = try makeEvidenceDirectory(named: "portrait-3gp")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let rotate90 = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 360, ty: 0)
+        for name in ["portrait.3gp", "portrait.mov"] {
+            let sourceURL = directory.appendingPathComponent(name)
+            try await writeEvidenceVideo(
+                size: CGSize(width: 640, height: 360),
+                seconds: 1,
+                fill: .white,
+                to: sourceURL,
+                transform: rotate90
+            )
+            let source = try await AVFoundationMediaInspector().inspectVideo(at: sourceURL)
+            XCTAssertEqual(source.videoTrack?.displaySize, TaptionPixelSize(width: 360, height: 640), name)
+
+            let outputURL = directory.appendingPathComponent("\(name)-out.mp4")
+            try await hevcTranscode(sourceURL, to: outputURL, keepAudio: false)
+            let output = try await AVFoundationMediaInspector().inspectVideo(at: outputURL)
+            print("ROTATION EVIDENCE \(name) display=\(String(describing: output.videoTrack?.displaySize))")
+            XCTAssertEqual(output.videoTrack?.displaySize, TaptionPixelSize(width: 360, height: 640),
+                           "\(name) lost its rotation")
+        }
+        #endif
+    }
+
+    /// Merging two HDR (HLG) recordings has to give an HDR file, not a flattened SDR one.
+    func testDeviceMergeOfHDRClipsStaysHDR() async throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("Needs a device HEVC 10-bit encoder.")
+        #else
+        let directory = try makeEvidenceDirectory(named: "merge-hdr")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let first = directory.appendingPathComponent("hlg-1.mp4")
+        let second = directory.appendingPathComponent("hlg-2.mp4")
+        try await writeHLGEvidenceVideo(size: CGSize(width: 640, height: 360), seconds: 1, to: first)
+        try await writeHLGEvidenceVideo(size: CGSize(width: 640, height: 360), seconds: 1, to: second)
+        let merged = VideoMerger.outputURL(firstClip: first, directory: directory)
+
+        try await VideoMerger.merge(urls: [first, second], to: merged, progress: { _ in })
+
+        let asset = try await AVFoundationMediaInspector().inspectVideo(at: merged)
+        let color = try XCTUnwrap(asset.videoTrack?.color)
+        print("MERGE HDR EVIDENCE transfer=\(color.transfer) primaries=\(color.primaries) bits=\(String(describing: color.bitDepth))")
+        XCTAssertEqual(color.transfer, .hlg)
+        XCTAssertEqual(color.primaries, .bt2020)
+        XCTAssertTrue(color.isHDR)
+        XCTAssertEqual(asset.duration ?? 0, 2, accuracy: 0.15)
+        #endif
+    }
+
+    /// Two ordinary phone clips of different shapes merge on the device's own encoder.
+    func testDeviceMergeOfLandscapeAndPortraitClips() async throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("Covered on the simulator by testVideoMergerJoinsClipsInOrderAtTheFirstClipsSize.")
+        #else
+        let directory = try makeEvidenceDirectory(named: "merge-shapes")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let landscape = directory.appendingPathComponent("landscape.mov")
+        let portrait = directory.appendingPathComponent("portrait.mov")
+        try await writeEvidenceVideo(size: CGSize(width: 1920, height: 1080), seconds: 2, fill: .white,
+                                     to: landscape, withPCMAudio: true,
+                                     frameDuration: CMTime(value: 1001, timescale: 30000))
+        try await writeEvidenceVideo(size: CGSize(width: 1920, height: 1080), seconds: 1, fill: .noise,
+                                     to: portrait, withPCMAudio: true,
+                                     transform: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 1080, ty: 0))
+        let merged = VideoMerger.outputURL(firstClip: landscape, directory: directory)
+        try await VideoMerger.merge(urls: [landscape, portrait], to: merged, progress: { _ in })
+
+        let asset = AVURLAsset(url: merged)
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        let video = try XCTUnwrap(videoTracks.first)
+        let size = try await video.load(.naturalSize)
+        let fps = try await video.load(.nominalFrameRate)
+        let duration = try await asset.load(.duration).seconds
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+        print("MERGE SHAPES EVIDENCE size=\(size) fps=\(fps) duration=\(duration) audio=\(audioTracks.count)")
+        XCTAssertEqual(size, CGSize(width: 1920, height: 1080))
+        XCTAssertEqual(duration, 3, accuracy: 0.15)
+        XCTAssertEqual(Double(fps), 29.97, accuracy: 0.1)
+        XCTAssertEqual(audioTracks.count, 1)
+        #endif
+    }
+}
