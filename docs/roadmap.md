@@ -13,11 +13,11 @@ These are the owner's to do or decide; nothing here is for an AI session to do u
 
 | # | What | Notes |
 |---|---|---|
-| 1 | **Business registration and the app-name change** | Do not submit for review before both are done. The registration certificate was uploaded to App Store Connect on 2026-11-18; the name has not changed yet. The bundle id stays `com.taption.encoder` (decided 2026-11-18): it cannot change on a record that is already for sale, and a new id would mean a new app with no downloads, reviews or purchases carried over |
+| 1 | **Business registration** | The certificate was uploaded to App Store Connect on 2026-11-18; Apple's review has to finish. The app name stays **BOKKI Encoder** and the bundle id stays `com.taption.encoder` (both decided 2026-11-18; the id cannot change on a record already for sale) |
 | 2 | **App Privacy label** in App Store Connect (web) | Other Diagnostic Data, used for App Functionality, not linked to the user, not used for tracking. This declares the PostHog error and warning logs |
-| 3 | **Paid Applications agreement** | Depends on #1. The four in-app purchases cannot be sold without it |
+| 3 | **Paid Applications agreement** | Needs #1 to be approved; check that it shows Active under Agreements, Tax and Banking. The four in-app purchases cannot be sold without it |
 | 4 | **Real-device check of the latest build** | List in §2 |
-| 5 | **OK to submit** | Attach the latest build and the four in-app purchases to the 1.1.15 submission (`release.md` §7, §9). Checked 2026-11-18: the 1.1.15 record still has build 60 attached (63 is processed and valid), and the four purchases are `READY_TO_SUBMIT`. Swap the build together with the name change |
+| 5 | **OK to submit** | Attach the latest build and the four in-app purchases to the 1.1.15 submission (`release.md` §7, §9). Checked 2026-11-18: the 1.1.15 record still has build 60 attached (63 is processed and valid), and the four purchases are `READY_TO_SUBMIT`. The build has to be swapped, and the copyright line, which holds an account id instead of `© 2026 BOKKIYAW`, corrected, before submitting |
 
 ### Seller name stays the owner's
 
@@ -25,18 +25,15 @@ Decided 2026-11-18: the owner is a sole proprietor, so Apple keeps the account a
 App Store seller name stays the owner's legal personal name. A company name as seller needs an organization
 account (a legal entity with a D-U-N-S number), which does not apply. No account conversion, app transfer or
 team-id change is planned; the team id in the project and the API key stay as they are. What does carry
-the BOKKIYAW brand is the app name, the copyright line (`© 2026 BOKKIYAW`), the metadata and the homepage.
+the BOKKIYAW brand is the copyright line (`© 2026 BOKKIYAW`), the metadata and the homepage.
 
-### After the name change
+### Fix in the record before submitting
 
-Everything that shows the name has to be redone, and the screenshots carry it in their frames:
+- the 1.1.15 build: 60 is attached, the latest is valid (an App Store Connect edit; needs the owner's OK)
+- the copyright line: `© 2026 BOKKIYAW` (same)
 
-- App Store Connect app name and the copyright line (`© 2026 BOKKIYAW`)
-- What's New and review notes (all locales that have them: en, ko, zh-Hans, ja)
-- the header and search-result creative, and all 18 locales of screenshots
-  (`release.md` §8; recompose with the scripts, then re-upload)
-- the product, support, privacy and licence pages on the homepage (a separate repository; the support
-  address is `bokki@bokkiyaw.com`)
+The name does not change, so the screenshots, header creative and What's New stay as they are. The homepage
+pages (a separate repository; the support address is `bokki@bokkiyaw.com`) should carry the same brand.
 
 ---
 
@@ -122,8 +119,7 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 
 ## 5. App Store assets
 
-All of this waits for the name change, which redoes every screenshot and header anyway (§1); build the
-missing pieces in that same pass rather than twice.
+None of this blocks the 1.1.15 submission; it can be done at any time.
 
 - iPad **landscape** screenshots were not captured; the iPad sets hold five portrait images only.
 - The iPhone Duo set exists only for en-US and ko.
