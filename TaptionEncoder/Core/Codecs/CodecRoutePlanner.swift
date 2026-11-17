@@ -81,6 +81,10 @@ struct TaptionCodecHardwareSupportProfile: Codable, Equatable, Identifiable {
         hardwareEncodeCodecs.contains(codec)
     }
 
+    /// The device's codecs cannot change while the app runs, and the probe makes about 21 VideoToolbox queries,
+    /// so route selection reads this once-initialised copy instead of probing on every call.
+    static let cachedCurrentDevice: TaptionCodecHardwareSupportProfile = currentDevice()
+
     static func currentDevice(
         probeSize: TaptionPixelSize = HW_CodecCapabilityProbe.defaultProbeSize
     ) -> TaptionCodecHardwareSupportProfile {
@@ -174,7 +178,7 @@ enum TaptionCodecRoutePlanner {
         requestedMode: TaptionEncoderMode = .automatic,
         hardwareSupport: TaptionCodecHardwareSupportProfile? = nil
     ) -> TaptionCodecRouteSelection {
-        let hardwareSupport = hardwareSupport ?? .currentDevice()
+        let hardwareSupport = hardwareSupport ?? .cachedCurrentDevice
         let route = TaptionCodecRoute(
             sourceCodec: sourceCodec,
             outputCodec: outputCodec
