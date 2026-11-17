@@ -192,6 +192,9 @@ struct TaptionEncoderApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var scenePhase
     @State private var hasSeenActiveScene = false
+    /// True once the scene has really been in the background since it was last active. Control Center,
+    /// system alerts and Face ID only bounce through `.inactive`, and must not trigger an app-open ad.
+    @State private var returningFromBackground = false
 
     init() {
         AppLogger.configure()
@@ -218,14 +221,23 @@ struct TaptionEncoderApp: App {
                 category: .app,
                 metadata: ["phase": "\(newPhase)"]
             )
+            if newPhase == .background {
+                returningFromBackground = true
+            }
             guard newPhase == .active else {
                 return
             }
+            let cameFromBackground = returningFromBackground
+            returningFromBackground = false
             Task {
                 await AdMobBootstrapper.refreshOnActive()
                 guard hasSeenActiveScene else {
                     hasSeenActiveScene = true
                     AppLogger.info("App open ad skipped for initial active scene", category: .ads)
+                    return
+                }
+                guard cameFromBackground else {
+                    AppLogger.info("App open ad skipped: scene was only inactive", category: .ads)
                     return
                 }
                 await AdMobBootstrapper.showAppOpenAdIfAvailable()
