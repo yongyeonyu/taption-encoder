@@ -52,7 +52,26 @@ struct AVFoundationMediaInspector: MediaInspecting {
                 fingerprint: fingerprint(for: url)
             )
             if shouldFallbackToSoftwareInspection(for: url, inspectedAsset: inspectedAsset) {
-                let softwareAsset = try await SW_VLCMediaInspector().inspectVideo(at: url)
+                let hasKnownVideo = inspectedAsset.videoTrack.map { $0.codec != .unknown } ?? false
+                let softwareAsset: TaptionVideoAsset
+                do {
+                    softwareAsset = try await SW_VLCMediaInspector().inspectVideo(at: url)
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    // The probe only looked for audio the container reader missed. A failure there must not
+                    // throw away a good AVFoundation result for a file whose video is already understood.
+                    if hasKnownVideo { return inspectedAsset }
+                    throw error
+                }
+                if hasKnownVideo, softwareAsset.videoTrack != nil {
+                    // Keep AVFoundation's rotation, colour and sizes (the VLC path reports none of them) and
+                    // take only the tracks it could not read.
+                    var keptAsset = inspectedAsset
+                    if keptAsset.audioTracks.isEmpty { keptAsset.audioTracks = softwareAsset.audioTracks }
+                    if keptAsset.duration == nil { keptAsset.duration = softwareAsset.duration }
+                    return keptAsset
+                }
                 return mergedSoftwareAsset(
                     softwareAsset,
                     fallbackAudioTracks: inspectedAsset.audioTracks,
@@ -123,7 +142,7 @@ struct AVFoundationMediaInspector: MediaInspecting {
                 height: Int(normalizedDisplaySize.height.rounded())
             ),
             nominalFrameRate: frameRate(from: nominalFrameRate),
-            estimatedBitrate: estimatedDataRate > 0 ? Int(estimatedDataRate) : nil,
+            estimatedBitrate: Self.safeBitrate(estimatedDataRate),
             color: colorDescription(from: formatDescriptions),
             rotationDegrees: rotationDegrees(from: preferredTransform)
         )
@@ -132,7 +151,7 @@ struct AVFoundationMediaInspector: MediaInspecting {
     private func inspectAudioTrack(_ track: AVAssetTrack) async throws -> TaptionAudioTrackInfo {
         let estimatedDataRate = try await track.load(.estimatedDataRate)
         let formatDescriptions = try await track.load(.formatDescriptions)
-        let estimatedBitrate = estimatedDataRate > 0 ? Int(estimatedDataRate) : nil
+        let estimatedBitrate = Self.safeBitrate(estimatedDataRate)
         return TaptionAudioFormatDescriptionParser.trackInfo(
             from: formatDescriptions,
             estimatedBitrate: estimatedBitrate
@@ -290,11 +309,21 @@ struct AVFoundationMediaInspector: MediaInspecting {
         TaptionVideoColorDescriptionProbe.colorDescription(from: descriptions)
     }
 
+    /// `Int(Float)` traps on +inf and on values beyond `Int.max`; a malformed file can report either.
+    private static func safeBitrate(_ value: Float) -> Int? {
+        guard value.isFinite, value > 0, value < 1e12 else {
+            return nil
+        }
+        return Int(value)
+    }
+
     private func frameRate(from value: Float) -> TaptionRationalFrameRate? {
         guard value.isFinite, value > 0 else {
             return nil
         }
-        let scaled = Int((Double(value) * 1000).rounded())
+        guard let scaled = Int(exactly: (Double(value) * 1000).rounded()) else {
+            return nil
+        }
         return TaptionRationalFrameRate(numerator: scaled, denominator: 1000)
     }
 
