@@ -67,10 +67,11 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
         activePlanIDs.insert(plan.id)
 
         var taskID: UIBackgroundTaskIdentifier = .invalid
+        // The expiration handler is main-actor isolated, so end the task before it returns. A hop
+        // through a new Task would let UIKit suspend the app (and watchdog-kill it) before the
+        // task is ended.
         taskID = application.beginBackgroundTask(withName: "Taption Encoding") { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.expireBackgroundTask(planID: plan.id)
-            }
+            self?.expireBackgroundTask(planID: plan.id)
         }
 
         guard taskID != .invalid else {
