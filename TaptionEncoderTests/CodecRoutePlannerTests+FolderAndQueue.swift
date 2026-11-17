@@ -1968,17 +1968,19 @@ extension CodecRoutePlannerTests {
     }
 
     @MainActor
-    func testSingleSavedVideoCardCanBeCheckedAndDeleted() async throws {
+    func testSingleSavedVideoCardCanBePlayedCheckedAndDeleted() async throws {
         let directoryURL = temporaryDirectoryURL()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         let sourceURL = directoryURL.appendingPathComponent("source.mp4")
         try Data("source".utf8).write(to: sourceURL)
+        let ads = RecordingSessionEndAdProvider()
         let viewModel = HomeViewModel(
             environment: makeHomeViewModelTestEnvironment(
                 pendingSaveStore: FakePendingSaveStore(),
                 mediaInspector: StubMediaInspector(asset: makeAsset(sourceCodec: .h264)),
                 encoderService: ImmediateEncoderService(outputData: Data("encoded".utf8)),
+                sessionEndAdProvider: ads,
                 starWalletStore: FakeStarWalletStore(snapshot: makeStarWalletSnapshot(balance: 10))
             )
         )
@@ -1990,6 +1992,25 @@ extension CodecRoutePlannerTests {
         try await waitForCompletedSave(in: viewModel, timeout: 5)
         let card = try XCTUnwrap(viewModel.fileCardSnapshots.first)
         XCTAssertEqual(card.statusText, "Save Complete")
+        // Keyed by the source like a queue row, named after the saved file.
+        XCTAssertEqual(card.id, sourceURL.absoluteString)
+        XCTAssertNotEqual(card.fileName, "source.mp4")
+
+        // A free save is followed by the session-end ad.
+        var adReasons: [SessionEndAdReason] = []
+        for _ in 0..<60 where !adReasons.contains(.completedSave) {
+            try await Task.sleep(nanoseconds: 50_000_000)
+            adReasons = await ads.recordedReasons()
+        }
+        XCTAssertEqual(adReasons, [.completedSave])
+
+        // Play and tap both open the source again.
+        viewModel.openPreviewForFileCard(id: card.id)
+        try await waitForCondition(timeout: 3) { viewModel.activePreview?.sourceURL == sourceURL }
+        viewModel.dismissPreview()
+        viewModel.selectFileCard(id: card.id)
+        try await waitForCondition(timeout: 3) { viewModel.activePreview?.sourceURL == sourceURL }
+        viewModel.dismissPreview()
 
         viewModel.tapQueueFileCheckbox(id: card.id)
         XCTAssertEqual(viewModel.fileCardSnapshots.first?.isMultiSelected, true)

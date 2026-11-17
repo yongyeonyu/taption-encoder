@@ -2225,6 +2225,16 @@ final class HomeViewModel: ObservableObject {
     func selectFileCard(id: String) {
         guard var batch = folderBatch,
               let selectedURL = batch.fileURLs.first(where: { $0.absoluteString == id }) else {
+            // A finished list has nothing left to prepare: a tap clears the checks, or plays the row.
+            if case .completed = state, lastBatchFileCards.contains(where: { $0.id == id }) {
+                if lastBatchFileCards.contains(where: \.isMultiSelected) {
+                    for index in lastBatchFileCards.indices { lastBatchFileCards[index].isMultiSelected = false }
+                    objectWillChange.send()
+                } else {
+                    openPreviewForFileCard(id: id)
+                }
+                return
+            }
             if !standaloneSelectedQueueIDs.isEmpty {
                 standaloneSelectedQueueIDs.removeAll()
                 objectWillChange.send()
@@ -4823,6 +4833,7 @@ final class HomeViewModel: ObservableObject {
 
         let displayName = completedOutputURL.lastPathComponent
         let destination = destinationDescription(for: job.state)
+        keepFinishedSingleVideoRow(savedName: displayName)
         state = .completed(SavedOutput(
             displayName: displayName,
             destinationDescription: destination,
@@ -4837,6 +4848,39 @@ final class HomeViewModel: ObservableObject {
         endEncodingActivity(statusText: "Save Complete", fractionCompleted: 1)
         stopSecurityScopedAccess()
         activeTask = nil
+        // A save the user just watched a rewarded ad for is not followed by another full-screen ad.
+        if !job.state.requiresRewardedAd {
+            requestSessionEndAd(reason: .completedSave)
+        }
+    }
+
+    /// A single saved video stays on Home as a one-row finished list, keyed by its source like every
+    /// queue row, so tapping, playing, checking and deleting it work as they do after a batch. Its
+    /// name is the saved file's. Without a prepared source (a save restored after relaunch) the plain
+    /// completed card is shown instead.
+    private func keepFinishedSingleVideoRow(savedName: String) {
+        guard folderBatch == nil, let review = currentReview else { return }
+        let url = review.source.url
+        lastBatchFileCards = [EncodingFileCardSnapshot(
+            id: url.absoluteString,
+            fileName: savedName,
+            sourceKind: review.source.kind,
+            thumbnailSourceURL: url,
+            videoInfo: review.videoInfo,
+            statusText: "Save Complete",
+            detailText: nil,
+            progress: completedProgressSnapshot(label: "Save Complete"),
+            isActive: false,
+            isSelected: true,
+            isEnabled: true,
+            isPreviewable: isPreviewableInCurrentBuild(asset: review.job.asset)
+        )]
+        var context = singleFilePreviewContext ?? SingleFilePreviewContext(
+            initialURL: url, fileURLs: [url], queuedURLs: [])
+        if singleFilePreviewContext == nil { context.sourceKind = review.source.kind }
+        if !context.fileURLs.contains(url) { context.fileURLs.append(url) }
+        context.queuedURLs = []
+        finishedBatchPreview = (context, securityScopedAccess.urls)
     }
 
     private func completeBackgroundSaveLease(planID: UUID) async {
@@ -5269,6 +5313,8 @@ final class HomeViewModel: ObservableObject {
         stopSecurityScopedAccess()
         if batch.failedCount > 0 {
             requestSessionEndAd(reason: .failedEncoding)
+        } else if batch.completedCount > 0, pendingSaveQueue.isEmpty {
+            requestSessionEndAd(reason: .completedSave)
         }
     }
 
