@@ -14,10 +14,9 @@ These are the owner's to do or decide; nothing here is for an AI session to do u
 | # | What | Notes |
 |---|---|---|
 | 1 | **Business registration** | The certificate was uploaded to App Store Connect on 2026-11-18; Apple's review has to finish. The app name stays **BOKKI Encoder** and the bundle id stays `com.taption.encoder` (both decided 2026-11-18; the id cannot change on a record already for sale) |
-| 2 | **App Privacy label** in App Store Connect (web) | Other Diagnostic Data, used for App Functionality, not linked to the user, not used for tracking. This declares the PostHog error and warning logs |
-| 3 | **Paid Applications agreement** | Needs #1 to be approved; check that it shows Active under Agreements, Tax and Banking. The four in-app purchases cannot be sold without it |
-| 4 | **Real-device check of the latest build** | List in §2 |
-| 5 | **OK to submit** | Attach the latest build and the four in-app purchases to the 1.1.15 submission (`release.md` §7, §9). Checked 2026-11-18: the 1.1.15 record still has build 60 attached (63 is processed and valid), and the four purchases are `READY_TO_SUBMIT`. The build has to be swapped, before submitting. The copyright line was corrected to `© 2026 BOKKIYAW` on 2026-11-18 |
+| 2 | **Paid Applications agreement** | Needs #1 to be approved; check that it shows Active under Agreements, Tax and Banking. The four in-app purchases cannot be sold without it |
+| 3 | **Real-device check of the latest build** | List in §2 |
+| 4 | **OK to submit** | Attach the latest build and the four in-app purchases to the 1.1.15 submission (`release.md` §7, §9). Checked 2026-11-18: the 1.1.15 record still has build 60 attached (63 is processed and valid), and the four purchases are `READY_TO_SUBMIT`. The build has to be swapped, before submitting. The copyright line was corrected to `© 2026 BOKKIYAW` on 2026-11-18. The App Privacy label is published and the four purchases are set for sale in all 175 territories with review screenshots (checked in the web UI on 2026-11-18). The review notes still mention build 61; update them together with the build swap |
 
 ### Seller name stays the owner's
 

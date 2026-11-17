@@ -1807,10 +1807,6 @@ final class HomeViewModel: ObservableObject {
 
         if var batch = folderBatch,
            let selectedURL = queueURL(for: id, in: batch) {
-            if batch.itemStates[selectedURL]?.isStarLimited == true {
-                offerAdForStarLimitedSelection(url: selectedURL)
-                return
-            }
             if batch.multiSelectedURLs.contains(selectedURL) {
                 batch.multiSelectedURLs.remove(selectedURL)
             } else {
@@ -3073,6 +3069,19 @@ final class HomeViewModel: ObservableObject {
         )
         multiFileEncodingPrompt = nil
         multiFileMergeUnavailableAlert = MultiFileMergeUnavailableAlert()
+    }
+
+    /// The checkbox on a row. A video the Stars do not cover cannot be converted yet, so its checkbox offers
+    /// an ad for a Star instead of checking it; every other row toggles as `toggleQueueFileSelection` does.
+    /// (Starred-out rows stay selectable through `toggleQueueFileSelection` for delete and move.)
+    func tapQueueFileCheckbox(id: String) {
+        if let batch = folderBatch,
+           let url = queueURL(for: id, in: batch),
+           batch.itemStates[url]?.isStarLimited == true {
+            offerAdForStarLimitedSelection(url: url)
+            return
+        }
+        toggleQueueFileSelection(id: id)
     }
 
     private func offerAdForStarLimitedSelection(url: URL) {

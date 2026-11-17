@@ -1749,9 +1749,9 @@ extension CodecRoutePlannerTests {
         try await waitForCondition(timeout: 5) { viewModel.rewardedAdState == .ready }
 
         // Two Stars cover a and b; c and d are "Need Stars".
-        viewModel.toggleQueueFileSelection(id: fileURLs[0].absoluteString)
-        viewModel.toggleQueueFileSelection(id: fileURLs[1].absoluteString)
-        viewModel.toggleQueueFileSelection(id: fileURLs[2].absoluteString)
+        viewModel.tapQueueFileCheckbox(id: fileURLs[0].absoluteString)
+        viewModel.tapQueueFileCheckbox(id: fileURLs[1].absoluteString)
+        viewModel.tapQueueFileCheckbox(id: fileURLs[2].absoluteString)
 
         let prompt = try XCTUnwrap(viewModel.starLimitedSelectionPrompt)
         XCTAssertEqual(prompt.fileName, "c.mp4")

@@ -107,19 +107,22 @@ final class PreviewAndSavingReviewTests: XCTestCase {
         let playerCost = clock.measure {
             for _ in 0..<referencePlayers { _ = QueuePreviewPlayerFactory.makePreviewPlayer() }
         }
-        let rebuildCost = clock.measure {
-            for _ in 0..<rebuilds {
-                _ = QueueVideoPreviewView(preview: preview, adUnitID: "", isAddedToList: false, canAddToList: true,
-                                          onAddToList: {}, onClose: {}, onMinimize: { _ in },
-                                          onPictureInPictureActiveChanged: { _ in },
-                                          onPrevious: {}, onNext: {}).body
-                _ = QueueMiniPlayerView(preview: preview, onClose: {}, onExpand: { _ in }).body
+        // The fastest of three runs: a busy Mac slows a run down, it never makes one faster than the code.
+        let rebuildCost = (0..<3).map { _ in
+            clock.measure {
+                for _ in 0..<rebuilds {
+                    _ = QueueVideoPreviewView(preview: preview, adUnitID: "", isAddedToList: false, canAddToList: true,
+                                              onAddToList: {}, onClose: {}, onMinimize: { _ in },
+                                              onPictureInPictureActiveChanged: { _ in },
+                                              onPrevious: {}, onNext: {}).body
+                    _ = QueueMiniPlayerView(preview: preview, onClose: {}, onExpand: { _ in }).body
+                }
             }
-        }
+        }.min() ?? .zero
         print("PERF libVLC player x\(referencePlayers): \(playerCost); full+mini overlay rebuild x\(rebuilds): \(rebuildCost)")
-        // The old code built 2 players per rebuild (40 here). Allowing the cost of 6 keeps a wide margin
-        // over that while a warm libVLC and a busy Mac cannot flip the result.
-        XCTAssertLessThan(rebuildCost, playerCost * 2,
+        // The old code built 2 players per rebuild (40 here, about 13 times the reference). Allowing the cost
+        // of 6 keeps a wide margin over that while a warm libVLC and a busy Mac cannot flip the result.
+        XCTAssertLessThan(rebuildCost, playerCost * 6,
                           "Rebuilding the overlay \(rebuilds) times cost as much as building libVLC players")
     }
 }

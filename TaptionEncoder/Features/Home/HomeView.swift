@@ -515,7 +515,7 @@ struct HomeView: View {
             ),
             onSelect: { viewModel.selectFileCard(id: $0) },
             onPlay: { viewModel.openPreviewForFileCard(id: $0) },
-            onToggleSelection: { viewModel.toggleQueueFileSelection(id: $0) },
+            onToggleSelection: { viewModel.tapQueueFileCheckbox(id: $0) },
             onDelete: { viewModel.deleteQueueFile(id: $0) },
             onMove: { draggedID, targetID in
                 viewModel.moveQueueFiles(draggedID: draggedID, before: targetID)
