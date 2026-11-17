@@ -12,9 +12,16 @@ enum QueuePreviewSurfaceGesturePolicy {
               translation.width.isFinite, translation.height.isFinite,
               abs(translation.height) >= 18,
               abs(translation.height) > abs(translation.width) * 1.2 else { return nil }
-        if start.x < size.width / 3 { return .brightness }
-        if start.x > size.width * 2 / 3 { return .volume }
+        let edge = edgeWidth(for: size)
+        if start.x < edge { return .brightness }
+        if start.x > size.width - edge { return .volume }
         return .close
+    }
+
+    /// Brightness and volume live in a strip along each side; the wide middle closes the player, so a
+    /// swipe down anywhere over the picture's centre dismisses it.
+    static func edgeWidth(for size: CGSize) -> CGFloat {
+        min(max(size.width * 0.15, 56), size.width / 3)
     }
 
     static func shouldClose(translation: CGSize, size: CGSize) -> Bool {

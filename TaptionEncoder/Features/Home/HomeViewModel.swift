@@ -891,6 +891,7 @@ final class HomeViewModel: ObservableObject {
                 progress: completedProgressSnapshot(label: "Save Complete"),
                 isActive: false,
                 isSelected: true,
+                isMultiSelected: standaloneSelectedQueueIDs.contains(output.displayName),
                 isEnabled: true
             )]
         case .failed(let error):
@@ -1825,6 +1826,16 @@ final class HomeViewModel: ObservableObject {
             return
         }
 
+        if case .completed = state, folderBatch == nil,
+           let index = lastBatchFileCards.firstIndex(where: { $0.id == id }) {
+            lastBatchFileCards[index].isMultiSelected.toggle()
+            objectWillChange.send()
+            AppLogger.info("Finished list row selection toggled", category: .ui, metadata: [
+                "selectedCount": "\(lastBatchFileCards.filter(\.isMultiSelected).count)"
+            ])
+            return
+        }
+
         guard standaloneQueueMatches(id: id) else {
             AppLogger.warning("Queue selection ignored because item was not found", category: .ui)
             return
@@ -1919,9 +1930,10 @@ final class HomeViewModel: ObservableObject {
 
         if let batch = folderBatch,
            let targetURL = queueURL(for: id, in: batch) {
-            let deleteURLs = batch.multiSelectedURLs.isEmpty
-                ? [targetURL]
-                : batch.fileURLs.filter { batch.multiSelectedURLs.contains($0) }
+            // Deleting a checked row deletes every checked row; an unchecked row goes on its own.
+            let deleteURLs = batch.multiSelectedURLs.contains(targetURL)
+                ? batch.fileURLs.filter { batch.multiSelectedURLs.contains($0) }
+                : [targetURL]
             deleteQueueURLs(deleteURLs)
             return
         }
@@ -1952,10 +1964,13 @@ final class HomeViewModel: ObservableObject {
               lastBatchFileCards.contains(where: { $0.id == id }) else {
             return false
         }
-        AppLogger.info("Finished list row removed", category: .ui)
-        lastBatchFileCards.removeAll { $0.id == id }
+        let removedIDs: Set<String> = lastBatchFileCards.first { $0.id == id }?.isMultiSelected == true
+            ? Set(lastBatchFileCards.filter(\.isMultiSelected).map(\.id))
+            : [id]
+        AppLogger.info("Finished list rows removed", category: .ui, metadata: ["count": "\(removedIDs.count)"])
+        lastBatchFileCards.removeAll { removedIDs.contains($0.id) }
         if var finished = finishedBatchPreview {
-            finished.context.fileURLs.removeAll { $0.absoluteString == id }
+            finished.context.fileURLs.removeAll { removedIDs.contains($0.absoluteString) }
             finishedBatchPreview = finished.context.fileURLs.isEmpty ? nil : finished
         }
         if lastBatchFileCards.isEmpty {
@@ -5965,6 +5980,10 @@ final class HomeViewModel: ObservableObject {
     }
 
     private func standaloneQueueMatches(id: String) -> Bool {
+        // A single saved video's card is named after the saved file; nothing is left to prepare.
+        if case .completed(let output) = state, folderBatch == nil, lastBatchFileCards.isEmpty {
+            return id == output.displayName
+        }
         guard let review = currentReview ?? state.preparedEncodingReview else {
             return false
         }

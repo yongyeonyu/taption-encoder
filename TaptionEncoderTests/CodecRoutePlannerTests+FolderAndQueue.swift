@@ -1936,6 +1936,96 @@ extension CodecRoutePlannerTests {
     }
 
     @MainActor
+    func testFinishedListCheckedRowsAreDeletedTogether() async throws {
+        let directoryURL = temporaryDirectoryURL()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let fileURLs = ["a.mp4", "b.mp4", "c.mp4"].map { directoryURL.appendingPathComponent($0) }
+        for url in fileURLs { try Data("source".utf8).write(to: url) }
+        let viewModel = HomeViewModel(
+            environment: makeHomeViewModelTestEnvironment(
+                pendingSaveStore: FakePendingSaveStore(),
+                mediaInspector: StubMediaInspector(asset: makeAsset(sourceCodec: .h264)),
+                encoderService: ImmediateEncoderService(outputData: Data("encoded".utf8)),
+                starWalletStore: FakeStarWalletStore(snapshot: makeStarWalletSnapshot(balance: 10))
+            )
+        )
+        defer { viewModel.reset() }
+        await viewModel.refreshStarsIfNeeded()
+        viewModel.startFilesFlow(urls: fileURLs)
+        try await waitForReadyToStartState(in: viewModel)
+        viewModel.startPreparedEncoding()
+        try await chooseFolderForPendingSaveDestination(in: viewModel)
+        try await waitForCompletedSave(in: viewModel, timeout: 5)
+        XCTAssertEqual(viewModel.fileCardSnapshots.map(\.fileName), ["a.mp4", "b.mp4", "c.mp4"])
+
+        viewModel.toggleQueueFileSelection(id: fileURLs[0].absoluteString)
+        viewModel.toggleQueueFileSelection(id: fileURLs[2].absoluteString)
+        XCTAssertEqual(viewModel.fileCardSnapshots.filter(\.isMultiSelected).map(\.fileName), ["a.mp4", "c.mp4"])
+
+        viewModel.deleteQueueFile(id: fileURLs[2].absoluteString)
+        XCTAssertEqual(viewModel.fileCardSnapshots.map(\.fileName), ["b.mp4"])
+    }
+
+    @MainActor
+    func testSingleSavedVideoCardCanBeCheckedAndDeleted() async throws {
+        let directoryURL = temporaryDirectoryURL()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let sourceURL = directoryURL.appendingPathComponent("source.mp4")
+        try Data("source".utf8).write(to: sourceURL)
+        let viewModel = HomeViewModel(
+            environment: makeHomeViewModelTestEnvironment(
+                pendingSaveStore: FakePendingSaveStore(),
+                mediaInspector: StubMediaInspector(asset: makeAsset(sourceCodec: .h264)),
+                encoderService: ImmediateEncoderService(outputData: Data("encoded".utf8)),
+                starWalletStore: FakeStarWalletStore(snapshot: makeStarWalletSnapshot(balance: 10))
+            )
+        )
+        defer { viewModel.reset() }
+        await viewModel.refreshStarsIfNeeded()
+        viewModel.startFilesFlow(url: sourceURL)
+        try await waitForReadyToStartState(in: viewModel)
+        viewModel.startPreparedEncoding()
+        try await waitForCompletedSave(in: viewModel, timeout: 5)
+        let card = try XCTUnwrap(viewModel.fileCardSnapshots.first)
+        XCTAssertEqual(card.statusText, "Save Complete")
+
+        viewModel.tapQueueFileCheckbox(id: card.id)
+        XCTAssertEqual(viewModel.fileCardSnapshots.first?.isMultiSelected, true)
+        viewModel.tapQueueFileCheckbox(id: card.id)
+        XCTAssertEqual(viewModel.fileCardSnapshots.first?.isMultiSelected, false)
+
+        viewModel.deleteQueueFile(id: card.id)
+        XCTAssertTrue(viewModel.fileCardSnapshots.isEmpty)
+        XCTAssertEqual(viewModel.state, .idle)
+    }
+
+    @MainActor
+    func testDeletingAnUncheckedRowLeavesTheCheckedRows() async throws {
+        let directoryURL = temporaryDirectoryURL()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let fileURLs = ["a.mp4", "b.mp4", "c.mp4"].map { directoryURL.appendingPathComponent($0) }
+        for url in fileURLs { try Data("source".utf8).write(to: url) }
+        let viewModel = HomeViewModel(
+            environment: makeHomeViewModelTestEnvironment(
+                pendingSaveStore: FakePendingSaveStore(),
+                mediaInspector: StubMediaInspector(asset: makeAsset(sourceCodec: .h264))
+            )
+        )
+        viewModel.startFilesFlow(urls: fileURLs)
+        try await waitForReadyToStartState(in: viewModel)
+        viewModel.toggleQueueFileSelection(id: fileURLs[1].absoluteString)
+        viewModel.toggleQueueFileSelection(id: fileURLs[2].absoluteString)
+
+        viewModel.deleteQueueFile(id: fileURLs[0].absoluteString)
+
+        XCTAssertEqual(viewModel.fileCardSnapshots.map(\.fileName), ["b.mp4", "c.mp4"])
+        XCTAssertEqual(viewModel.fileCardSnapshots.filter(\.isMultiSelected).map(\.fileName), ["b.mp4", "c.mp4"])
+    }
+
+    @MainActor
     func testQueueSwipeSelectionAndDeleteSelectedItems() async throws {
         let directoryURL = temporaryDirectoryURL()
         defer {

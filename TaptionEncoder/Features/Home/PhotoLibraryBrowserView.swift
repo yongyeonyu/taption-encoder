@@ -76,42 +76,22 @@ struct PhotoLibraryBrowserView: View {
                 if isLoading { ProgressView("Loading videos…") }
                 else if status == .authorized || status == .limited {
                     ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], spacing: 16) {
+                        // The Photos app's grid: three square tiles a row, edge to edge, hairline gaps,
+                        // the length in the corner and no file names.
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
                             ForEach(videos) { video in
                                 Button {
                                     tap(video)
                                 } label: {
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        PhotoVideoThumbnail(assetID: video.id)
-                                            .frame(height: 110).clipped()
-                                            .background(TaptionTheme.elevatedSurface)
-                                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                                            .overlay(alignment: .topTrailing) {
-                                                if isSelecting {
-                                                    Image(systemName: checkedIDs.contains(video.id) ? "checkmark.circle.fill" : "circle")
-                                                        .font(.title3)
-                                                        .foregroundStyle(checkedIDs.contains(video.id) ? TaptionTheme.accent : Color.white.opacity(0.85))
-                                                        .shadow(radius: 2)
-                                                        .padding(6)
-                                                }
-                                            }
-                                            .overlay {
-                                                if isSelecting, checkedIDs.contains(video.id) {
-                                                    RoundedRectangle(cornerRadius: 8).stroke(TaptionTheme.accent, lineWidth: 3)
-                                                }
-                                            }
-                                        Text(video.fileName).font(.caption).lineLimit(1)
-                                        Text(MediaDisplayFormatting.time(video.duration)).font(.caption2).foregroundStyle(.secondary)
-                                    }
-                                    .foregroundStyle(TaptionTheme.primaryText)
+                                    PhotoVideoTile(video: video, isSelecting: isSelecting,
+                                                   isChecked: checkedIDs.contains(video.id))
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("album.video.\(video.id)")
-                                .accessibilityLabel(video.fileName)
+                                .accessibilityLabel("\(video.fileName), \(MediaDisplayFormatting.time(video.duration))")
                                 .accessibilityAddTraits(isSelecting && checkedIDs.contains(video.id) ? .isSelected : [])
                             }
                         }
-                        .padding()
                         if videos.isEmpty { ContentUnavailableView("No videos", systemImage: "video") }
                         if status == .limited {
                             Text("Showing videos you allowed in Photos.").font(.footnote).foregroundStyle(.secondary).padding()
@@ -192,11 +172,57 @@ struct PhotoLibraryBrowserView: View {
     }
 }
 
+private struct PhotoVideoTile: View {
+    var video: PhotoLibraryVideo
+    var isSelecting: Bool
+    var isChecked: Bool
+
+    var body: some View {
+        // A square that takes the column's width; the thumbnail fills it and never sets the size itself.
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay { PhotoVideoThumbnail(assetID: video.id) }
+            .background(TaptionTheme.elevatedSurface)
+            .clipped()
+            .overlay(alignment: .bottom) {
+                LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 28)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if isSelecting {
+                    Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, isChecked ? Color.accentColor : Color.black.opacity(0.2))
+                        .shadow(radius: 1)
+                        .padding(5)
+                } else {
+                    Text(MediaDisplayFormatting.time(video.duration))
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .shadow(radius: 1)
+                        .padding(.trailing, 5).padding(.bottom, 4)
+                }
+            }
+            .overlay {
+                if isSelecting, isChecked { Color.white.opacity(0.2).allowsHitTesting(false) }
+            }
+            .contentShape(Rectangle())
+    }
+}
+
 private struct PhotoVideoThumbnail: UIViewRepresentable {
     var assetID: String
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIView(context: Context) -> UIImageView {
-        let view = UIImageView(); view.contentMode = .scaleAspectFill; view.clipsToBounds = true; return view
+        let view = UIImageView(); view.contentMode = .scaleAspectFill; view.clipsToBounds = true
+        // Without these the image's own size wins over the tile's and pushes the grid sideways.
+        for axis in [NSLayoutConstraint.Axis.horizontal, .vertical] {
+            view.setContentHuggingPriority(.defaultLow, for: axis)
+            view.setContentCompressionResistancePriority(.defaultLow, for: axis)
+        }
+        return view
     }
     func updateUIView(_ view: UIImageView, context: Context) {
         context.coordinator.load(assetID, into: view)
@@ -210,7 +236,7 @@ private struct PhotoVideoThumbnail: UIViewRepresentable {
             cancel(); id = assetID; view.image = UIImage(systemName: "video")
             guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [assetID], options: nil).firstObject else { return }
             let options = PHImageRequestOptions(); options.isNetworkAccessAllowed = false; options.resizeMode = .fast
-            request = PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: 320, height: 220), contentMode: .aspectFill, options: options) { [weak self, weak view] image, _ in
+            request = PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: 300, height: 300), contentMode: .aspectFill, options: options) { [weak self, weak view] image, _ in
                 DispatchQueue.main.async { guard self?.id == assetID, let image else { return }; view?.image = image }
             }
         }

@@ -280,16 +280,20 @@ final class RefactoringRegressionTests: XCTestCase {
         XCTAssertEqual(QueuePreviewPlaybackMath.horizontalDragPosition(startPosition: 0.5, translation: 10, containerWidth: .infinity), 0.5)
     }
 
-    func testPreviewVerticalGesturesUseThreeStartRegions() {
-        let size = CGSize(width: 300, height: 800)
+    func testPreviewVerticalGesturesUseSideStripsAndAWideMiddle() {
+        // An iPhone-wide player: 15% strips on each side, the middle 70% closes.
+        let size = CGSize(width: 400, height: 800)
         for y in [CGFloat(-100), 100] {
             let drag = CGSize(width: 4, height: y)
-            XCTAssertEqual(QueuePreviewSurfaceGesturePolicy.verticalAction(start: CGPoint(x: 99, y: 400), translation: drag, size: size), .brightness)
-            for x in [CGFloat(100), 150, 200] {
+            XCTAssertEqual(QueuePreviewSurfaceGesturePolicy.verticalAction(start: CGPoint(x: 59, y: 400), translation: drag, size: size), .brightness)
+            for x in [CGFloat(61), 100, 200, 300, 339] {
                 XCTAssertEqual(QueuePreviewSurfaceGesturePolicy.verticalAction(start: CGPoint(x: x, y: 400), translation: drag, size: size), .close)
             }
-            XCTAssertEqual(QueuePreviewSurfaceGesturePolicy.verticalAction(start: CGPoint(x: 201, y: 400), translation: drag, size: size), .volume)
+            XCTAssertEqual(QueuePreviewSurfaceGesturePolicy.verticalAction(start: CGPoint(x: 341, y: 400), translation: drag, size: size), .volume)
         }
+        // Narrow players keep a 56 pt strip; a tiny one never lets the strips cover the middle.
+        XCTAssertEqual(QueuePreviewSurfaceGesturePolicy.edgeWidth(for: CGSize(width: 300, height: 800)), 56)
+        XCTAssertEqual(QueuePreviewSurfaceGesturePolicy.edgeWidth(for: CGSize(width: 120, height: 200)), 40)
     }
 
     func testPreviewBrightnessRestoresTheValueFromBeforeTheFirstSwipe() {
