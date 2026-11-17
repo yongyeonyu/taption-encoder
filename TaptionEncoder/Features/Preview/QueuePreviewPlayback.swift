@@ -358,6 +358,18 @@ enum QueuePreviewPlaybackRoutePlanner {
     }
 }
 
+/// Owns one libVLC player per view identity. SwiftUI re-runs a view struct's initializer on every parent update, so
+/// a `@State` initial value would build (and discard) a libVLC instance and player each time; `@StateObject`
+/// evaluates its autoclosure once.
+@MainActor
+final class QueuePreviewPlayerHolder: ObservableObject {
+    let player: Player
+
+    init() {
+        player = QueuePreviewPlayerFactory.makePreviewPlayer()
+    }
+}
+
 enum QueuePreviewPlayerFactory {
     static let softwareDecodeInstance = makeSoftwareDecodeInstance(applicationName: "BOKKI Encoder Preview")
     static let thumbnailDecodeInstance = makeSoftwareDecodeInstance(applicationName: "BOKKI Encoder Thumbnail")

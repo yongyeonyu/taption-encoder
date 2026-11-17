@@ -462,7 +462,8 @@ private struct VLCQueueVideoPreviewView: View {
     /// native engine. The error message is set as well, so a refused switch still explains itself.
     var onPlaybackUnavailable: () -> Void = {}
 
-    @State private var player = QueuePreviewPlayerFactory.makePreviewPlayer()
+    @StateObject private var playerHolder = QueuePreviewPlayerHolder()
+    private var player: Player { playerHolder.player }
     @State private var playbackLifetime = QueuePreviewPlaybackLifetime()
     @State private var audioSessionInstanceID = UUID()
     @State private var playbackError: String?
@@ -1656,7 +1657,8 @@ private struct VLCQueueMiniPlayerView: View {
     var onExpand: (QueuePreviewPlaybackSnapshot) -> Void
     var onPlaybackUnavailable: () -> Void = {}
 
-    @State private var player = QueuePreviewPlayerFactory.makePreviewPlayer()
+    @StateObject private var playerHolder = QueuePreviewPlayerHolder()
+    private var player: Player { playerHolder.player }
     @State private var playbackLifetime = QueuePreviewPlaybackLifetime()
     @State private var audioSessionInstanceID = UUID()
     @State private var pipController: PiPController?
