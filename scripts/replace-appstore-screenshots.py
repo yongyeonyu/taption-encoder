@@ -113,12 +113,21 @@ def main() -> None:
         print(f"== {locale}")
         set_id = find_set(by_locale[locale], args.display_type, create=True)
         old = existing(set_id)
-        for path in sorted((OUT / locale).glob(f"{args.prefix}-*.png")):
+        new_files = sorted((OUT / locale).glob(f"{args.prefix}-*.png"))
+
+        def delete_old() -> None:
+            for screenshot_id in old:
+                status, payload = asc.call(f"/v1/appScreenshots/{screenshot_id}", "DELETE")
+                if status not in (200, 204):
+                    asc.fail(f"could not delete the old screenshot {screenshot_id}", payload)
+
+        # A set holds at most 10. When old and new cannot coexist, the old ones go first.
+        if len(old) + len(new_files) > 10:
+            delete_old()
+            old = []
+        for path in new_files:
             asc.upload(set_id, path)
-        for screenshot_id in old:
-            status, payload = asc.call(f"/v1/appScreenshots/{screenshot_id}", "DELETE")
-            if status not in (200, 204):
-                asc.fail(f"could not delete the old screenshot {screenshot_id}", payload)
+        delete_old()
         print(f"   replaced {len(old)} old with {len(sorted((OUT / locale).glob(f'{args.prefix}-*.png')))} new")
 
 
