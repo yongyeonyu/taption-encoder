@@ -4827,9 +4827,11 @@ final class HomeViewModel: ObservableObject {
             return
         }
 
-        if batch.itemStates[url]?.isEnabled == false {
+        // A finished item can sit after the current one once the queue was reordered. Preparing it
+        // again would encode the file twice and charge a second Star.
+        if batch.itemStates[url]?.isEnabled == false || batch.itemStates[url]?.isFinished == true {
             AppLogger.info(
-                "Skipping disabled batch item",
+                "Skipping disabled or finished batch item",
                 category: .folderImport,
                 metadata: [
                     "name": url.lastPathComponent,
