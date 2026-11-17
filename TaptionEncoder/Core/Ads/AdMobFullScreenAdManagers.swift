@@ -23,6 +23,7 @@ final class AdMobRewardedAdManager: NSObject, FullScreenContentDelegate {
     private let preparedAdExpirationInterval: TimeInterval = 55 * 60
     private var preparedAds: [PreparedRewardedAd] = []
     private var activeAd: RewardedAd?
+    var isPresenting: Bool { activeAd != nil }
     private var activeContinuation: CheckedContinuation<Bool, Never>?
     private var didEarnReward = false
     private var isLoading = false
@@ -401,7 +402,7 @@ final class AdMobInterstitialAdManager: NSObject, FullScreenContentDelegate {
     private var preparedAd: InterstitialAd?
     private var preparedAdUnitID = ""
     private var isLoading = false
-    private var isShowing = false
+    private(set) var isShowing = false
 
     func loadIfNeeded(adUnitID: String) async -> AdLoadState {
         guard !AdMobBootstrapper.shouldSkipNonBannerAdRequest(placement: "interstitial", action: "load") else {
@@ -455,8 +456,20 @@ final class AdMobInterstitialAdManager: NSObject, FullScreenContentDelegate {
             return false
         }
 
+        guard !AdMobFullScreenAdPresence.isAnotherAdShowing(besides: self) else {
+            AppLogger.info("Interstitial ad show skipped because another full-screen ad is showing", category: .ads)
+            return false
+        }
+
         if preparedAd == nil || preparedAdUnitID != adUnitID {
             _ = await loadIfNeeded(adUnitID: adUnitID)
+            // The load can take seconds; the user may have opened the store, started playback or
+            // bought Unlimited meanwhile.
+            guard !AdMobBootstrapper.shouldSkipNonBannerAdRequest(placement: "interstitial", action: "showAfterLoad"),
+                  !isShowing,
+                  !AdMobFullScreenAdPresence.isAnotherAdShowing(besides: self) else {
+                return false
+            }
         }
 
         guard let ad = preparedAd,
@@ -517,7 +530,7 @@ final class AdMobAppOpenAdManager: NSObject, FullScreenContentDelegate {
     private var appOpenAd: AppOpenAd?
     private var appOpenAdUnitID = ""
     private var isLoading = false
-    private var isShowing = false
+    private(set) var isShowing = false
     private var loadTime: Date?
     private let timeoutInterval: TimeInterval = 4 * 3_600
 
@@ -567,12 +580,25 @@ final class AdMobAppOpenAdManager: NSObject, FullScreenContentDelegate {
             return false
         }
 
+        guard !AdMobFullScreenAdPresence.isAnotherAdShowing(besides: self) else {
+            AppLogger.info("App open ad show skipped because another full-screen ad is showing", category: .ads)
+            return false
+        }
+
         if isLoading {
             await waitForCurrentLoad(adUnitID: adUnitID)
         }
 
         if !isAdAvailable(for: adUnitID) {
             await loadIfNeeded(adUnitID: adUnitID)
+        }
+
+        // Loading can take seconds: re-check everything that may have changed meanwhile.
+        guard !AdMobBootstrapper.shouldSkipNonBannerAdRequest(placement: "appOpen", action: "showAfterLoad"),
+              !AdMobBootstrapper.isAppOpenAdCurrentlySuppressed,
+              !isShowing,
+              !AdMobFullScreenAdPresence.isAnotherAdShowing(besides: self) else {
+            return false
         }
 
         guard let appOpenAd,
@@ -631,6 +657,20 @@ final class AdMobAppOpenAdManager: NSObject, FullScreenContentDelegate {
         Task { @MainActor in
             await loadIfNeeded(adUnitID: AdMobRuntimeConfiguration.current().appOpenAdUnitID)
         }
+    }
+}
+
+/// Whether any AdMob full-screen ad is on screen. An app-open ad fires when the app returns from an
+/// ad click-through, and must never be stacked on top of the rewarded or interstitial ad.
+@MainActor
+enum AdMobFullScreenAdPresence {
+    static func isAnotherAdShowing(besides manager: AnyObject) -> Bool {
+        let others: [(AnyObject, Bool)] = [
+            (AdMobRewardedAdManager.shared, AdMobRewardedAdManager.shared.isPresenting),
+            (AdMobInterstitialAdManager.shared, AdMobInterstitialAdManager.shared.isShowing),
+            (AdMobAppOpenAdManager.shared, AdMobAppOpenAdManager.shared.isShowing)
+        ]
+        return others.contains { $0.0 !== manager && $0.1 }
     }
 }
 #endif

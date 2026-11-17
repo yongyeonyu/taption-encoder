@@ -657,6 +657,9 @@ enum AdMobBootstrapper {
     }
 
     @MainActor
+    static var isAppOpenAdCurrentlySuppressed: Bool { isAppOpenAdSuppressed }
+
+    @MainActor
     private static var isAppOpenAdSuppressed: Bool {
         if activeVideoPlaybackSuppressionCount + activeCriticalFlowSuppressionCount + activeStoreSuppressionCount > 0 {
             return true
