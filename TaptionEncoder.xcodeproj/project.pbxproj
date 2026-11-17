@@ -134,6 +134,7 @@
 		422032FAF2EAD1BC1F369BF5 /* QueuePreviewPlaybackMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = F710316FDA271A279ED4DDBF /* QueuePreviewPlaybackMath.swift */; };
 		CC3EF6679EC602C3D4114787 /* QueuePreviewModalPresenters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2346EAA2C9CF4A6E90AC739F /* QueuePreviewModalPresenters.swift */; };
 		B85C13A667EB4B66F41E9CFA /* RefactoringRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65DE4842C427DC26E8786ADD /* RefactoringRegressionTests.swift */; };
+		7C3D91E2A4B6F8051D2E3A48 /* HomeScreenReviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C3D91E2A4B6F8051D2E3A47 /* HomeScreenReviewTests.swift */; };
 		4B937F07790E3E15AF443D1B /* PhotoLibraryVideoSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 913484BB80A277F4136DFC1F /* PhotoLibraryVideoSource.swift */; };
 		CAF30A611EEDD997509F6035 /* PhotoLibraryBrowserView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F7E760B986DD95F1FE5EB70 /* PhotoLibraryBrowserView.swift */; };
 /* End PBXBuildFile section */
@@ -304,6 +305,7 @@
 		F710316FDA271A279ED4DDBF /* QueuePreviewPlaybackMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoder/Features/Preview/QueuePreviewPlaybackMath.swift; sourceTree = SOURCE_ROOT; };
 		2346EAA2C9CF4A6E90AC739F /* QueuePreviewModalPresenters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoder/Features/Preview/QueuePreviewModalPresenters.swift; sourceTree = SOURCE_ROOT; };
 		65DE4842C427DC26E8786ADD /* RefactoringRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoderTests/RefactoringRegressionTests.swift; sourceTree = SOURCE_ROOT; };
+		7C3D91E2A4B6F8051D2E3A47 /* HomeScreenReviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoderTests/HomeScreenReviewTests.swift; sourceTree = SOURCE_ROOT; };
 		913484BB80A277F4136DFC1F /* PhotoLibraryVideoSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoder/Core/SourceOpening/PhotoLibraryVideoSource.swift; sourceTree = SOURCE_ROOT; };
 		4F7E760B986DD95F1FE5EB70 /* PhotoLibraryBrowserView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoder/Features/Home/PhotoLibraryBrowserView.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
@@ -726,6 +728,7 @@
 			isa = PBXGroup;
 			children = (
 				65DE4842C427DC26E8786ADD /* RefactoringRegressionTests.swift */,
+				7C3D91E2A4B6F8051D2E3A47 /* HomeScreenReviewTests.swift */,
 				8A2B3C4D5E6F701000000101 /* CodecRoutePlannerTests.swift */,
 				8A2B3C4D5E6F701000000102 /* CodecFixtureEvidenceTests.swift */,
 				8A2B3C4D5E6F701000000103 /* ProjectDocumentTests.swift */,
@@ -1061,6 +1064,7 @@
 			files = (
 				8A2B3C4D5E6F701000000001 /* CodecRoutePlannerTests.swift in Sources */,
 				B85C13A667EB4B66F41E9CFA /* RefactoringRegressionTests.swift in Sources */,
+				7C3D91E2A4B6F8051D2E3A48 /* HomeScreenReviewTests.swift in Sources */,
 				8A2B3C4D5E6F701000000002 /* CodecFixtureEvidenceTests.swift in Sources */,
 				8A2B3C4D5E6F701000000003 /* ProjectDocumentTests.swift in Sources */,
 				8A2B3C4D5E6F701000000201 /* CodecRoutePlannerTests+BundledAndLocal.swift in Sources */,
