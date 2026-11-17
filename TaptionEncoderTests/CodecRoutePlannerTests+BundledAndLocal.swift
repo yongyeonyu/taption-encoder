@@ -1723,6 +1723,20 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(info.estimatedBitrate, 512_000)
     }
 
+    func testAudioFormatDescriptionParserTreatsHEAACv2AndELDAsAAC() throws {
+        for formatID in [kAudioFormatMPEG4AAC_HE_V2, kAudioFormatMPEG4AAC_ELD,
+                         kAudioFormatMPEG4AAC_ELD_SBR, kAudioFormatMPEG4AAC_ELD_V2] {
+            let description = try makeAudioDescription(
+                formatID: formatID,
+                sampleRate: 48_000,
+                channelCount: 2,
+                framesPerPacket: 1024
+            )
+            let info = TaptionAudioFormatDescriptionParser.trackInfo(from: [description], estimatedBitrate: nil)
+            XCTAssertEqual(info.codec, .aac, "format \(formatID)")
+        }
+    }
+
     func testAudioFormatDescriptionParserRecognizesUSACAsXHEAAC() throws {
         let description = try makeAudioDescription(
             formatID: kAudioFormatMPEGD_USAC,

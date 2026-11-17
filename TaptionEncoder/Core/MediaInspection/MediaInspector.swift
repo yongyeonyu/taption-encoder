@@ -834,9 +834,10 @@ private struct SW_VLCMediaInspector: MediaInspecting {
 
         for fourCC in normalizedFourCCCandidates(codec) {
             switch fourCC {
-            case "aac", "mp4a", "aach", "aacl":
+            // aach/aacp: HE-AAC v1/v2; aace/aacf/aacg: AAC-ELD variants. xHE-AAC is usac.
+            case "aac", "mp4a", "aach", "aacl", "aacp", "aace", "aacf", "aacg":
                 return .aac
-            case "aace", "usac", "mha1", "mhm1":
+            case "usac", "mha1", "mhm1":
                 return .xheAAC
             case "alac":
                 return .alac
@@ -1098,9 +1099,10 @@ enum TaptionAudioFormatDescriptionParser {
         }
 
         switch fourCharacterCode(mediaSubtype) {
-        case "aac", "aach", "aacl":
+        // aach/aacp: HE-AAC v1/v2; aace/aacf/aacg: AAC-ELD variants. xHE-AAC is usac.
+        case "aac", "aach", "aacl", "aacp", "aace", "aacf", "aacg":
             return .aac
-        case "aace", "usac", "mha1", "mhm1":
+        case "usac", "mha1", "mhm1":
             return .xheAAC
         case "alac":
             return .alac

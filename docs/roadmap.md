@@ -66,17 +66,27 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 **Codec and media** (T1)
 
 - **Colour and rotation of VLC-only files.** When AVFoundation cannot read a file (an MKV, for example) and
-  only VLC can, it is treated as SDR 8-bit with rotation 0 (`MediaInspector.swift`, the VLC section). The
-  fix touches both VLC probing and the encode command.
+  only VLC can, it is treated as SDR 8-bit with rotation 0 (`MediaInspector.swift`, `makeVideoTrackInfo`).
+  SwiftVLC's track info has no colour or orientation, so the fix is in the FFmpeg decode bridge: add colour
+  primaries, transfer, matrix, bit depth and the display-matrix rotation to its probe result (rebuilding
+  the xcframework), then map them in `MediaInspector`. Check the rotation sign against
+  `videoRotationMetadataArguments`, and test with real HDR and rotated MKVs on a device.
 - **A wasted 4K frame decode during the VLC check.** Fixing it needs a probe-only C function that does not
   decode a frame.
-- **AMR sample rate.** The expected output sample rate differs from the hardware path
-  (`TaptionVideoEncodingPlan.swift`).
-- **PCM and ALAC audio in MOV** appear to come out as AAC (`CodecOutputCatalog.swift`), and output validation
-  does not look at the audio codec. Adding a check risks deleting valid outputs on a false positive, so
-  confirm on a device first.
-- **Unverified suspicions:** the audio fourCCs `aacp` and `aace` are missing; the audio route planner
-  ignores the container; the storage-space estimate is off.
+- **AMR sample rate.** The plan raises AMR to 48 kHz (`AudioCodecAlgorithm.swift`,
+  `writerCompatibleSampleRate`), but the hardware path re-encodes at the source rate (8 kHz NB, 16 kHz WB;
+  `HW_AppleHEVCCodecAlgorithm.swift`, `sizedWriterAudioPlan`), so output validation would expect 48 kHz
+  and get 8 kHz. Make them agree; which side changes depends on whether `AVAssetWriter`'s AAC encoder
+  takes 8 kHz on a device.
+- **PCM and ALAC audio in MOV.** The catalog lists them as implemented, but the hardware HEVC path takes the
+  sized writer only for AAC and otherwise falls back to `AVAssetExportSession`, which gets no PCM/ALAC
+  settings. Output validation does not look at the audio codec. Confirm on a device what comes out, then
+  either give the sized writer an LPCM / Apple Lossless input or mark the pair not implemented on the
+  hardware path. A codec check should only warn at first: a false positive would delete valid outputs.
+- **The audio route planner ignores the container** for native transcodes (`AudioCodecRoutePlanner.swift`):
+  AAC to PCM, A-law or μ-law in MP4 plans as native while the output catalog calls it command-plan only.
+  Widen the per-container writable table first (A-law in MOV works today), then tighten the planner.
+- **Unverified:** the storage-space estimate is off.
 - **Performance candidate.** The hardware reader/writer polling loops (`Task.sleep` of 100–250 µs). Not
   measured, because the machine was too loaded to give numbers.
 
@@ -88,8 +98,6 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 
 - `HomeViewModel.swift` is still about 6,800 lines. Splits so far were move-only (output presentation, save
   finalisation); more are needed before any lint rule on file length can be enabled.
-- About 16 `print(` calls and 5 `try!` / `as!` remain in the app target; the standard says new ones are
-  blockers, the existing ones should be cleared.
 - SwiftFormat and SwiftLint are not introduced (`development.md` §8).
 
 ---
