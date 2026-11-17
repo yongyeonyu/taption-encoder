@@ -274,6 +274,8 @@ private struct BatterySettingsSheetContentView: View {
                         step: 1
                     )
                     .tint(TaptionTheme.accent)
+                    .accessibilityLabel("Encoding optimization")
+                    .accessibilityValue(settings.optimizationProfile.menuTitle)
 
                     HStack(alignment: .top) {
                         ForEach(TaptionEncodingOptimizationProfile.allCases, id: \.self) { profile in
@@ -321,6 +323,8 @@ private struct BatterySettingsSheetContentView: View {
                         step: 1
                     )
                     .tint(TaptionTheme.accent)
+                    .accessibilityLabel("Battery limit")
+                    .accessibilityValue("\(settings.batteryLimitPercent) percent")
 
                     HStack {
                         Text("\(BatteryEncodingSettings.minimumLimitPercent)%")
