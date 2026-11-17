@@ -1729,17 +1729,31 @@ final class HomeViewModel: ObservableObject {
             guard let self else { return }
             do {
                 try await self.photoVideoLoader.loadVideo(selected, to: selectedURL)
-                guard !Task.isCancelled, self.singleFilePreviewContext?.id == context.id else { return }
+                guard self.singleFilePreviewContext?.id == context.id else { return }
+                guard !Task.isCancelled else {
+                    self.finishPhotoImportCancellation()
+                    return
+                }
                 self.prepareEncodingFlow(source: source, autoOpenPreviewAfterPrepare: true,
                                          presentsPreviewAfterPrepare: false,
                                          deferEncodingPreparationUntilStart: true, allowsBusyState: true)
             } catch is CancellationError {
-                if self.singleFilePreviewContext?.id == context.id { self.state = .cancelled }
+                if self.singleFilePreviewContext?.id == context.id { self.finishPhotoImportCancellation() }
             } catch {
-                guard !Task.isCancelled, self.singleFilePreviewContext?.id == context.id else { return }
+                guard self.singleFilePreviewContext?.id == context.id else { return }
+                // The export can fail with its own error while a cancel is in flight. Leaving it
+                // unhandled would keep the screen in "Cancelling" with nothing left to finish it.
+                guard !Task.isCancelled else {
+                    self.finishPhotoImportCancellation()
+                    return
+                }
                 self.fail(message: error.localizedDescription)
             }
         }
+    }
+
+    private func finishPhotoImportCancellation() {
+        if state == .cancelling { state = .cancelled }
     }
 
     private func sourceDisplayName(for url: URL) -> String {
