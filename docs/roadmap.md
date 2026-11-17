@@ -19,6 +19,16 @@ These are the owner's to do or decide; nothing here is for an AI session to do u
 | 4 | **Real-device check of the latest build** | List in §2 |
 | 5 | **OK to submit** | Attach the latest build and the four in-app purchases to the 1.1.15 submission (`release.md` §7, §9). Checked 2026-11-18: the 1.1.15 record still has build 60 attached (63 is processed and valid), and the four purchases are `READY_TO_SUBMIT`. Swap the build together with the name change |
 
+### Seller name to the legal entity
+
+Decided 2026-11-18: the seller name becomes the company's legal name. It is set by the Apple Developer
+account type, not in App Store Connect. The company is a legal entity with a D-U-N-S number. The owner asks
+Apple Developer Support whether the current individual account can be converted to an organization
+account, or whether the app has to be transferred to a new organization account (the bundle id, history
+and the four purchases must survive either way; ask about the purchases explicitly). If the account
+changes, the team id (`4FWG8XXYM7`) in the project's signing settings, `scripts/ExportOptions.plist` use
+and the App Store Connect API key all change with it.
+
 ### After the name change
 
 Everything that shows the name has to be redone, and the screenshots carry it in their frames:
