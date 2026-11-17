@@ -13,11 +13,11 @@ These are the owner's to do or decide; nothing here is for an AI session to do u
 
 | # | What | Notes |
 |---|---|---|
-| 1 | **Business registration and the app-name change** | Do not submit for review before both are done |
+| 1 | **Business registration and the app-name change** | Do not submit for review before both are done. The registration certificate was uploaded to App Store Connect on 2026-11-18; the name has not changed yet |
 | 2 | **App Privacy label** in App Store Connect (web) | Other Diagnostic Data, used for App Functionality, not linked to the user, not used for tracking. This declares the PostHog error and warning logs |
 | 3 | **Paid Applications agreement** | Depends on #1. The four in-app purchases cannot be sold without it |
 | 4 | **Real-device check of the latest build** | List in §2 |
-| 5 | **OK to submit** | Attach the latest build and the four in-app purchases to the 1.1.15 submission (`release.md` §7, §9) |
+| 5 | **OK to submit** | Attach the latest build and the four in-app purchases to the 1.1.15 submission (`release.md` §7, §9). Checked 2026-11-18: the 1.1.15 record still has build 60 attached (63 is processed and valid), and the four purchases are `READY_TO_SUBMIT`. Swap the build together with the name change |
 
 ### After the name change
 
