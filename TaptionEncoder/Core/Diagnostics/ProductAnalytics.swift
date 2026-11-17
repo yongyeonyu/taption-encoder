@@ -99,21 +99,37 @@ enum DiagnosticsRedactor {
         "$screen_name", "service.name", "error_domain", "error_type", "source_codec", "output_codec"
     ]
 
-    private static let patterns: [(NSRegularExpression, String)] = {
-        func regex(_ pattern: String) -> NSRegularExpression {
-            // The patterns are constants; a failure here is a programming error caught by tests.
-            try! NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
+    /// Replaces the whole text when the patterns cannot be compiled, so nothing leaks unredacted.
+    static let redactedText = "<redacted>"
+
+    private static let patternSources: [(String, String)] = [
+        (#"[a-z][a-z0-9+.-]*://\S+"#, redactedURL),
+        (#"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"#, redactedEmail),
+        (#"(?:~|\.{1,2})?(?:/[^\s/"':;,]+){2,}/?"#, redactedPath),
+        (#"[^\s/"':;,]+\.(?:mp4|mov|m4v|mkv|webm|avi|wmv|flv|ts|mts|m2ts|mpg|mpeg|3gp|ogv|vob|dat|heic|jpg|png|srt|txt)\b"#, redactedFileName)
+    ]
+
+    /// `nil` when any pattern fails to compile. The patterns are constants, so a test checks this.
+    private static let patterns: [(NSRegularExpression, String)]? = {
+        var compiled: [(NSRegularExpression, String)] = []
+        for (pattern, replacement) in patternSources {
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+                return nil
+            }
+            compiled.append((regex, replacement))
         }
-        return [
-            (regex(#"[a-z][a-z0-9+.-]*://\S+"#), redactedURL),
-            (regex(#"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"#), redactedEmail),
-            (regex(#"(?:~|\.{1,2})?(?:/[^\s/"':;,]+){2,}/?"#), redactedPath),
-            (regex(#"[^\s/"':;,]+\.(?:mp4|mov|m4v|mkv|webm|avi|wmv|flv|ts|mts|m2ts|mpg|mpeg|3gp|ogv|vob|dat|heic|jpg|png|srt|txt)\b"#), redactedFileName)
-        ]
+        return compiled
     }()
 
+    static var allPatternsCompile: Bool {
+        patterns != nil
+    }
+
     static func redact(_ text: String) -> String {
-        patterns.reduce(text) { partial, entry in
+        guard let patterns else {
+            return redactedText
+        }
+        return patterns.reduce(text) { partial, entry in
             let range = NSRange(partial.startIndex..., in: partial)
             return entry.0.stringByReplacingMatches(in: partial, range: range, withTemplate: entry.1)
         }

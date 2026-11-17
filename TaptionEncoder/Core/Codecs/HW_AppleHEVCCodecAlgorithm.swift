@@ -1487,8 +1487,12 @@ enum HW_AppleHEVCCodecAlgorithm {
                 "The still-image video sample has no compressed data or sample reference. Attachments: \(String(describing: attachments))"
             )
         }
-        let referenceURL = referenceURLAttachment as! NSURL as URL
-        let byteOffset = byteOffsetAttachment as! NSNumber
+        guard let referenceURL = referenceURLAttachment as? URL,
+              let byteOffset = byteOffsetAttachment as? NSNumber else {
+            throw TaptionVideoCoreError.exportFailed(
+                "The still-image sample reference has an unexpected URL or byte-offset type."
+            )
+        }
         let dataLength = CMSampleBufferGetTotalSampleSize(sampleBuffer)
         guard dataLength > 0 else {
             throw TaptionVideoCoreError.exportFailed("The still-image sample reference has no byte length.")

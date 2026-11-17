@@ -977,7 +977,7 @@ nonisolated func av1SoftwareVLCLockCallback(
 
     CVPixelBufferLockBaseAddress(pixelBuffer, [])
     planes[0] = CVPixelBufferGetBaseAddress(pixelBuffer)
-    return Unmanaged.passRetained(pixelBuffer as AnyObject).toOpaque()
+    return Unmanaged.passRetained(pixelBuffer).toOpaque()
 }
 
 nonisolated func av1SoftwareVLCUnlockCallback(
@@ -986,7 +986,8 @@ nonisolated func av1SoftwareVLCUnlockCallback(
     planes _: UnsafePointer<UnsafeMutableRawPointer?>?
 ) {
     guard let picture else { return }
-    let pixelBuffer = Unmanaged<AnyObject>.fromOpaque(picture).takeUnretainedValue() as! CVPixelBuffer
+    // The lock callback hands VLC a retained CVPixelBuffer, so the pointer is always one.
+    let pixelBuffer = Unmanaged<CVPixelBuffer>.fromOpaque(picture).takeUnretainedValue()
     CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
 }
 
@@ -998,7 +999,7 @@ nonisolated func av1SoftwareVLCDisplayCallback(
           let context = av1SoftwareFrameWriterContext(from: opaque) else {
         return
     }
-    let pixelBuffer = Unmanaged<AnyObject>.fromOpaque(picture).takeRetainedValue() as! CVPixelBuffer
+    let pixelBuffer = Unmanaged<CVPixelBuffer>.fromOpaque(picture).takeRetainedValue()
     context.appendDecodedPixelBuffer(pixelBuffer)
 }
 

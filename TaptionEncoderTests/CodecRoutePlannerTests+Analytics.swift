@@ -7,6 +7,7 @@ extension CodecRoutePlannerTests {
         let text = "Could not open /private/var/mobile/Containers/Data/Vacation 2026.mov at file:///var/mobile/x.mp4 for me@example.com (Wedding.MOV)"
         let redacted = DiagnosticsRedactor.redact(text)
 
+        XCTAssertTrue(DiagnosticsRedactor.allPatternsCompile)
         XCTAssertFalse(redacted.contains("/private/var"))
         XCTAssertFalse(redacted.contains("file://"))
         XCTAssertFalse(redacted.contains("me@example.com"))
