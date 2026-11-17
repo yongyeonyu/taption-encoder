@@ -13,7 +13,7 @@ These are the owner's to do or decide; nothing here is for an AI session to do u
 
 | # | What | Notes |
 |---|---|---|
-| 1 | **Business registration and the app-name change** | Do not submit for review before both are done. The registration certificate was uploaded to App Store Connect on 2026-11-18; the name has not changed yet |
+| 1 | **Business registration and the app-name change** | Do not submit for review before both are done. The registration certificate was uploaded to App Store Connect on 2026-11-18; the name has not changed yet. The bundle id stays `com.taption.encoder` (decided 2026-11-18): it cannot change on a record that is already for sale, and a new id would mean a new app with no downloads, reviews or purchases carried over |
 | 2 | **App Privacy label** in App Store Connect (web) | Other Diagnostic Data, used for App Functionality, not linked to the user, not used for tracking. This declares the PostHog error and warning logs |
 | 3 | **Paid Applications agreement** | Depends on #1. The four in-app purchases cannot be sold without it |
 | 4 | **Real-device check of the latest build** | List in §2 |
