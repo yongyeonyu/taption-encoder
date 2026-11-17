@@ -1585,6 +1585,50 @@ extension CodecRoutePlannerTests {
     }
 
     @MainActor
+    func testConvertWithCheckedRowsCountsAndEncodesOnlyThoseRows() async throws {
+        let directoryURL = temporaryDirectoryURL()
+        defer {
+            try? FileManager.default.removeItem(at: directoryURL)
+        }
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let fileURLs = ["a.mp4", "b.mp4", "c.mp4", "d.mp4"].map {
+            directoryURL.appendingPathComponent($0)
+        }
+        for url in fileURLs {
+            try Data("source".utf8).write(to: url)
+        }
+
+        let walletStore = FakeStarWalletStore(snapshot: makeStarWalletSnapshot(balance: 10))
+        let viewModel = HomeViewModel(
+            environment: makeHomeViewModelTestEnvironment(
+                pendingSaveStore: FakePendingSaveStore(),
+                encoderService: ImmediateEncoderService(outputData: Data("encoded".utf8)),
+                starWalletStore: walletStore
+            )
+        )
+
+        await viewModel.refreshStarsIfNeeded()
+        viewModel.startFilesFlow(urls: fileURLs)
+        try await waitForReadyToStartState(in: viewModel)
+        XCTAssertEqual(viewModel.convertActionTitle, "Convert 4 videos · 4 Stars")
+
+        // b and d are checked; the prepared review is a, which is not.
+        viewModel.toggleQueueFileSelection(id: fileURLs[1].absoluteString)
+        viewModel.toggleQueueFileSelection(id: fileURLs[3].absoluteString)
+        XCTAssertEqual(viewModel.convertActionTitle, "Convert 2 videos · 2 Stars")
+
+        viewModel.startPreparedEncoding()
+        // Answers the multi-file and save-destination prompts as they come up.
+        try await waitForCompletedSave(in: viewModel, timeout: 5)
+
+        XCTAssertEqual(viewModel.starWalletSnapshot.balance, 8)
+        let outputs = ["a", "b", "c", "d"].map {
+            FileManager.default.fileExists(atPath: directoryURL.appendingPathComponent("\($0)_taption.mp4").path)
+        }
+        XCTAssertEqual(outputs, [false, true, false, true])
+    }
+
+    @MainActor
     func testQueueSwipeSelectionAndDeleteSelectedItems() async throws {
         let directoryURL = temporaryDirectoryURL()
         defer {

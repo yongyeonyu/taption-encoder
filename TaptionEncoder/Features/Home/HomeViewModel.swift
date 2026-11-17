@@ -414,7 +414,7 @@ final class HomeViewModel: ObservableObject {
     private var shouldPromptForMultiFileEncodingMode: Bool {
         guard let folderBatch,
               folderBatch.sourceKind == .files,
-              folderBatch.remainingEncodableFileCount > 1,
+              folderBatch.convertTargetCount > 1,
               !hasConfirmedSeparateMultiFileEncoding else {
             return false
         }
@@ -428,7 +428,7 @@ final class HomeViewModel: ObservableObject {
         guard let folderBatch else {
             return 1
         }
-        return max(folderBatch.remainingEncodableFileCount, 1)
+        return max(folderBatch.convertTargetCount, 1)
     }
 
     private func startStarShortage(required: Int, available: Int) -> Int {
@@ -2233,7 +2233,7 @@ final class HomeViewModel: ObservableObject {
             return
         }
         if shouldPromptForMultiFileEncodingMode {
-            let fileCount = folderBatch?.remainingEncodableFileCount ?? 0
+            let fileCount = folderBatch?.convertTargetCount ?? 0
             multiFileEncodingPrompt = MultiFileEncodingPrompt(fileCount: fileCount)
             AppLogger.info(
                 "Multi-file encoding prompt opened",
@@ -2242,8 +2242,33 @@ final class HomeViewModel: ObservableObject {
             )
             return
         }
+        if startCheckedRowsRunIfNeeded(review: review) {
+            return
+        }
         dismissPreview()
         requestEncodingStart(for: review, autoResumeAfterStarEarn: false)
+    }
+
+    /// When rows are checked, Convert encodes only those. The checks become the run's scope and are
+    /// cleared from the list. Returns true when the run was started here because the prepared review
+    /// is not one of the checked rows, so the caller must not start it as well.
+    private func startCheckedRowsRunIfNeeded(review: PreparedEncodingReview) -> Bool {
+        guard var batch = folderBatch else { return false }
+        let targets = batch.checkedConvertTargetURLs
+        guard !targets.isEmpty else { return false }
+        batch.runScopeURLs = Set(targets)
+        batch.multiSelectedURLs.removeAll()
+        batch.currentIndex = firstQueueIndex(for: batch)
+        folderBatch = batch
+        AppLogger.info(
+            "Convert limited to checked rows",
+            category: .encoding,
+            metadata: ["count": "\(targets.count)", "total": "\(batch.totalCount)"]
+        )
+        guard batch.currentFileURL != review.source.url else { return false }
+        dismissPreview()
+        prepareCurrentFolderItem(autoStartAfterPrepare: true)
+        return true
     }
 
     private func prepareSingleFilePreviewContext(for url: URL, knownURLs: [URL]? = nil) {
@@ -4860,9 +4885,10 @@ final class HomeViewModel: ObservableObject {
 
         // A finished item can sit after the current one once the queue was reordered. Preparing it
         // again would encode the file twice and charge a second Star.
-        if batch.itemStates[url]?.isEnabled == false || batch.itemStates[url]?.isFinished == true {
+        if batch.itemStates[url]?.isEnabled == false || batch.itemStates[url]?.isFinished == true
+            || !batch.isInRunScope(url) {
             AppLogger.info(
-                "Skipping disabled or finished batch item",
+                "Skipping disabled, finished or unchecked batch item",
                 category: .folderImport,
                 metadata: [
                     "name": url.lastPathComponent,
@@ -5277,7 +5303,7 @@ final class HomeViewModel: ObservableObject {
         reason: BatteryEncodingBlockReason
     ) -> FolderEncodingBatch {
         var updatedBatch = batch
-        for url in updatedBatch.fileURLs.dropFirst(updatedBatch.currentIndex) {
+        for url in updatedBatch.fileURLs.dropFirst(updatedBatch.currentIndex) where updatedBatch.isInRunScope(url) {
             var item = updatedBatch.itemStates[url] ?? .queued
             item.progress = nil
             item.statusText = "Stopped"

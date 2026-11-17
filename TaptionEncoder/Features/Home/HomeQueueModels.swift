@@ -185,6 +185,9 @@ struct FolderEncodingBatch {
     var itemStates: [URL: BatchItemRuntime]
     var selectedURL: URL?
     var multiSelectedURLs: Set<URL>
+    /// The checked rows a run was started with. `nil` means the run covers the whole queue; while it
+    /// is set, items outside it are neither encoded nor charged a Star.
+    var runScopeURLs: Set<URL>?
     var selectedSaveDestination: TaptionSaveDestinationKind?
     var outputFolderURL: URL?
 
@@ -201,6 +204,7 @@ struct FolderEncodingBatch {
         self.fileURLs = fileURLs
         self.selectedURL = fileURLs.first
         self.multiSelectedURLs = []
+        self.runScopeURLs = nil
         self.selectedSaveDestination = nil
         self.outputFolderURL = nil
         self.itemStates = Dictionary(
@@ -222,6 +226,28 @@ struct FolderEncodingBatch {
     func isQueueable(_ url: URL) -> Bool {
         let item = itemStates[url]
         return item?.isEnabled == true && item?.isStarLimited != true && item?.isFinished != true
+            && isInRunScope(url)
+    }
+
+    func isInRunScope(_ url: URL) -> Bool {
+        runScopeURLs?.contains(url) ?? true
+    }
+
+    /// Checked rows that a Convert would encode, in queue order. Empty when nothing usable is checked.
+    var checkedConvertTargetURLs: [URL] {
+        guard !multiSelectedURLs.isEmpty else { return [] }
+        return fileURLs.filter {
+            multiSelectedURLs.contains($0)
+                && itemStates[$0]?.isEnabled != false
+                && itemStates[$0]?.isFinished != true
+        }
+    }
+
+    /// How many videos the Convert button would encode: the checked rows when any are checked,
+    /// otherwise everything left in the queue.
+    var convertTargetCount: Int {
+        let checked = checkedConvertTargetURLs
+        return checked.isEmpty ? remainingEncodableFileCount : checked.count
     }
 
     /// Marks the item at `currentIndex` done for this run.
@@ -250,7 +276,9 @@ struct FolderEncodingBatch {
         let startIndex = min(max(index, 0), fileURLs.count)
         return fileURLs
             .dropFirst(startIndex)
-            .filter { itemStates[$0]?.isEnabled != false && itemStates[$0]?.isFinished != true }
+            .filter {
+                itemStates[$0]?.isEnabled != false && itemStates[$0]?.isFinished != true && isInRunScope($0)
+            }
             .count
     }
 
