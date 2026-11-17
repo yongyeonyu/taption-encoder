@@ -42,12 +42,11 @@ struct LoadedFilesPanelView: View {
         files.filter(\.isMultiSelected).count
     }
 
-    private var isGroupPressActive: Bool {
-        pressedGroupAnchorID != nil && selectedFileCount > 1
-    }
-
     var body: some View {
-        VStack(spacing: 0) {
+        // Counted once per render; asking per row made the list cost quadratic.
+        let selectedCount = selectedFileCount
+        let groupPressActive = pressedGroupAnchorID != nil && selectedCount > 1
+        return VStack(spacing: 0) {
             if files.isEmpty {
                 emptyState
             } else {
@@ -81,9 +80,9 @@ struct LoadedFilesPanelView: View {
                                     EncodingFileCardView(
                                         file: file,
                                         contentScale: contentScale,
-                                        selectedGroupCount: selectedFileCount,
+                                        selectedGroupCount: selectedCount,
                                         isGroupPressAnchor: pressedGroupAnchorID == file.id,
-                                        isBundledByGroupPress: isGroupPressActive
+                                        isBundledByGroupPress: groupPressActive
                                             && file.isMultiSelected
                                             && pressedGroupAnchorID != file.id,
                                         onSelect: { onSelect(file.id) },
@@ -92,14 +91,14 @@ struct LoadedFilesPanelView: View {
                                         onDelete: { onDelete(file.id) },
                                         onDragStarted: {
                                             draggedFileID = file.id
-                                            if file.isMultiSelected && selectedFileCount > 1 {
+                                            if file.isMultiSelected && selectedCount > 1 {
                                                 withAnimation(queueSpringAnimation) {
                                                     pressedGroupAnchorID = file.id
                                                 }
                                             }
                                         },
                                         onGroupPressChanged: { isPressing in
-                                            guard file.isMultiSelected && selectedFileCount > 1 else {
+                                            guard file.isMultiSelected && selectedCount > 1 else {
                                                 return
                                             }
                                             withAnimation(queueSpringAnimation) {

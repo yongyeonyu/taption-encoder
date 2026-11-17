@@ -501,14 +501,16 @@ struct HomeView: View {
     }
 
     private func loadedFilesPanel(metrics: HomeLayoutMetrics) -> some View {
-        LoadedFilesPanelView(
-            files: viewModel.fileCardSnapshots,
+        // Rebuilt from the batch on every access, so read it once per render.
+        let files = viewModel.fileCardSnapshots
+        return LoadedFilesPanelView(
+            files: files,
             contentScale: metrics.contentScale,
             panelHeight: min(
                 metrics.filePanelHeight,
-                viewModel.fileCardSnapshots.isEmpty
+                files.isEmpty
                     ? 180 * metrics.contentScale
-                    : CGFloat(viewModel.fileCardSnapshots.count) * 86 * metrics.contentScale
+                    : CGFloat(files.count) * 86 * metrics.contentScale
             ),
             onSelect: { viewModel.selectFileCard(id: $0) },
             onPlay: { viewModel.openPreviewForFileCard(id: $0) },
