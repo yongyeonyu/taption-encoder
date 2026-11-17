@@ -67,7 +67,12 @@ struct AppEnvironment {
         self.purchaseService = purchaseService
     }
 
-    static var phase0: AppEnvironment {
+    /// Built once. It is a default argument of `HomeView.init`, which runs on every parent body
+    /// evaluation; rebuilding it created a new wallet actor, ad providers and purchase service each
+    /// time (several wallet actors on one file can race).
+    static let phase0: AppEnvironment = makePhase0()
+
+    private static func makePhase0() -> AppEnvironment {
         let configuration = AppConfiguration()
         let pendingSaveStore = FilePendingSaveStore.shared
         let adMobConfiguration = AdMobRuntimeConfiguration.current()
