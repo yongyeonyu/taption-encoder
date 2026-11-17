@@ -52,8 +52,10 @@ T1 and T2 changes below have only passed the simulator and the unit tests.
   - Restore Purchases brings back Unlimited, and a refunded Unlimited turns ads back on.
 - **Home**
   - Manual size is disabled (with the explanatory message) for a source of unknown length;
-  - the Convert button's count against checked rows: with two of four rows checked the button still reads
-    "Convert 4 videos". Decide whether that is intended before the next screenshot pass.
+  - with rows checked, Convert counts, charges and encodes only the checked rows, including when the
+    open review is an unchecked row; with nothing checked it covers the whole queue.
+- **Preview brightness**
+  - a brightness swipe is undone when the preview closes and when the app goes to the background.
 
 ---
 
@@ -80,7 +82,6 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 
 **Preview and save** (T2)
 
-- The preview player's brightness restore needs a product decision.
 - Preview start-up delay needs an on-device measurement.
 
 **Code health**
@@ -95,9 +96,6 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 
 ## 4. Release and CI tooling
 
-- **The release pipeline is not in the repository.** The push → archive → export → IPA check → upload
-  sequence is run by a per-build shell script kept on the work volume; fold it into `scripts/` (with the
-  export options template) so it is reviewed and versioned.
 - **Open-source distribution gate cannot pass from a command line** (`release.md` §10): the manifest needs
   upstream URLs for the 56 contrib archives so the corresponding-source bundle can be built, and the App
   Thinning Size Report has to be generated from Xcode Organizer.
@@ -107,6 +105,9 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 ---
 
 ## 5. App Store assets
+
+All of this waits for the name change, which redoes every screenshot and header anyway (§1); build the
+missing pieces in that same pass rather than twice.
 
 - iPad **landscape** screenshots were not captured; the iPad sets hold five portrait images only.
 - The iPhone Duo set exists only for en-US and ko.

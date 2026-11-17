@@ -51,6 +51,24 @@ A version bump is **T3**: two constants, nothing reachable at runtime. Keep it i
 stays true. Push through the verify hook (see `development.md` §3). A verify that times out with no
 failed test is machine load, not the change.
 
+### The scripted pipeline
+
+[`scripts/release.sh`](../scripts/release.sh) runs §3–5 in one go: push through the verify hook,
+archive, export with [`scripts/ExportOptions.plist`](../scripts/ExportOptions.plist) (the team id is
+filled in from the project), then the IPA check. It reads the version and build from the project and
+writes everything under `$WORK/release/<version>-<build>/`, one log per step. It refuses to archive a
+dirty tree or a `HEAD` that is not `origin/main`.
+
+```bash
+WORK=/Volumes/TaptionEncoderWork2 scripts/release.sh                 # push, archive, export, check
+WORK=/Volumes/TaptionEncoderWork2 scripts/release.sh --skip-push     # already pushed
+WORK=/Volumes/TaptionEncoderWork2 scripts/release.sh --upload-only   # §6, after the owner's OK
+```
+
+It never uploads unless asked: `--upload` (after the check) or `--upload-only` (an IPA already
+checked) are the only ways, and both need the owner's OK for that build. The sections below are what
+the script does, for when a step has to be run or debugged by hand.
+
 ## 4. Archive and export
 
 **Pin `-derivedDataPath`.** `prepare_relink_materials.sh` needs the release object files, the
