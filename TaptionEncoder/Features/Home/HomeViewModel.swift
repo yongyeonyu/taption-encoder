@@ -6026,7 +6026,10 @@ final class HomeViewModel: ObservableObject {
         }
 
         for url in batch.fileURLs {
+            // Items already saved or failed keep their result; resetting them would show them as
+            // "Queued" again although they will never be encoded again.
             guard var item = batch.itemStates[url],
+                  !item.isFinished,
                   let asset = item.asset else {
                 continue
             }
