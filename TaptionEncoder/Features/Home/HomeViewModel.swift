@@ -1930,6 +1930,10 @@ final class HomeViewModel: ObservableObject {
             return
         }
 
+        if removeFinishedListRow(id: id) {
+            return
+        }
+
         guard standaloneQueueMatches(id: id) else {
             AppLogger.warning("Queue delete ignored because item was not found", category: .ui)
             return
@@ -1943,6 +1947,27 @@ final class HomeViewModel: ObservableObject {
         standaloneSelectedQueueIDs.removeAll()
         state = .idle
         stopSecurityScopedAccess()
+    }
+
+    /// A finished list is a snapshot of the rows the batch ended with; swiping one away drops it from the
+    /// list. Removing the last row returns Home to its empty state.
+    private func removeFinishedListRow(id: String) -> Bool {
+        guard case .completed = state, folderBatch == nil,
+              lastBatchFileCards.contains(where: { $0.id == id }) else {
+            return false
+        }
+        AppLogger.info("Finished list row removed", category: .ui)
+        lastBatchFileCards.removeAll { $0.id == id }
+        if var finished = finishedBatchPreview {
+            finished.context.fileURLs.removeAll { $0.absoluteString == id }
+            finishedBatchPreview = finished.context.fileURLs.isEmpty ? nil : finished
+        }
+        if lastBatchFileCards.isEmpty {
+            reset()
+        } else {
+            objectWillChange.send()
+        }
+        return true
     }
 
     func openPreviewForFileCard(id: String) {
