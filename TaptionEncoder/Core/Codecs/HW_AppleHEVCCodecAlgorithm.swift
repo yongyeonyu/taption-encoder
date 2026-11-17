@@ -1664,7 +1664,8 @@ enum HW_AppleHEVCCodecAlgorithm {
               nominalFrameRate > 0 else {
             return CMTime(value: 1, timescale: 30)
         }
-        return CMTime(seconds: 1.0 / nominalFrameRate, preferredTimescale: 600)
+        // A 1/600 tick turns 29.97 into 30 fps and 240 into 200 fps; reuse the exact NTSC / 90 kHz timing.
+        return SW_FrameTiming.frameDuration(framesPerSecond: nominalFrameRate)
     }
 
     private static func export(_ exportSessionBox: HW_AppleHEVCExportSessionBox) async throws {
