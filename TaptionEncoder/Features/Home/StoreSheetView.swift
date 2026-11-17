@@ -15,8 +15,9 @@ final class StoreViewModel: ObservableObject {
     @Published private(set) var refundablePurchases: [RefundablePurchase] = []
     @Published private(set) var isLoadingRefunds = false
 
-    /// Whether the first-purchase bonus is still available. Only then is it advertised.
-    let isFirstStarPurchase: Bool
+    /// Whether the first-purchase bonus is still available. Only then is it advertised. It turns
+    /// off as soon as a pack is bought, so an open sheet stops promising a bonus already paid out.
+    @Published private(set) var isFirstStarPurchase: Bool
 
     private let service: PurchaseServing?
     private let onWalletChanged: () -> Void
@@ -66,6 +67,7 @@ final class StoreViewModel: ObservableObject {
             switch try await service.purchase(product) {
             case .starsGranted(let count):
                 message = count > 0 ? "\(count) Stars added." : nil
+                if count > 0 { isFirstStarPurchase = false }
             case .starsRevoked:
                 message = nil
             case .lifetimeUnlocked:
