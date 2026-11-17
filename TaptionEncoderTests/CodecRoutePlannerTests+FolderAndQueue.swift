@@ -1628,6 +1628,61 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(outputs, [false, true, false, true])
     }
 
+    /// Copies nothing from Photos; writes a small file where the app asks for the exported video.
+    internal struct WritingPhotoLoader: PhotoVideoLoading {
+        func loadVideo(_ video: PhotoLibraryVideo, to destination: URL) async throws {
+            try FileManager.default.createDirectory(
+                at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("source".utf8).write(to: destination)
+        }
+    }
+
+    @MainActor
+    func testAlbumMultiSelectQueuesEveryChosenVideoInAlbumOrder() async throws {
+        let viewModel = HomeViewModel(
+            environment: makeHomeViewModelTestEnvironment(
+                pendingSaveStore: FakePendingSaveStore(),
+                mediaInspector: StubMediaInspector(asset: makeAsset(sourceCodec: .h264)),
+                starWalletStore: FakeStarWalletStore(snapshot: makeStarWalletSnapshot(balance: 10))
+            ),
+            photoVideoLoader: WritingPhotoLoader()
+        )
+        defer { viewModel.reset() }
+        let videos = ["a", "b", "c", "d"].map {
+            PhotoLibraryVideo(id: $0, fileName: "\($0).mp4", duration: 5)
+        }
+
+        await viewModel.refreshStarsIfNeeded()
+        viewModel.startPhotoLibraryFlow(PhotoLibrarySelection(
+            albumName: "Trip", videos: videos, selectedID: "b", queuedIDs: ["b", "d"]))
+        try await waitForReadyToStartState(in: viewModel)
+
+        XCTAssertEqual(viewModel.fileCardSnapshots.map(\.fileName), ["b.mp4", "d.mp4"])
+        XCTAssertEqual(viewModel.convertActionTitle, "Convert 2 videos · 2 Stars")
+    }
+
+    @MainActor
+    func testAlbumSingleChoiceStillQueuesOnlyTheTappedVideo() async throws {
+        let viewModel = HomeViewModel(
+            environment: makeHomeViewModelTestEnvironment(
+                pendingSaveStore: FakePendingSaveStore(),
+                mediaInspector: StubMediaInspector(asset: makeAsset(sourceCodec: .h264)),
+                starWalletStore: FakeStarWalletStore(snapshot: makeStarWalletSnapshot(balance: 10))
+            ),
+            photoVideoLoader: WritingPhotoLoader()
+        )
+        defer { viewModel.reset() }
+        let videos = ["a", "b", "c"].map {
+            PhotoLibraryVideo(id: $0, fileName: "\($0).mp4", duration: 5)
+        }
+
+        await viewModel.refreshStarsIfNeeded()
+        viewModel.startPhotoLibraryFlow(PhotoLibrarySelection(albumName: "Trip", videos: videos, selectedID: "c"))
+        try await waitForReadyToStartState(in: viewModel)
+
+        XCTAssertEqual(viewModel.convertActionTitle, "Convert 1 video · 1 Star")
+    }
+
     @MainActor
     func testQueueSwipeSelectionAndDeleteSelectedItems() async throws {
         let directoryURL = temporaryDirectoryURL()

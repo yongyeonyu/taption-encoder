@@ -11,6 +11,9 @@ struct PhotoLibrarySelection: Sendable {
     let albumName: String
     let videos: [PhotoLibraryVideo]
     let selectedID: String
+    /// Videos chosen together in the album browser, in album order. Fewer than two means a plain
+    /// single choice: the video opens in the preview and others can be added from the player.
+    var queuedIDs: [String] = []
 }
 
 protocol PhotoVideoLoading {

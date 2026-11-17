@@ -47,6 +47,28 @@ struct PhotoLibraryBrowserView: View {
     @State private var isLoading = true
     @State private var loadOperationID = UUID()
     @State private var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+    @State private var isSelecting = false
+    @State private var checkedIDs: Set<String> = []
+
+    private var albumName: String { albums.first { $0.id == albumID }?.title ?? "Videos" }
+
+    /// Checked videos in album order, so the queue keeps the order the user sees.
+    private var checkedVideos: [PhotoLibraryVideo] { videos.filter { checkedIDs.contains($0.id) } }
+
+    private func tap(_ video: PhotoLibraryVideo) {
+        if isSelecting {
+            if checkedIDs.contains(video.id) { checkedIDs.remove(video.id) } else { checkedIDs.insert(video.id) }
+        } else {
+            onSelect(PhotoLibrarySelection(albumName: albumName, videos: videos, selectedID: video.id))
+        }
+    }
+
+    private func addChecked() {
+        let chosen = checkedVideos
+        guard let first = chosen.first else { return }
+        onSelect(PhotoLibrarySelection(albumName: albumName, videos: videos, selectedID: first.id,
+                                       queuedIDs: chosen.map(\.id)))
+    }
 
     var body: some View {
         NavigationStack {
@@ -57,13 +79,27 @@ struct PhotoLibraryBrowserView: View {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], spacing: 16) {
                             ForEach(videos) { video in
                                 Button {
-                                    onSelect(PhotoLibrarySelection(albumName: albums.first { $0.id == albumID }?.title ?? "Videos", videos: videos, selectedID: video.id))
+                                    tap(video)
                                 } label: {
                                     VStack(alignment: .leading, spacing: 6) {
                                         PhotoVideoThumbnail(assetID: video.id)
                                             .frame(height: 110).clipped()
                                             .background(TaptionTheme.elevatedSurface)
                                             .clipShape(RoundedRectangle(cornerRadius: 8))
+                                            .overlay(alignment: .topTrailing) {
+                                                if isSelecting {
+                                                    Image(systemName: checkedIDs.contains(video.id) ? "checkmark.circle.fill" : "circle")
+                                                        .font(.title3)
+                                                        .foregroundStyle(checkedIDs.contains(video.id) ? TaptionTheme.accent : Color.white.opacity(0.85))
+                                                        .shadow(radius: 2)
+                                                        .padding(6)
+                                                }
+                                            }
+                                            .overlay {
+                                                if isSelecting, checkedIDs.contains(video.id) {
+                                                    RoundedRectangle(cornerRadius: 8).stroke(TaptionTheme.accent, lineWidth: 3)
+                                                }
+                                            }
                                         Text(video.fileName).font(.caption).lineLimit(1)
                                         Text(MediaDisplayFormatting.time(video.duration)).font(.caption2).foregroundStyle(.secondary)
                                     }
@@ -72,6 +108,7 @@ struct PhotoLibraryBrowserView: View {
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("album.video.\(video.id)")
                                 .accessibilityLabel(video.fileName)
+                                .accessibilityAddTraits(isSelecting && checkedIDs.contains(video.id) ? .isSelected : [])
                             }
                         }
                         .padding()
@@ -92,8 +129,32 @@ struct PhotoLibraryBrowserView: View {
                 }
             }
             .navigationTitle("Album")
+            .safeAreaInset(edge: .bottom) {
+                if isSelecting {
+                    Button {
+                        addChecked()
+                    } label: {
+                        Text(checkedVideos.isEmpty ? "Select videos" : "Add \(checkedVideos.count) video\(checkedVideos.count == 1 ? "" : "s")")
+                            .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 12)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(checkedVideos.isEmpty)
+                    .padding(.horizontal).padding(.vertical, 8)
+                    .background(.bar)
+                    .accessibilityIdentifier("album.addSelected")
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.accessibilityIdentifier("album.close") }
+                if status == .authorized || status == .limited, !videos.isEmpty {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(isSelecting ? "Done" : "Select") {
+                            isSelecting.toggle()
+                            checkedIDs.removeAll()
+                        }
+                        .accessibilityIdentifier("album.selectToggle")
+                    }
+                }
                 if !albums.isEmpty {
                     ToolbarItem(placement: .principal) {
                         Picker("Album", selection: $albumID) { ForEach(albums) { Text($0.title).tag($0.id) } }
@@ -103,7 +164,10 @@ struct PhotoLibraryBrowserView: View {
             }
         }
         .preferredColorScheme(.dark)
-        .task(id: albumID) { await reload(requestAccess: true) }
+        .task(id: albumID) {
+            checkedIDs.removeAll()
+            await reload(requestAccess: true)
+        }
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await reload(requestAccess: false) } } }
     }
 

@@ -1732,7 +1732,12 @@ final class HomeViewModel: ObservableObject {
                 .appendingPathComponent(URL(fileURLWithPath: video.fileName).lastPathComponent), video)
         }
         guard let selectedURL = entries.first(where: { $0.1.id == selected.id })?.0 else { return }
-        var context = SingleFilePreviewContext(initialURL: selectedURL, fileURLs: entries.map { $0.0 }, queuedURLs: [selectedURL])
+        // Several videos chosen together are all queued; a single tap queues only the tapped one.
+        let chosenIDs = Set(selection.queuedIDs)
+        let queuedURLs = chosenIDs.count > 1
+            ? entries.filter { chosenIDs.contains($0.1.id) }.map { $0.0 }
+            : [selectedURL]
+        var context = SingleFilePreviewContext(initialURL: selectedURL, fileURLs: entries.map { $0.0 }, queuedURLs: queuedURLs)
         context.sourceKind = .photos
         context.sourceName = selection.albumName
         context.photoVideos = Dictionary(uniqueKeysWithValues: entries)
@@ -1746,6 +1751,20 @@ final class HomeViewModel: ObservableObject {
                 guard self.singleFilePreviewContext?.id == context.id else { return }
                 guard !Task.isCancelled else {
                     self.finishPhotoImportCancellation()
+                    return
+                }
+                if queuedURLs.count > 1 {
+                    // Every chosen video has to be on disk before the queue is inspected and priced.
+                    for url in queuedURLs where url != selectedURL {
+                        guard let video = context.photoVideos[url] else { continue }
+                        try await self.photoVideoLoader.loadVideo(video, to: url)
+                        guard self.singleFilePreviewContext?.id == context.id else { return }
+                        try Task.checkCancellation()
+                    }
+                    self.folderBatch = FolderEncodingBatch(
+                        folderURL: nil, folderName: selection.albumName,
+                        sourceKind: .photos, fileURLs: queuedURLs)
+                    self.preflightCurrentBatchThenPrepareFirst(displayName: selection.albumName)
                     return
                 }
                 self.prepareEncodingFlow(source: source, autoOpenPreviewAfterPrepare: true,
