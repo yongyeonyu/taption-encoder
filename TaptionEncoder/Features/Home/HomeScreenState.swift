@@ -617,7 +617,9 @@ struct TaptionOutputSelection: Identifiable, Equatable {
             let totalBitBudget = Int((targetSizeMB * 8_000_000).rounded())
             let audioBitrate = estimatedAudioBitrate(for: asset)
             let targetBitrate = Int((Double(totalBitBudget) / duration).rounded()) - audioBitrate
-            return adjustedBitrate(max(targetBitrate, 300_000))
+            // The user asked for this size, so the optimization profile must not scale it: its
+            // multiplier turned a 50 MB request into about 67 MB on Max Performance.
+            return min(max(targetBitrate, 300_000), 120_000_000)
         case .auto, .low, .medium, .high:
             return adjustedBitrate(estimatedVideoBitrate(for: asset, preset: sizePreset))
         }
