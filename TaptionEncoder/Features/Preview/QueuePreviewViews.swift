@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import Foundation
 import MediaPlayer
 import SwiftUI
@@ -576,6 +577,12 @@ private struct VLCQueueVideoPreviewView: View {
         }
         .onChange(of: player.didReachEnd) { _, reachedEnd in
             advanceToNextIfPlaybackFinished(reachedEnd: reachedEnd)
+        }
+        .onReceive(systemVolumeController.externalVolumeChange) { volume in
+            showGestureFeedback(
+                systemImage: volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                text: "Volume \(Int((volume * 100).rounded()))%"
+            )
         }
         .onDisappear {
             onPictureInPictureActiveChanged(false)
@@ -2088,6 +2095,11 @@ private struct VLCQueueMiniPlayerView: View {
 @MainActor
 final class QueuePreviewSystemVolumeController: ObservableObject {
     @Published private(set) var volume: Float
+    /// Fires when the volume changes from outside the preview (the hardware buttons), so the player can
+    /// show the same on-screen volume as its own swipe does. The system HUD is hidden while the
+    /// preview's volume view is on screen.
+    let externalVolumeChange = PassthroughSubject<Float, Never>()
+    private var lastProgrammaticChange = Date.distantPast
 
     private let audioSession: AVAudioSession
     private weak var volumeSlider: UISlider?
@@ -2099,7 +2111,12 @@ final class QueuePreviewSystemVolumeController: ObservableObject {
         outputVolumeObservation = audioSession.observe(\.outputVolume, options: [.initial, .new]) { [weak self] session, change in
             let nextVolume = change.newValue ?? session.outputVolume
             Task { @MainActor [weak self] in
-                self?.volume = Self.clampedVolume(nextVolume)
+                guard let self else { return }
+                let clamped = Self.clampedVolume(nextVolume)
+                let isOurOwnWrite = Date().timeIntervalSince(lastProgrammaticChange) < 0.8
+                let changed = abs(clamped - volume) > 0.001
+                volume = clamped
+                if changed, !isOurOwnWrite { externalVolumeChange.send(clamped) }
             }
         }
     }
@@ -2131,6 +2148,7 @@ final class QueuePreviewSystemVolumeController: ObservableObject {
 
     func setVolume(_ value: Float) {
         let nextVolume = Self.clampedVolume(value)
+        lastProgrammaticChange = Date()
         volume = nextVolume
         guard let volumeSlider else {
             return

@@ -127,6 +127,18 @@ struct NativeQueueVideoPreviewView: View {
             #endif
             await watchForUnreadyPlayback()
         }
+        .onReceive(systemVolumeController.externalVolumeChange) { volume in
+            gestureFeedbackTask?.cancel()
+            withAnimation(.easeInOut(duration: 0.12)) {
+                gestureFeedback = QueuePreviewGestureFeedback(
+                    systemImage: volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                    text: "Volume \(Int((volume * 100).rounded()))%")
+            }
+            gestureFeedbackTask = Task { @MainActor in
+                do { try await Task.sleep(for: .milliseconds(850)) } catch { return }
+                withAnimation(.easeInOut(duration: 0.18)) { gestureFeedback = nil }
+            }
+        }
         .onDisappear {
             gestureFeedbackTask?.cancel()
             playback.shutdown()
