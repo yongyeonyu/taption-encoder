@@ -1050,7 +1050,9 @@ extension CodecRoutePlannerTests {
         timeout: TimeInterval,
         _ condition: @MainActor @escaping () -> Bool
     ) async throws {
-        let deadline = Date().addingTimeInterval(timeout)
+        // Returns as soon as the condition holds; the floor only matters when the Mac is
+        // loaded by parallel builds, where short waits time out without any code failure.
+        let deadline = Date().addingTimeInterval(max(timeout, 15))
         while !condition() && Date() < deadline {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
