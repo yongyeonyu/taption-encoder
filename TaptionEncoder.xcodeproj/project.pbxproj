@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		8A2B3C4D5E6F701000001201 /* StoreKitPurchaseFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2B3C4D5E6F701000001200 /* StoreKitPurchaseFlowTests.swift */; };
 		1A2B3C4D5E6F701000000001 /* TaptionEncoderApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F701000000101 /* TaptionEncoderApp.swift */; };
 		1A2B3C4D5E6F701000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F701000000102 /* ContentView.swift */; };
 		1A2B3C4D5E6F701000000003 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F701000000103 /* Assets.xcassets */; };
@@ -182,6 +183,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		8A2B3C4D5E6F701000001200 /* StoreKitPurchaseFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoderTests/StoreKitPurchaseFlowTests.swift; sourceTree = SOURCE_ROOT; };
 		1A2B3C4D5E6F701000000100 /* Taption Encoder.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Taption Encoder.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		1A2B3C4D5E6F701000000101 /* TaptionEncoderApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoderApp.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F701000000102 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -736,6 +738,7 @@
 			children = (
 				65DE4842C427DC26E8786ADD /* RefactoringRegressionTests.swift */,
 				7C3D91E2A4B6F8051D2E3A47 /* HomeScreenReviewTests.swift */,
+				8A2B3C4D5E6F701000001200 /* StoreKitPurchaseFlowTests.swift */,
 				A1B2C3D4E5F60718293A4B5D /* PreviewAndSavingReviewTests.swift */,
 				8A2B3C4D5E6F701000000101 /* CodecRoutePlannerTests.swift */,
 				8A2B3C4D5E6F701000000102 /* CodecFixtureEvidenceTests.swift */,
@@ -1075,6 +1078,7 @@
 				8A2B3C4D5E6F701000000001 /* CodecRoutePlannerTests.swift in Sources */,
 				B85C13A667EB4B66F41E9CFA /* RefactoringRegressionTests.swift in Sources */,
 				7C3D91E2A4B6F8051D2E3A48 /* HomeScreenReviewTests.swift in Sources */,
+				8A2B3C4D5E6F701000001201 /* StoreKitPurchaseFlowTests.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* PreviewAndSavingReviewTests.swift in Sources */,
 				8A2B3C4D5E6F701000000002 /* CodecFixtureEvidenceTests.swift in Sources */,
 				8A2B3C4D5E6F701000000003 /* ProjectDocumentTests.swift in Sources */,
