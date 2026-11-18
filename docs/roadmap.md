@@ -2,8 +2,8 @@
 
 Only unfinished work lives here. When something is done it is deleted from this file, and anything
 lasting goes into [`development.md`](development.md), [`release.md`](release.md) or
-[`design-system.md`](design-system.md). Last reviewed 2026-11-17, against version 1.1.15 (build 63,
-uploaded and processed, **not yet submitted for review**).
+[`design-system.md`](design-system.md). Last reviewed 2026-11-18, against version 1.1.15 (build 64,
+uploaded, processed and attached, **not yet submitted for review**).
 
 ---
 
@@ -16,7 +16,7 @@ These are the owner's to do or decide; nothing here is for an AI session to do u
 | 1 | **Business registration** | The certificate was uploaded to App Store Connect on 2026-11-18; Apple's review has to finish. The app name stays **BOKKI Encoder** and the bundle id stays `com.taption.encoder` (both decided 2026-11-18; the id cannot change on a record already for sale) |
 | 2 | **Paid Applications agreement** | Needs #1 to be approved; check that it shows Active under Agreements, Tax and Banking. The four in-app purchases cannot be sold without it |
 | 3 | **Real-device check of the latest build** | List in §2 |
-| 4 | **OK to submit** | Attach the latest build and the four in-app purchases to the 1.1.15 submission (`release.md` §7, §9). Checked 2026-11-18: the 1.1.15 record still has build 60 attached (63 is processed and valid), and the four purchases are `READY_TO_SUBMIT`. The build has to be swapped, before submitting. The copyright line was corrected to `© 2026 BOKKIYAW` on 2026-11-18. The App Privacy label is published and the four purchases are set for sale in all 175 territories with review screenshots (checked in the web UI on 2026-11-18). The review notes still mention build 61; update them together with the build swap |
+| 4 | **OK to submit** | Checked 2026-11-18: build 64 (new Star ids) is attached to 1.1.15, the review notes name build 64 and the 30 / 120 / 300 Star packs, the release notes are saved in all 18 languages, and the new `stars.30/.120/.300` products and Unlimited are `READY_TO_SUBMIT` (priced, 175 territories, review screenshots). A submission draft exists (`READY_FOR_REVIEW`, not submitted) with four non-version items; confirm in the web UI that they are the three new packs and Unlimited. The old `stars.10/.50/.100` products are still `READY_TO_SUBMIT`; they stay out of the submission and need the owner's OK to retire. The copyright line is `© 2026 BOKKIYAW`; the App Privacy label is published |
 
 ### Seller name stays the owner's
 
