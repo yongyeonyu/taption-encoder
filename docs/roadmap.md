@@ -2,21 +2,22 @@
 
 Only unfinished work lives here. When something is done it is deleted from this file, and anything
 lasting goes into [`development.md`](development.md), [`release.md`](release.md) or
-[`design-system.md`](design-system.md). Last reviewed 2026-11-18, against version 1.1.15 (build 66,
-uploaded, processed and attached, **not yet submitted for review**).
+[`design-system.md`](design-system.md). Last reviewed 2026-11-18, against version 1.1.15 (build 67,
+**submitted for review 2026-11-18 22:54 KST**, `WAITING_FOR_REVIEW`, releases automatically once approved).
 
 ---
 
-## 1. Blocking the 1.1.15 submission
+## 1. Waiting on the 1.1.15 review
 
-These are the owner's to do or decide; nothing here is for an AI session to do unasked.
+The owner submitted 1.1.15 (build 67) with the four in-app purchases in the web UI (the API cannot add them to a
+submission). These are the owner's to do or decide; nothing here is for an AI session to do unasked.
 
 | # | What | Notes |
 |---|---|---|
 | 1 | **Business registration** | The certificate was uploaded to App Store Connect on 2026-11-18; Apple's review has to finish. The app name stays **BOKKI Encoder** and the bundle id stays `com.taption.encoder` (both decided 2026-11-18; the id cannot change on a record already for sale) |
 | 2 | **Paid Applications agreement** | Needs #1 to be approved; check that it shows Active under Agreements, Tax and Banking. The four in-app purchases cannot be sold without it |
-| 3 | **Real-device check of the latest build** | List in §2 |
-| 4 | **OK to submit** | Checked 2026-11-18: build 66 (new Star ids, no in-app refund request) is attached to 1.1.15, the review notes name build 66 and the 30 / 120 / 300 Star packs, the release notes are saved in all 18 languages, and the new `stars.30/.120/.300` products and Unlimited are `READY_TO_SUBMIT` (priced, 175 territories, review screenshots). A submission draft exists (`READY_FOR_REVIEW`, not submitted) with four non-version items; confirm in the web UI that they are the three new packs and Unlimited. The old `stars.10/.50/.100` products were deleted on 2026-11-18. The privacy policy and support pages on the website were updated and deployed the same day (purchase diagnostics, refunds through Apple). The copyright line is `© 2026 BOKKIYAW`; the App Privacy label is published |
+| 3 | **Real-device check of build 67** | List in §2. The store sheet and its KRW prices were checked on the iPhone 11 Pro; the sandbox purchase, restore and refund checks are open |
+| 4 | **Review outcome** | Version, build 67 and `stars.30/.120/.300` + `unlock.lifetime` are all `WAITING_FOR_REVIEW` (checked 2026-11-19). Prices: the 120 pack is ₩3,300 ("Save 25%"), the 300 pack about ₩7,700 ("Save 30%"); the label is computed from real storefront prices. Release is automatic after approval. The old `stars.10/.50/.100` products were deleted on 2026-11-18; the website privacy and support pages were updated and deployed the same day. The copyright line is `© 2026 BOKKIYAW`; the App Privacy label is published |
 
 ### Seller name stays the owner's
 
@@ -26,9 +27,7 @@ account (a legal entity with a D-U-N-S number), which does not apply. No account
 team-id change is planned; the team id in the project and the API key stay as they are. What does carry
 the BOKKIYAW brand is the copyright line (`© 2026 BOKKIYAW`), the metadata and the homepage.
 
-### Fix in the record before submitting
-
-- the 1.1.15 build: 60 is attached, the latest is valid. Swap it once the device check is done, so the final build goes in once (an App Store Connect edit; needs the owner's OK)
+### Brand
 
 The name does not change, so the screenshots, header creative and What's New stay as they are. The homepage
 pages (a separate repository; the support address is `bokki@bokkiyaw.com`) should carry the same brand.
@@ -47,7 +46,7 @@ Still to check on a device (simulator and unit tests only so far):
   - converting a 29.97 fps source while changing resolution (the iPhone camera cannot record one);
   - a portrait 3GP with rotation and an HDR source whose VLC probe fails.
 - **Purchases** (needs a sandbox tester in Settings → Developer)
-  - a sandbox purchase of each pack; a refund Apple grants removes only the refunded pack's unused Stars (no in-app request);
+  - a sandbox purchase of each pack; a refund Apple grants removes only the refunded pack's unused Stars (no in-app request). Build 67 also scans `Transaction.all` at launch, so check that a pack refunded while the app was closed is taken back on the next launch (only the replay logic is unit tested);
   - Restore Purchases brings back Unlimited, and a refunded Unlimited turns ads back on.
 - **Home**
   - after a batch finishes, its rows still play and swipe away; the last one empties Home;
