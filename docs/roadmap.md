@@ -2,7 +2,7 @@
 
 Only unfinished work lives here. When something is done it is deleted from this file, and anything
 lasting goes into [`development.md`](development.md), [`release.md`](release.md) or
-[`design-system.md`](design-system.md). Last reviewed 2026-11-18, against version 1.1.15 (build 64,
+[`design-system.md`](design-system.md). Last reviewed 2026-11-18, against version 1.1.15 (build 66,
 uploaded, processed and attached, **not yet submitted for review**).
 
 ---
@@ -16,7 +16,7 @@ These are the owner's to do or decide; nothing here is for an AI session to do u
 | 1 | **Business registration** | The certificate was uploaded to App Store Connect on 2026-11-18; Apple's review has to finish. The app name stays **BOKKI Encoder** and the bundle id stays `com.taption.encoder` (both decided 2026-11-18; the id cannot change on a record already for sale) |
 | 2 | **Paid Applications agreement** | Needs #1 to be approved; check that it shows Active under Agreements, Tax and Banking. The four in-app purchases cannot be sold without it |
 | 3 | **Real-device check of the latest build** | List in §2 |
-| 4 | **OK to submit** | Checked 2026-11-18: build 64 (new Star ids) is attached to 1.1.15, the review notes name build 64 and the 30 / 120 / 300 Star packs, the release notes are saved in all 18 languages, and the new `stars.30/.120/.300` products and Unlimited are `READY_TO_SUBMIT` (priced, 175 territories, review screenshots). A submission draft exists (`READY_FOR_REVIEW`, not submitted) with four non-version items; confirm in the web UI that they are the three new packs and Unlimited. The old `stars.10/.50/.100` products are still `READY_TO_SUBMIT`; they stay out of the submission and need the owner's OK to retire. The copyright line is `© 2026 BOKKIYAW`; the App Privacy label is published |
+| 4 | **OK to submit** | Checked 2026-11-18: build 66 (new Star ids, no in-app refund request) is attached to 1.1.15, the review notes name build 66 and the 30 / 120 / 300 Star packs, the release notes are saved in all 18 languages, and the new `stars.30/.120/.300` products and Unlimited are `READY_TO_SUBMIT` (priced, 175 territories, review screenshots). A submission draft exists (`READY_FOR_REVIEW`, not submitted) with four non-version items; confirm in the web UI that they are the three new packs and Unlimited. The old `stars.10/.50/.100` products were deleted on 2026-11-18. The privacy policy and support pages on the website were updated and deployed the same day (purchase diagnostics, refunds through Apple). The copyright line is `© 2026 BOKKIYAW`; the App Privacy label is published |
 
 ### Seller name stays the owner's
 
