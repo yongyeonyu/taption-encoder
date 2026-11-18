@@ -286,9 +286,17 @@ actor StoreKitPurchaseService: PurchaseServing {
         }
         // A purchase, refund or revocation that landed during the scan is newer than the scan itself
         // (even when the scan saw the old "owned" state), so it wins in both directions.
-        if lifetimeChangeCount == changeCountAtStart {
+        let cachedBefore = fulfillment.unlockStore.isUnlocked
+        let applied = lifetimeChangeCount == changeCountAtStart
+        if applied {
             fulfillment.unlockStore.setUnlocked(owned)
         }
+        ProductAnalytics.purchaseEvent("entitlement_checked", attributes: [
+            "store_owned": owned,
+            "cached_before": cachedBefore,
+            "applied": applied,
+            "cached_after": fulfillment.unlockStore.isUnlocked
+        ])
         return fulfillment.unlockStore.isUnlocked
     }
 
@@ -303,6 +311,10 @@ actor StoreKitPurchaseService: PurchaseServing {
         if product == .lifetimeUnlock {
             lifetimeChangeCount += 1
         }
+        ProductAnalytics.purchaseEvent("transaction_received", attributes: [
+            "product": product.rawValue.replacingOccurrences(of: "com.taption.encoder.", with: ""),
+            "revoked": transaction.revocationDate != nil
+        ])
         // Finish only after the grant is persisted; an unfinished transaction is redelivered.
         let outcome = try await fulfillment.fulfill(
             product: product,

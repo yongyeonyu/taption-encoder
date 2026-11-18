@@ -3,8 +3,10 @@ import Foundation
 import PostHog
 #endif
 
-/// Automatic error reporting to PostHog Logs. Only error and warning logs are sent, when something
-/// goes wrong (an encode fails, background time runs out). No usage events, no app-launch events.
+/// Automatic error reporting to PostHog Logs. Error and warning logs are sent when something goes
+/// wrong (an encode fails, background time runs out). The only usage signal is the purchase flow
+/// (`purchaseEvent`: Store opened, purchase started and its outcome, the entitlement check result).
+/// No app-launch events.
 ///
 /// Privacy rules, enforced here rather than at each call site:
 /// - Logs carry codec names, resolution buckets, the HW/SW path, durations and error
@@ -65,6 +67,18 @@ enum ProductAnalytics {
             DiagnosticsRedactor.redact(body),
             attributes: DiagnosticsRedactor.sanitizedAttributes(attributes)
         )
+    }
+
+    /// Purchase-flow events ride the log channel with this body prefix. They carry a product id suffix,
+    /// an outcome and yes/no flags, never an Apple ID, a transaction id or a price.
+    static let purchaseEventPrefix = "purchase: "
+
+    static func purchaseEvent(_ name: String, attributes: [String: Any] = [:]) {
+        log(.info, purchaseEventPrefix + name, attributes: attributes)
+    }
+
+    static func isPurchaseEvent(_ body: String) -> Bool {
+        body.hasPrefix(purchaseEventPrefix)
     }
 
     /// Only problems are sent: warn, error and fatal. Debug builds also keep info (the test log).
@@ -280,7 +294,8 @@ struct PostHogAnalyticsSink: ProductAnalyticsSink {
         config.logs.serviceName = ProductAnalytics.logsServiceName
         config.logs.environment = ProductAnalytics.logsEnvironment
         config.logs.setBeforeSend { record in
-            guard ProductAnalytics.shouldSendLog(ProductAnalytics.LogLevel(record.level)) else {
+            guard ProductAnalytics.shouldSendLog(ProductAnalytics.LogLevel(record.level))
+                    || ProductAnalytics.isPurchaseEvent(record.body) else {
                 return nil
             }
             record.body = DiagnosticsRedactor.redact(record.body)

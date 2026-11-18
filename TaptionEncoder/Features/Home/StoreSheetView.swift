@@ -45,6 +45,11 @@ final class StoreViewModel: ObservableObject {
         !isLoading && products.isEmpty
     }
 
+    /// Product ids without the bundle prefix, e.g. `stars.30`.
+    static func analyticsTag(_ product: StoreProduct) -> String {
+        product.rawValue.replacingOccurrences(of: "com.taption.encoder.", with: "")
+    }
+
     static func displayOrder(_ product: StoreProduct) -> Int {
         product == .lifetimeUnlock ? -1 : product.baseStarCount
     }
@@ -57,14 +62,36 @@ final class StoreViewModel: ObservableObject {
         isLoading = true
         products = await service.loadProducts()
         isLoading = false
+        ProductAnalytics.purchaseEvent("store_opened", attributes: [
+            "products_loaded": products.count,
+            "unlimited_cached": LifetimeUnlock.isActive
+        ])
     }
 
     func buy(_ product: StoreProduct) async {
         guard let service, busyProduct == nil else { return }
         busyProduct = product
         defer { busyProduct = nil }
+        let productTag = Self.analyticsTag(product)
+        ProductAnalytics.purchaseEvent("started", attributes: ["product": productTag])
+        var outcomeTag = "failed"
+        defer {
+            ProductAnalytics.purchaseEvent("finished", attributes: [
+                "product": productTag,
+                "outcome": outcomeTag,
+                "unlimited_cached": LifetimeUnlock.isActive
+            ])
+        }
         do {
-            switch try await service.purchase(product) {
+            let outcome = try await service.purchase(product)
+            switch outcome {
+            case .starsGranted: outcomeTag = "stars_granted"
+            case .starsRevoked: outcomeTag = "stars_revoked"
+            case .lifetimeUnlocked: outcomeTag = "unlimited_unlocked"
+            case .pending: outcomeTag = "pending"
+            case .cancelled: outcomeTag = "cancelled"
+            }
+            switch outcome {
             case .starsGranted(let count):
                 message = count > 0 ? "\(count) Stars added." : nil
                 if count > 0 { isFirstStarPurchase = false }
@@ -90,6 +117,7 @@ final class StoreViewModel: ObservableObject {
         defer { isRestoring = false }
         do {
             let owned = try await service.restorePurchases()
+            ProductAnalytics.purchaseEvent("restore_finished", attributes: ["unlimited_owned": owned])
             message = owned ? "Unlimited restored." : "No previous Unlimited purchase was found."
         } catch {
             message = error.localizedDescription

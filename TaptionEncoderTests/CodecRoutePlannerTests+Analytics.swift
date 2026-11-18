@@ -52,6 +52,34 @@ extension CodecRoutePlannerTests {
         }
     }
 
+    /// The purchase flow is the one usage signal. It rides the log channel and must keep its attributes.
+    func testPurchaseEventsReachPostHogWithoutPersonalData() throws {
+        XCTAssertTrue(ProductAnalytics.isPurchaseEvent("purchase: finished"))
+        XCTAssertFalse(ProductAnalytics.isPurchaseEvent("encoding failed"))
+        let recorder = RecordingAnalyticsSink()
+        try withAnalyticsSink(recorder) {
+            ProductAnalytics.purchaseEvent("finished", attributes: [
+                "product": "stars.30",
+                "outcome": "stars_granted",
+                "unlimited_cached": false,
+                "user_email": "owner@example.com"
+            ])
+        }
+        let log = try XCTUnwrap(recorder.logs.first)
+        XCTAssertEqual(log.body, "purchase: finished")
+        XCTAssertEqual(log.attributes["product"] as? String, "stars.30")
+        XCTAssertEqual(log.attributes["outcome"] as? String, "stars_granted")
+        XCTAssertEqual(log.attributes["unlimited_cached"] as? Bool, false)
+        XCTAssertNil(log.attributes["user_email"])
+    }
+
+    func testPurchaseEventKeysAreNotBlockedByTheRedactor() {
+        for key in ["product", "outcome", "products_loaded", "unlimited_cached", "store_owned",
+                    "cached_before", "cached_after", "applied", "revoked", "unlimited_owned"] {
+            XCTAssertFalse(DiagnosticsRedactor.isBlockedKey(key), key)
+        }
+    }
+
     func testPostHogTokenIsMissingWhenEmptyOrUnexpanded() {
         XCTAssertNil(AppConfiguration.postHogProjectToken(from: nil))
         XCTAssertNil(AppConfiguration.postHogProjectToken(from: ""))
