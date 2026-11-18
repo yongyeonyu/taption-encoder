@@ -281,13 +281,13 @@ struct StoreSheetView: View {
         }
     }
 
-    /// Savings are against the 10-pack's per-Star price ($0.99 / 10).
+    /// Savings are against the 30-pack's per-Star price ($0.99 / 30): 120 for $2.99 is 25% less, 300 for $4.99 is 50% less.
     static func detail(for product: StoreProduct) -> String {
         switch product {
         case .lifetimeUnlock: return "Best value: no ads, unlimited Stars, one payment"
-        case .stars10: return "Try it out"
-        case .stars50: return "Save 40%"
-        case .stars100: return "Save 50%"
+        case .stars30: return "Try it out"
+        case .stars120: return "Save 25%"
+        case .stars300: return "Save 50%"
         }
     }
 }

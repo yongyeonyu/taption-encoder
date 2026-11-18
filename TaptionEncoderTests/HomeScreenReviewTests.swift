@@ -101,7 +101,7 @@ final class HomeScreenReviewTests: XCTestCase {
         )
         XCTAssertTrue(model.isFirstStarPurchase)
 
-        await model.buy(.stars10)
+        await model.buy(.stars30)
 
         XCTAssertFalse(model.isFirstStarPurchase, "The open sheet must stop promising a bonus already paid out")
     }
@@ -113,7 +113,7 @@ final class HomeScreenReviewTests: XCTestCase {
             isFirstStarPurchase: true
         )
 
-        await model.buy(.stars10)
+        await model.buy(.stars30)
 
         XCTAssertTrue(model.isFirstStarPurchase)
     }

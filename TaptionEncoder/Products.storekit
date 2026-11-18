@@ -8,13 +8,13 @@
       "internalID" : "6D1F0C3A01",
       "localizations" : [
         {
-          "description" : "10 Stars for video conversion",
-          "displayName" : "10 Stars",
+          "description" : "30 Stars for video conversion",
+          "displayName" : "30 Stars",
           "locale" : "en_US"
         }
       ],
-      "productID" : "com.taption.encoder.stars.10",
-      "referenceName" : "10 Stars",
+      "productID" : "com.taption.encoder.stars.30",
+      "referenceName" : "30 Stars",
       "type" : "Consumable"
     },
     {
@@ -23,13 +23,13 @@
       "internalID" : "6D1F0C3A04",
       "localizations" : [
         {
-          "description" : "50 Stars for video conversion",
-          "displayName" : "50 Stars",
+          "description" : "120 Stars for video conversion",
+          "displayName" : "120 Stars",
           "locale" : "en_US"
         }
       ],
-      "productID" : "com.taption.encoder.stars.50",
-      "referenceName" : "50 Stars",
+      "productID" : "com.taption.encoder.stars.120",
+      "referenceName" : "120 Stars",
       "type" : "Consumable"
     },
     {
@@ -38,13 +38,13 @@
       "internalID" : "6D1F0C3A05",
       "localizations" : [
         {
-          "description" : "100 Stars for video conversion",
-          "displayName" : "100 Stars",
+          "description" : "300 Stars for video conversion",
+          "displayName" : "300 Stars",
           "locale" : "en_US"
         }
       ],
-      "productID" : "com.taption.encoder.stars.100",
-      "referenceName" : "100 Stars",
+      "productID" : "com.taption.encoder.stars.300",
+      "referenceName" : "300 Stars",
       "type" : "Consumable"
     },
     {

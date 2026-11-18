@@ -2,19 +2,19 @@ import Foundation
 import StoreKit
 
 /// The three in-app purchases. Identifiers must match App Store Connect and `Products.storekit`.
-/// Prices are set in App Store Connect: 10 $0.99, 50 $2.99, 100 $4.99, unlimited $9.99.
+/// Prices are set in App Store Connect: 30 $0.99, 120 $2.99, 300 $4.99, unlimited $9.99.
 enum StoreProduct: String, CaseIterable, Sendable {
-    case stars10 = "com.taption.encoder.stars.10"
-    case stars50 = "com.taption.encoder.stars.50"
-    case stars100 = "com.taption.encoder.stars.100"
+    case stars30 = "com.taption.encoder.stars.30"
+    case stars120 = "com.taption.encoder.stars.120"
+    case stars300 = "com.taption.encoder.stars.300"
     case lifetimeUnlock = "com.taption.encoder.unlock.lifetime"
 
     /// Stars a single purchase adds to the wallet. The lifetime unlock adds none: it removes the need.
     var baseStarCount: Int {
         switch self {
-        case .stars10: return 10
-        case .stars50: return 50
-        case .stars100: return 100
+        case .stars30: return 30
+        case .stars120: return 120
+        case .stars300: return 300
         case .lifetimeUnlock: return 0
         }
     }
@@ -331,9 +331,9 @@ actor FakePurchaseService: PurchaseServing {
     /// The App Store Connect list price, so fake-store screenshots match the real store.
     static func listPrice(_ product: StoreProduct) -> String {
         switch product {
-        case .stars10: return "$0.99"
-        case .stars50: return "$2.99"
-        case .stars100: return "$4.99"
+        case .stars30: return "$0.99"
+        case .stars120: return "$2.99"
+        case .stars300: return "$4.99"
         case .lifetimeUnlock: return "$9.99"
         }
     }

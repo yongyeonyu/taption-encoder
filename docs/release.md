@@ -171,9 +171,9 @@ The app is free with ads and Stars (the currency a conversion costs).
 
 | Product ID | Type | Price |
 |---|---|---|
-| `com.taption.encoder.stars.10` | consumable | 10 Stars, $0.99 |
-| `com.taption.encoder.stars.50` | consumable | 50 Stars, $2.99 |
-| `com.taption.encoder.stars.100` | consumable | 100 Stars, $4.99 |
+| `com.taption.encoder.stars.30` | consumable | 30 Stars, $0.99 |
+| `com.taption.encoder.stars.120` | consumable | 120 Stars, $2.99 (25% less per Star than the 30 pack) |
+| `com.taption.encoder.stars.300` | consumable | 300 Stars, $4.99 (50% less per Star than the 30 pack) |
 | `com.taption.encoder.unlock.lifetime` | non-consumable | Unlimited, $9.99: removes ads, conversion is free of Stars, gold theme |
 
 - The first Star purchase of any pack adds 10 bonus Stars.

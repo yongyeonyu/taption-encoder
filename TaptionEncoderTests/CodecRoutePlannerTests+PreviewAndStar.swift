@@ -2000,22 +2000,22 @@ extension CodecRoutePlannerTests {
     // MARK: - In-app purchases
 
     func testFirstStarPackPurchaseCarriesBonusOnlyOnce() {
-        XCTAssertEqual(PurchaseGrantPolicy.starsToGrant(for: .stars10, totalPurchasedBefore: 0), 20)
-        XCTAssertEqual(PurchaseGrantPolicy.starsToGrant(for: .stars10, totalPurchasedBefore: 20), 10)
-        XCTAssertEqual(PurchaseGrantPolicy.starsToGrant(for: .stars100, totalPurchasedBefore: 0), 110)
-        XCTAssertEqual(PurchaseGrantPolicy.starsToGrant(for: .stars50, totalPurchasedBefore: 10), 50)
-        XCTAssertEqual(StoreProduct.starPacks.map(\.baseStarCount), [10, 50, 100])
+        XCTAssertEqual(PurchaseGrantPolicy.starsToGrant(for: .stars30, totalPurchasedBefore: 0), 40)
+        XCTAssertEqual(PurchaseGrantPolicy.starsToGrant(for: .stars30, totalPurchasedBefore: 40), 30)
+        XCTAssertEqual(PurchaseGrantPolicy.starsToGrant(for: .stars300, totalPurchasedBefore: 0), 310)
+        XCTAssertEqual(PurchaseGrantPolicy.starsToGrant(for: .stars120, totalPurchasedBefore: 10), 120)
+        XCTAssertEqual(StoreProduct.starPacks.map(\.baseStarCount), [30, 120, 300])
         XCTAssertEqual(PurchaseGrantPolicy.starsToGrant(for: .lifetimeUnlock, totalPurchasedBefore: 0), 0)
     }
 
     func testPurchasedStarsCountAsPurchasedNotEarned() async throws {
         let wallet = FakeStarWalletStore()
-        let added = try await wallet.creditPurchase(product: .stars100, transactionID: 9)
+        let added = try await wallet.creditPurchase(product: .stars300, transactionID: 9)
         let snapshot = await wallet.currentSnapshot()
 
-        XCTAssertEqual(added, 110)
-        XCTAssertEqual(snapshot.balance, 110)
-        XCTAssertEqual(snapshot.totalPurchased, 110)
+        XCTAssertEqual(added, 310)
+        XCTAssertEqual(snapshot.balance, 310)
+        XCTAssertEqual(snapshot.totalPurchased, 310)
         XCTAssertEqual(snapshot.totalEarned, 0)
         XCTAssertEqual(snapshot.events.last?.kind, .purchase)
         XCTAssertEqual(snapshot.creditedTransactionIDs, [9])
@@ -2041,17 +2041,17 @@ extension CodecRoutePlannerTests {
         let secureStore = TestStarWalletSecureStore()
 
         let first = try await makeTestWallet(in: directoryURL, secureStore: secureStore)
-            .creditPurchase(product: .stars10, transactionID: 42)
+            .creditPurchase(product: .stars30, transactionID: 42)
         let relaunched = makeTestWallet(in: directoryURL, secureStore: secureStore)
-        let redelivered = try await relaunched.creditPurchase(product: .stars10, transactionID: 42)
-        let secondPack = try await relaunched.creditPurchase(product: .stars10, transactionID: 43)
+        let redelivered = try await relaunched.creditPurchase(product: .stars30, transactionID: 42)
+        let secondPack = try await relaunched.creditPurchase(product: .stars30, transactionID: 43)
         let snapshot = await relaunched.currentSnapshot()
 
-        XCTAssertEqual(first, 20)
+        XCTAssertEqual(first, 40)
         XCTAssertEqual(redelivered, 0)
-        XCTAssertEqual(secondPack, 10)
-        XCTAssertEqual(snapshot.balance, StarWalletStore.initialInstallBonusStarCount + 30)
-        XCTAssertEqual(snapshot.totalPurchased, 30)
+        XCTAssertEqual(secondPack, 30)
+        XCTAssertEqual(snapshot.balance, StarWalletStore.initialInstallBonusStarCount + 70)
+        XCTAssertEqual(snapshot.totalPurchased, 70)
     }
 
     func testCorruptWalletRecoversPaidStarsFromTheKeychainCopy() async throws {
@@ -2060,15 +2060,15 @@ extension CodecRoutePlannerTests {
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         let secureStore = TestStarWalletSecureStore()
         _ = try await makeTestWallet(in: directoryURL, secureStore: secureStore)
-            .creditPurchase(product: .stars100, transactionID: 7)
+            .creditPurchase(product: .stars300, transactionID: 7)
 
         try Data("not a wallet".utf8).write(to: directoryURL.appendingPathComponent("stars.enc"))
         let relaunched = makeTestWallet(in: directoryURL, secureStore: secureStore)
         let snapshot = await relaunched.currentSnapshot()
-        let redelivered = try await relaunched.creditPurchase(product: .stars100, transactionID: 7)
+        let redelivered = try await relaunched.creditPurchase(product: .stars300, transactionID: 7)
 
-        XCTAssertEqual(snapshot.balance, StarWalletStore.initialInstallBonusStarCount + 110)
-        XCTAssertEqual(snapshot.totalPurchased, 110)
+        XCTAssertEqual(snapshot.balance, StarWalletStore.initialInstallBonusStarCount + 310)
+        XCTAssertEqual(snapshot.totalPurchased, 310)
         XCTAssertEqual(redelivered, 0)
     }
 
@@ -2080,7 +2080,7 @@ extension CodecRoutePlannerTests {
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         let secureStore = LockableStarWalletSecureStore()
         _ = try await makeTestWallet(in: directoryURL, secureStore: secureStore)
-            .creditPurchase(product: .stars100, transactionID: 1)
+            .creditPurchase(product: .stars300, transactionID: 1)
 
         secureStore.isLocked = true
         let lockedLaunch = makeTestWallet(in: directoryURL, secureStore: secureStore)
@@ -2091,7 +2091,7 @@ extension CodecRoutePlannerTests {
 
         secureStore.isLocked = false
         let snapshot = await lockedLaunch.currentSnapshot()
-        XCTAssertEqual(snapshot.balance, StarWalletStore.initialInstallBonusStarCount + 110)
+        XCTAssertEqual(snapshot.balance, StarWalletStore.initialInstallBonusStarCount + 310)
     }
 
     func testPurchaseFulfillmentGrantsEachTransactionOnce() async throws {
@@ -2105,15 +2105,15 @@ extension CodecRoutePlannerTests {
             unlockStore: unlock
         )
 
-        let first = try await fulfillment.fulfill(product: .stars10, transactionID: 1, isRevoked: false)
-        let redelivered = try await fulfillment.fulfill(product: .stars10, transactionID: 1, isRevoked: false)
-        let second = try await fulfillment.fulfill(product: .stars10, transactionID: 2, isRevoked: false)
+        let first = try await fulfillment.fulfill(product: .stars30, transactionID: 1, isRevoked: false)
+        let redelivered = try await fulfillment.fulfill(product: .stars30, transactionID: 1, isRevoked: false)
+        let second = try await fulfillment.fulfill(product: .stars30, transactionID: 2, isRevoked: false)
         let balance = await wallet.currentSnapshot().balance
 
-        XCTAssertEqual(first, .starsGranted(20))
+        XCTAssertEqual(first, .starsGranted(40))
         XCTAssertEqual(redelivered, .starsGranted(0))
-        XCTAssertEqual(second, .starsGranted(10))
-        XCTAssertEqual(balance, 30)
+        XCTAssertEqual(second, .starsGranted(30))
+        XCTAssertEqual(balance, 70)
         XCTAssertFalse(unlock.isUnlocked)
     }
 
@@ -2234,14 +2234,14 @@ extension CodecRoutePlannerTests {
         let model = StoreViewModel(service: service, onWalletChanged: { walletRefreshes += 1 })
 
         await model.load()
-        await model.buy(.stars10)
+        await model.buy(.stars30)
         let balance = await wallet.currentSnapshot().balance
 
         XCTAssertEqual(model.products.map(\.product), StoreProduct.allCases)
-        XCTAssertEqual(model.visibleProducts.map(\.product), [.lifetimeUnlock, .stars10, .stars50, .stars100])
+        XCTAssertEqual(model.visibleProducts.map(\.product), [.lifetimeUnlock, .stars30, .stars120, .stars300])
         XCTAssertFalse(model.isStoreUnavailable)
-        XCTAssertEqual(balance, 20)
-        XCTAssertEqual(model.message, "20 Stars added.")
+        XCTAssertEqual(balance, 40)
+        XCTAssertEqual(model.message, "40 Stars added.")
         XCTAssertEqual(walletRefreshes, 1)
         XCTAssertNil(model.busyProduct)
     }
@@ -2251,16 +2251,16 @@ extension CodecRoutePlannerTests {
     func testRefundTakesBackOnlyTheUnusedStarsOfThatPack() async throws {
         let wallet = FakeStarWalletStore()
         let fulfillment = PurchaseFulfillment(walletStore: wallet, unlockStore: InMemoryLifetimeUnlockStore(unlocked: false))
-        _ = try await fulfillment.fulfill(product: .stars50, transactionID: 5, isRevoked: false)   // 50 + 10 bonus
+        _ = try await fulfillment.fulfill(product: .stars120, transactionID: 5, isRevoked: false)   // 120 + 10 bonus
         for _ in 0..<35 {
             _ = try await wallet.consumeStar(source: "test")
         }
 
-        let refunded = try await fulfillment.fulfill(product: .stars50, transactionID: 5, isRevoked: true)
-        let again = try await fulfillment.fulfill(product: .stars50, transactionID: 5, isRevoked: true)
+        let refunded = try await fulfillment.fulfill(product: .stars120, transactionID: 5, isRevoked: true)
+        let again = try await fulfillment.fulfill(product: .stars120, transactionID: 5, isRevoked: true)
         let snapshot = await wallet.currentSnapshot()
 
-        XCTAssertEqual(refunded, .starsRevoked(25))
+        XCTAssertEqual(refunded, .starsRevoked(95))
         XCTAssertEqual(again, .starsRevoked(0))
         XCTAssertEqual(snapshot.balance, 0)
         XCTAssertEqual(snapshot.events.last?.kind, .purchaseRefund)
@@ -2269,14 +2269,14 @@ extension CodecRoutePlannerTests {
     func testRefundNeverDrivesTheBalanceNegativeOrTouchesOtherPacks() async throws {
         let wallet = FakeStarWalletStore()
         let fulfillment = PurchaseFulfillment(walletStore: wallet, unlockStore: InMemoryLifetimeUnlockStore(unlocked: false))
-        _ = try await fulfillment.fulfill(product: .stars10, transactionID: 1, isRevoked: false)   // 10 + 10 bonus
-        _ = try await fulfillment.fulfill(product: .stars50, transactionID: 2, isRevoked: false)   // 50
-        for _ in 0..<65 {
+        _ = try await fulfillment.fulfill(product: .stars30, transactionID: 1, isRevoked: false)   // 30 + 10 bonus
+        _ = try await fulfillment.fulfill(product: .stars120, transactionID: 2, isRevoked: false)   // 120
+        for _ in 0..<155 {
             _ = try await wallet.consumeStar(source: "test")
         }
 
-        let refunded = try await fulfillment.fulfill(product: .stars10, transactionID: 1, isRevoked: true)
-        let unknown = try await fulfillment.fulfill(product: .stars10, transactionID: 99, isRevoked: true)
+        let refunded = try await fulfillment.fulfill(product: .stars30, transactionID: 1, isRevoked: true)
+        let unknown = try await fulfillment.fulfill(product: .stars30, transactionID: 99, isRevoked: true)
         let balance = await wallet.currentSnapshot().balance
 
         // The oldest pack is used first: pack 1 is fully used, so its refund takes nothing and
@@ -2289,23 +2289,23 @@ extension CodecRoutePlannerTests {
     func testRefundOfAUsedUpPackKeepsLaterPacksAndAdStars() async throws {
         let wallet = FakeStarWalletStore()
         let fulfillment = PurchaseFulfillment(walletStore: wallet, unlockStore: InMemoryLifetimeUnlockStore(unlocked: false))
-        _ = try await fulfillment.fulfill(product: .stars10, transactionID: 1, isRevoked: false)   // 10 + 10 bonus
-        for _ in 0..<15 {
+        _ = try await fulfillment.fulfill(product: .stars30, transactionID: 1, isRevoked: false)   // 30 + 10 bonus
+        for _ in 0..<35 {
             _ = try await wallet.consumeStar(source: "test")
         }
-        _ = try await fulfillment.fulfill(product: .stars50, transactionID: 2, isRevoked: false)   // 50
+        _ = try await fulfillment.fulfill(product: .stars120, transactionID: 2, isRevoked: false)   // 120
         _ = try await wallet.earnStar(source: "ad")
         _ = try await wallet.earnStar(source: "ad")
         _ = try await wallet.earnStar(source: "ad")
 
-        let firstRefund = try await fulfillment.fulfill(product: .stars10, transactionID: 1, isRevoked: true)
+        let firstRefund = try await fulfillment.fulfill(product: .stars30, transactionID: 1, isRevoked: true)
         let afterFirst = await wallet.currentSnapshot().balance
-        let secondRefund = try await fulfillment.fulfill(product: .stars50, transactionID: 2, isRevoked: true)
+        let secondRefund = try await fulfillment.fulfill(product: .stars120, transactionID: 2, isRevoked: true)
         let afterSecond = await wallet.currentSnapshot()
 
-        XCTAssertEqual(firstRefund, .starsRevoked(5))      // 20 bought, 15 used
-        XCTAssertEqual(afterFirst, 53)                     // 50 from pack 2 + 3 from ads
-        XCTAssertEqual(secondRefund, .starsRevoked(50))
+        XCTAssertEqual(firstRefund, .starsRevoked(5))      // 40 bought, 35 used
+        XCTAssertEqual(afterFirst, 123)                    // 120 from pack 2 + 3 from ads
+        XCTAssertEqual(secondRefund, .starsRevoked(120))
         XCTAssertEqual(afterSecond.balance, 3)             // ad Stars stay
         XCTAssertTrue(afterSecond.purchaseGrants.isEmpty)
     }
