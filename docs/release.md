@@ -177,8 +177,9 @@ The app is free with ads and Stars (the currency a conversion costs).
 | `com.taption.encoder.unlock.lifetime` | non-consumable | Unlimited, $9.99: removes ads, conversion is free of Stars, gold theme |
 
 - The first Star purchase of any pack adds 10 bonus Stars.
-- **Refunds:** Apple refunds the payment; the app removes only that pack's unused Stars, oldest pack first
-  and never below zero. A refunded Unlimited turns ads back on.
+- **Refunds:** there is no refund request in the app (owner's decision, 2026-11-18); users ask Apple
+  (reportaproblem.apple.com). When Apple refunds, the app removes only that pack's unused Stars, oldest
+  pack first and never below zero. A refunded Unlimited turns ads back on.
 - **Restore Purchases** restores Unlimited only; Star packs are consumables.
 - A "Get Stars" promotion opens once a day at launch (never for Unlimited owners) and from the Star badge.
 - The Store sheet suppresses app-open ads while it is on screen, with a 20-second grace after it closes.

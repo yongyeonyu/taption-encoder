@@ -47,7 +47,7 @@ Still to check on a device (simulator and unit tests only so far):
   - converting a 29.97 fps source while changing resolution (the iPhone camera cannot record one);
   - a portrait 3GP with rotation and an HDR source whose VLC probe fails.
 - **Purchases** (needs a sandbox tester in Settings → Developer)
-  - a sandbox purchase of each pack; a refund removes only the refunded pack's unused Stars;
+  - a sandbox purchase of each pack; a refund Apple grants removes only the refunded pack's unused Stars (no in-app request);
   - Restore Purchases brings back Unlimited, and a refunded Unlimited turns ads back on.
 - **Home**
   - after a batch finishes, its rows still play and swipe away; the last one empties Home;

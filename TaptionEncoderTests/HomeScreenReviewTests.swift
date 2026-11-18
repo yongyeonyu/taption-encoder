@@ -14,7 +14,6 @@ final class HomeScreenReviewTests: XCTestCase {
         func purchase(_ product: StoreProduct) async throws -> PurchaseOutcome { outcome }
         func restorePurchases() async throws -> Bool { false }
         func startObservingTransactions() async {}
-        func refundablePurchases() async -> [RefundablePurchase] { [] }
     }
 
     /// Waits for a cancel, then fails with an error of its own, the way an export that is torn

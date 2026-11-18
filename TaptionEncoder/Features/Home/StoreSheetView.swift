@@ -12,8 +12,6 @@ final class StoreViewModel: ObservableObject {
     @Published private(set) var isRestoring = false
     @Published private(set) var message: String?
     @Published private(set) var isUnlocked: Bool
-    @Published private(set) var refundablePurchases: [RefundablePurchase] = []
-    @Published private(set) var isLoadingRefunds = false
 
     /// Whether the first-purchase bonus is still available. Only then is it advertised. It turns
     /// off as soon as a pack is bought, so an open sheet stops promising a bonus already paid out.
@@ -125,26 +123,6 @@ final class StoreViewModel: ObservableObject {
         isUnlocked = LifetimeUnlock.isActive
         onWalletChanged()
     }
-
-    func loadRefundablePurchases() async {
-        guard let service else { return }
-        isLoadingRefunds = true
-        refundablePurchases = await service.refundablePurchases()
-        isLoadingRefunds = false
-    }
-
-    /// Apple decides the refund; the wallet change arrives later as a revoked transaction.
-    func refundRequestFinished(_ result: Result<StoreKit.Transaction.RefundRequestStatus, StoreKit.Transaction.RefundRequestError>) {
-        switch result {
-        case .success(.success):
-            message = "Refund requested. Apple will email you the result."
-        case .success:
-            message = nil
-        case .failure(let error):
-            message = error.localizedDescription
-        }
-        onWalletChanged()
-    }
 }
 
 /// The store, used three ways: the menu's Store, the daily launch promotion and the Star badge.
@@ -152,7 +130,6 @@ struct StoreSheetView: View {
     @StateObject private var model: StoreViewModel
     private let showsPromotionHeader: Bool
     private let onWatchAd: (() -> Void)?
-    @State private var isRefundListPresented = false
 
     init(
         service: PurchaseServing?,
@@ -229,12 +206,9 @@ struct StoreSheetView: View {
             .padding(20)
         }
         .task { await model.load() }
-        // Apple's payment and refund sheets must not come back to an app-open ad.
+        // Apple's payment sheet must not come back to an app-open ad.
         .onAppear { AdMobBootstrapper.beginStoreAppOpenAdSuppression() }
         .onDisappear { AdMobBootstrapper.endStoreAppOpenAdSuppression() }
-        .sheet(isPresented: $isRefundListPresented) {
-            RefundRequestListView(model: model)
-        }
     }
 
     private var promotionHeader: some View {
@@ -253,13 +227,6 @@ struct StoreSheetView: View {
     private var policyFooter: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Restore Purchases brings back Unlimited on this Apple ID. Star packs are used up as you convert and are not restored.")
-            Text("Refunds are decided by Apple. When a Star pack is refunded, only its unused Stars are removed; Stars you already used stay used. Refunding Unlimited turns ads back on.")
-            Button("Request a Refund") {
-                isRefundListPresented = true
-            }
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(TaptionTheme.accent)
-            .accessibilityIdentifier("store.requestRefund")
         }
         .font(.footnote)
         .foregroundStyle(TaptionTheme.mutedText)
@@ -316,62 +283,6 @@ struct StoreSheetView: View {
         case .stars30: return "Try it out"
         case .stars120: return "Save 25%"
         case .stars300: return "Save 50%"
-        }
-    }
-}
-
-/// Lists purchases Apple can still refund and opens Apple's own refund request sheet for one.
-private struct RefundRequestListView: View {
-    @ObservedObject var model: StoreViewModel
-    @State private var selectedTransactionID: UInt64?
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                if model.isLoadingRefunds {
-                    ProgressView()
-                } else if model.refundablePurchases.isEmpty {
-                    Text("No purchases to refund were found for this Apple ID.")
-                        .foregroundStyle(TaptionTheme.mutedText)
-                }
-                ForEach(model.refundablePurchases) { purchase in
-                    Button {
-                        selectedTransactionID = purchase.transactionID
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(StoreSheetView.title(for: purchase.product))
-                            Text(purchase.purchaseDate.formatted(date: .abbreviated, time: .shortened))
-                                .font(.caption)
-                                .foregroundStyle(TaptionTheme.mutedText)
-                        }
-                    }
-                    .accessibilityIdentifier("store.refund.\(purchase.transactionID)")
-                }
-                Section {
-                    Text("Only unused Stars from a refunded pack are removed.")
-                        .font(.footnote)
-                        .foregroundStyle(TaptionTheme.mutedText)
-                }
-            }
-            .navigationTitle("Request a Refund")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
-                }
-            }
-            .task { await model.loadRefundablePurchases() }
-            .refundRequestSheet(
-                for: selectedTransactionID ?? 0,
-                isPresented: Binding(
-                    get: { selectedTransactionID != nil },
-                    set: { if !$0 { selectedTransactionID = nil } }
-                )
-            ) { result in
-                model.refundRequestFinished(result)
-                Task { await model.loadRefundablePurchases() }
-            }
         }
     }
 }

@@ -33,15 +33,6 @@ enum PurchaseGrantPolicy {
     }
 }
 
-/// A past purchase the user can ask Apple to refund from the store sheet.
-struct RefundablePurchase: Identifiable, Equatable, Sendable {
-    let transactionID: UInt64
-    let product: StoreProduct
-    let purchaseDate: Date
-
-    var id: UInt64 { transactionID }
-}
-
 /// Whether the lifetime unlock is owned. Read synchronously by ad code and the encoding start path,
 /// so it is a cached flag; StoreKit's current entitlements are the source of truth and overwrite it.
 protocol LifetimeUnlockStoring: Sendable {
@@ -144,8 +135,6 @@ protocol PurchaseServing: Sendable {
     func restorePurchases() async throws -> Bool
     /// Starts listening for transactions that arrive outside a purchase call (Ask to Buy, refunds).
     func startObservingTransactions() async
-    /// Purchases not yet refunded, newest first, for "Request a Refund".
-    func refundablePurchases() async -> [RefundablePurchase]
 }
 
 /// Applies one verified transaction to local state. Split from StoreKit so it can be tested.
@@ -230,22 +219,6 @@ actor StoreKitPurchaseService: PurchaseServing {
     func restorePurchases() async throws -> Bool {
         try await AppStore.sync()
         return await refreshLifetimeEntitlement()
-    }
-
-    /// Needs `SKIncludeConsumableInAppPurchaseHistory` in Info.plist, or finished Star packs are missing.
-    func refundablePurchases() async -> [RefundablePurchase] {
-        var purchases: [RefundablePurchase] = []
-        for await result in Transaction.all {
-            guard case .verified(let transaction) = result,
-                  transaction.revocationDate == nil,
-                  let product = StoreProduct(rawValue: transaction.productID) else { continue }
-            purchases.append(RefundablePurchase(
-                transactionID: transaction.id,
-                product: product,
-                purchaseDate: transaction.purchaseDate
-            ))
-        }
-        return purchases.sorted { $0.purchaseDate > $1.purchaseDate }
     }
 
     func startObservingTransactions() async {
@@ -365,5 +338,4 @@ actor FakePurchaseService: PurchaseServing {
 
     func startObservingTransactions() async {}
 
-    func refundablePurchases() async -> [RefundablePurchase] { [] }
 }
