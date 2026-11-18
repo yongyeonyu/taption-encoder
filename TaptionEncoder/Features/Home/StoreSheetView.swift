@@ -243,7 +243,7 @@ struct StoreSheetView: View {
                     Text(Self.title(for: info.product))
                         .font(.headline)
                         .foregroundStyle(TaptionTheme.primaryText)
-                    Text(Self.detail(for: info.product))
+                    Text(Self.detail(for: info.product, in: model.products))
                         .font(.footnote)
                         .foregroundStyle(isUnlimited ? TaptionTheme.reward : TaptionTheme.mutedText)
                 }
@@ -276,14 +276,28 @@ struct StoreSheetView: View {
         }
     }
 
-    /// Savings are against the 30-pack's per-Star price ($0.99 / 30): 120 for $2.99 is 25% less, 300 for $4.99 is 50% less.
-    static func detail(for product: StoreProduct) -> String {
+    /// The saving is worked out from the storefront's real prices, against the 30-pack's price per
+    /// Star, because other currencies do not scale like the dollar tiers (1,100 / 4,400 won is no
+    /// saving at all). Nothing is claimed unless it rounds to at least 5%.
+    static func detail(for product: StoreProduct, in products: [StoreProductInfo]) -> String {
         switch product {
         case .lifetimeUnlock: return "Best value: no ads, unlimited Stars, one payment"
         case .stars30: return "Try it out"
-        case .stars120: return "Save 25%"
-        case .stars300: return "Save 50%"
+        case .stars120, .stars300:
+            if let percent = savingPercent(for: product, in: products), percent >= 5 {
+                return "Save \(percent)%"
+            }
+            return "\(product.baseStarCount) Stars in one go"
         }
+    }
+
+    static func savingPercent(for product: StoreProduct, in products: [StoreProductInfo]) -> Int? {
+        guard let base = products.first(where: { $0.product == .stars30 }),
+              let pack = products.first(where: { $0.product == product }),
+              base.price > 0, pack.price > 0, product.baseStarCount > 0 else { return nil }
+        let basePerStar = NSDecimalNumber(decimal: base.price).doubleValue / Double(StoreProduct.stars30.baseStarCount)
+        let packPerStar = NSDecimalNumber(decimal: pack.price).doubleValue / Double(product.baseStarCount)
+        return Int(((1 - packPerStar / basePerStar) * 100).rounded())
     }
 }
 

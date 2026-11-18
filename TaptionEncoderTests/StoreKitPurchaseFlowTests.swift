@@ -78,4 +78,42 @@ final class StoreKitPurchaseFlowTests: XCTestCase {
         }
         XCTAssertFalse(unlock.isUnlocked)
     }
+
+    /// The launch refund scan replays history, so the wallet must take each refund back once and
+    /// must not credit a pack whose refund it has already seen.
+    func testRefundReplayIsIdempotentAndBlocksALateCredit() async throws {
+        let fulfillment = PurchaseFulfillment(walletStore: wallet, unlockStore: unlock)
+        let before = await wallet.currentSnapshot().balance
+        _ = try await fulfillment.fulfill(product: .stars120, transactionID: 501, isRevoked: false)
+
+        let first = try await fulfillment.fulfill(product: .stars120, transactionID: 501, isRevoked: true)
+        let replay = try await fulfillment.fulfill(product: .stars120, transactionID: 501, isRevoked: true)
+        let afterRefund = await wallet.currentSnapshot().balance
+        XCTAssertEqual(first, .starsRevoked(130))
+        XCTAssertEqual(replay, .starsRevoked(0))
+        XCTAssertEqual(afterRefund, before)
+
+        // Refund seen first (fresh install), credit arrives later: nothing is granted.
+        _ = try await fulfillment.fulfill(product: .stars300, transactionID: 502, isRevoked: true)
+        let late = try await fulfillment.fulfill(product: .stars300, transactionID: 502, isRevoked: false)
+        let end = await wallet.currentSnapshot().balance
+        XCTAssertEqual(late, .starsGranted(0))
+        XCTAssertEqual(end, before)
+    }
+
+    func testSavingLabelFollowsTheRealPricesNotTheDollarTiers() {
+        func infos(_ prices: [Decimal]) -> [StoreProductInfo] {
+            zip(StoreProduct.starPacks, prices).map {
+                StoreProductInfo(product: $0, displayName: "", displayPrice: "", price: $1)
+            }
+        }
+        let usd = infos([Decimal(string: "0.99")!, Decimal(string: "2.99")!, Decimal(string: "4.99")!])
+        XCTAssertEqual(StoreSheetView.detail(for: .stars120, in: usd), "Save 24%")
+        XCTAssertEqual(StoreSheetView.detail(for: .stars300, in: usd), "Save 50%")
+
+        let krw = infos([1100, 4400, 7900])
+        XCTAssertEqual(StoreSheetView.detail(for: .stars120, in: krw), "120 Stars in one go")
+        XCTAssertEqual(StoreSheetView.detail(for: .stars300, in: krw), "Save 28%")
+        XCTAssertEqual(StoreSheetView.detail(for: .stars120, in: []), "120 Stars in one go")
+    }
 }

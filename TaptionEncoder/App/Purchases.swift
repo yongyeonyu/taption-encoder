@@ -101,6 +101,8 @@ struct StoreProductInfo: Identifiable, Equatable, Sendable {
     let product: StoreProduct
     let displayName: String
     let displayPrice: String
+    /// The price in the storefront's currency, for comparing packs. 0 when unknown.
+    var price: Decimal = 0
 
     var id: String { product.rawValue }
 }
@@ -192,7 +194,8 @@ actor StoreKitPurchaseService: PurchaseServing {
             return StoreProductInfo(
                 product: item,
                 displayName: product.displayName,
-                displayPrice: product.displayPrice
+                displayPrice: product.displayPrice,
+                price: product.price
             )
         }
     }
@@ -229,6 +232,49 @@ actor StoreKitPurchaseService: PurchaseServing {
             }
         }
         _ = await refreshLifetimeEntitlement()
+        await applyRefundsMissedWhileClosed()
+    }
+
+    /// `Transaction.currentEntitlements` never lists consumables, and `Transaction.updates` is not
+    /// guaranteed to replay a refund that happened while the app was closed. So each launch also
+    /// reads the full history and takes back the unused Stars of every refunded Star pack. The
+    /// wallet records revoked ids, so running this again changes nothing.
+    private func applyRefundsMissedWhileClosed() async {
+        var removedTotal = 0
+        var refundedPacks = 0
+        for await result in Transaction.all {
+            guard case .verified(let transaction) = result,
+                  transaction.revocationDate != nil,
+                  let product = StoreProduct(rawValue: transaction.productID),
+                  product.baseStarCount > 0 else { continue }
+            refundedPacks += 1
+            do {
+                if case .starsRevoked(let removed) = try await fulfillment.fulfill(
+                    product: product,
+                    transactionID: transaction.id,
+                    isRevoked: true
+                ) {
+                    removedTotal += removed
+                }
+            } catch {
+                AppLogger.error(
+                    "Refund scan could not apply a revoked pack",
+                    category: .app,
+                    metadata: ["error": error.localizedDescription]
+                )
+            }
+        }
+        if refundedPacks > 0 {
+            ProductAnalytics.purchaseEvent("refund_scan", attributes: [
+                "refunded_packs": refundedPacks,
+                "stars_removed": removedTotal
+            ])
+        }
+        if removedTotal > 0 {
+            await MainActor.run {
+                NotificationCenter.default.post(name: .purchasesDidChange, object: nil)
+            }
+        }
     }
 
     private func handleUpdate(_ update: VerificationResult<Transaction>) async {
@@ -309,7 +355,12 @@ actor FakePurchaseService: PurchaseServing {
 
     func loadProducts() async -> [StoreProductInfo] {
         StoreProduct.allCases.map {
-            StoreProductInfo(product: $0, displayName: $0.rawValue, displayPrice: Self.listPrice($0))
+            StoreProductInfo(
+                product: $0,
+                displayName: $0.rawValue,
+                displayPrice: Self.listPrice($0),
+                price: Self.listAmount($0)
+            )
         }
     }
 
@@ -320,6 +371,15 @@ actor FakePurchaseService: PurchaseServing {
         case .stars120: return "$2.99"
         case .stars300: return "$4.99"
         case .lifetimeUnlock: return "$9.99"
+        }
+    }
+
+    static func listAmount(_ product: StoreProduct) -> Decimal {
+        switch product {
+        case .stars30: return Decimal(string: "0.99")!
+        case .stars120: return Decimal(string: "2.99")!
+        case .stars300: return Decimal(string: "4.99")!
+        case .lifetimeUnlock: return Decimal(string: "9.99")!
         }
     }
 

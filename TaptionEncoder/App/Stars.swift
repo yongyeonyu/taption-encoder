@@ -97,6 +97,10 @@ extension StarWalletSnapshot {
         guard !creditedTransactionIDs.contains(transactionID) else {
             return 0
         }
+        // A refund seen before the credit (a launch scan on a fresh install) must not be undone by it.
+        guard !revokedTransactionIDs.contains(transactionID) else {
+            return 0
+        }
         let count = PurchaseGrantPolicy.starsToGrant(for: product, totalPurchasedBefore: totalPurchased)
         creditedTransactionIDs.append(transactionID)
         creditedTransactionIDs = Array(creditedTransactionIDs.suffix(Self.creditedTransactionLimit))
