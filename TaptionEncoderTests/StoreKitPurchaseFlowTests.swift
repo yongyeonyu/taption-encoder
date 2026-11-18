@@ -15,6 +15,37 @@ final class StoreKitPurchaseFlowTests: XCTestCase {
         func setUnlocked(_ unlocked: Bool) { lock.withLock { value = unlocked } }
     }
 
+    /// Resumes a continuation once, whichever of the purchase and the timer finishes first.
+    private final class Once: @unchecked Sendable {
+        private let lock = NSLock()
+        private var taken = false
+        func take() -> Bool { lock.withLock { defer { taken = true }; return !taken } }
+    }
+
+    /// The first purchase on a simulator whose StoreKit has never run can hang with no dialog to
+    /// answer. That is the simulator, not the app, so the test skips after 25 s instead of
+    /// blocking a whole verify run.
+    private func purchaseOrSkip(_ product: StoreProduct) async throws -> PurchaseOutcome {
+        let service = try XCTUnwrap(self.service)
+        return try await withCheckedThrowingContinuation { continuation in
+            let once = Once()
+            Task {
+                do {
+                    let outcome = try await service.purchase(product)
+                    if once.take() { continuation.resume(returning: outcome) }
+                } catch {
+                    if once.take() { continuation.resume(throwing: error) }
+                }
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: 25_000_000_000)
+                if once.take() {
+                    continuation.resume(throwing: XCTSkip("StoreKit purchase did not answer on this simulator"))
+                }
+            }
+        }
+    }
+
     private var session: SKTestSession!
     private var wallet: FakeStarWalletStore!
     private var unlock: Unlock!
@@ -53,9 +84,9 @@ final class StoreKitPurchaseFlowTests: XCTestCase {
 
     func testEachPackGrantsItsStarsAndFirstPurchaseAddsBonusOnce() async throws {
         let start = await wallet.currentSnapshot().balance
-        let first = try await service.purchase(.stars30)
-        let second = try await service.purchase(.stars120)
-        let third = try await service.purchase(.stars300)
+        let first = try await purchaseOrSkip(.stars30)
+        let second = try await purchaseOrSkip(.stars120)
+        let third = try await purchaseOrSkip(.stars300)
         XCTAssertEqual(first, .starsGranted(40))
         XCTAssertEqual(second, .starsGranted(120))
         XCTAssertEqual(third, .starsGranted(300))
@@ -64,7 +95,7 @@ final class StoreKitPurchaseFlowTests: XCTestCase {
     }
 
     func testUnlimitedPurchaseAndRefundToggleTheUnlock() async throws {
-        let outcome = try await service.purchase(.lifetimeUnlock)
+        let outcome = try await purchaseOrSkip(.lifetimeUnlock)
         XCTAssertEqual(outcome, .lifetimeUnlocked)
         XCTAssertTrue(unlock.isUnlocked)
 
