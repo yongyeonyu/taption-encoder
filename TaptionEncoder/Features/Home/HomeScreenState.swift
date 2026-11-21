@@ -829,6 +829,8 @@ struct EncodingFileCardSnapshot: Identifiable, Equatable {
     var isPreviewable: Bool = false
     /// Length kept by the cut editor, when the card is trimmed.
     var trimmedDuration: TimeInterval? = nil
+    /// How many kept pieces the edit leaves (1 for a plain trim); 0 when the card is not edited.
+    var keptCutCount: Int = 0
     /// Whether the cut editor button works: a queued, unfinished card while nothing is encoding.
     var canTrim: Bool = false
 
@@ -842,7 +844,7 @@ struct TrimEditorTarget: Identifiable, Equatable {
     var id: String
     var sourceURL: URL
     var displayName: String
-    var initialRange: TaptionTimeRange?
+    var initialCuts: TaptionCutList?
 }
 
 struct QueuePreviewPlaybackSnapshot: Equatable, Sendable {

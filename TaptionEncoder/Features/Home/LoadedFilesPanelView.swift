@@ -338,7 +338,12 @@ private struct EncodingFileCardView: View {
                         .minimumScaleFactor(0.8)
                 }
                 if let trimmedDuration = file.trimmedDuration {
-                    Label("Trimmed to \(TrimTimeText.string(trimmedDuration, total: trimmedDuration))", systemImage: "scissors")
+                    Label(
+                        file.keptCutCount > 1
+                            ? "\(file.keptCutCount) cuts · \(TrimTimeText.string(trimmedDuration, total: trimmedDuration))"
+                            : "Trimmed to \(TrimTimeText.string(trimmedDuration, total: trimmedDuration))",
+                        systemImage: "scissors"
+                    )
                         .font(.system(size: 11 * contentScale, weight: .semibold))
                         .foregroundStyle(TaptionTheme.accent)
                         .lineLimit(1)

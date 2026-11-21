@@ -876,9 +876,10 @@ struct TaptionEncodingPlan: Identifiable, Codable, Equatable {
     var sourceURL: URL?
     var temporaryOutputURL: URL?
     var finalOutputURL: URL?
-    /// The stretch of the source to encode, when the person trimmed it. `nil` encodes the whole source.
-    /// `TaptionVideoCore` cuts it out first and encodes the cut-out file; see `TaptionSourceTrim`.
-    var sourceTrim: TaptionTimeRange?
+    /// The stretches of the source to encode, in order, when the person trimmed or cut it. Empty encodes the whole
+    /// source. `TaptionVideoCore` cuts them out first (joining several) and encodes the cut-out file; see
+    /// `TaptionSourceTrim`.
+    var sourceKeptRanges: [TaptionTimeRange]
 
     init(
         id: UUID = UUID(),
@@ -895,7 +896,7 @@ struct TaptionEncodingPlan: Identifiable, Codable, Equatable {
         sourceURL: URL? = nil,
         temporaryOutputURL: URL? = nil,
         finalOutputURL: URL? = nil,
-        sourceTrim: TaptionTimeRange? = nil
+        sourceKeptRanges: [TaptionTimeRange] = []
     ) {
         self.id = id
         self.input = input
@@ -911,7 +912,7 @@ struct TaptionEncodingPlan: Identifiable, Codable, Equatable {
         self.sourceURL = sourceURL
         self.temporaryOutputURL = temporaryOutputURL
         self.finalOutputURL = finalOutputURL
-        self.sourceTrim = sourceTrim
+        self.sourceKeptRanges = sourceKeptRanges
     }
 }
 

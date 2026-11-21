@@ -152,22 +152,23 @@ struct TaptionVideoCore {
             trace.mark("background_task_ready")
 
             var encodingPlan = job.plan
-            if let trim = job.plan.sourceTrim {
+            if !job.plan.sourceKeptRanges.isEmpty {
+                let ranges = job.plan.sourceKeptRanges
                 progress(TaptionEncodingProgress(
                     stage: .preparing,
                     fractionCompleted: 0,
                     elapsedTime: 0,
                     estimatedRemainingTime: nil
                 ))
-                let trimmed = try await planForTrimmedSource(job.plan, trim: trim) { url in
+                let trimmed = try await planForTrimmedSource(job.plan, ranges: ranges) { url in
                     trimmedSourceURL = url
                 }
                 encodingPlan = trimmed
                 trace.mark(
                     "source_trimmed",
                     metadata: [
-                        "start": String(format: "%.3f", trim.start),
-                        "duration": String(format: "%.3f", trim.duration)
+                        "ranges": String(ranges.count),
+                        "duration": String(format: "%.3f", ranges.reduce(0) { $0 + $1.duration })
                     ]
                 )
             }
@@ -245,7 +246,7 @@ struct TaptionVideoCore {
     /// output policy, the save policy, the plan's identity and the final file name, which is still the source's.
     private func planForTrimmedSource(
         _ plan: TaptionEncodingPlan,
-        trim: TaptionTimeRange,
+        ranges: [TaptionTimeRange],
         intermediateCreated: (URL) -> Void
     ) async throws -> TaptionEncodingPlan {
         guard let sourceURL = plan.sourceURL else {
@@ -258,7 +259,7 @@ struct TaptionVideoCore {
         intermediateCreated(trimmedURL)
         try await services.trimExporter.exportTrimmedSource(
             from: sourceURL,
-            range: trim,
+            ranges: ranges,
             to: trimmedURL,
             progress: { _ in }
         )

@@ -77,7 +77,7 @@ final class HomeViewModel: ObservableObject {
     @Published private var singleFilePreviewContext: SingleFilePreviewContext?
     @Published private(set) var batteryEncodingAlert: BatteryEncodingAlert?
     /// Trims set in the cut editor, by source file. A trim stays with its card until the card leaves the queue.
-    @Published private(set) var sourceTrims: [URL: TaptionTimeRange] = [:]
+    @Published private(set) var sourceCuts: [URL: TaptionCutList] = [:]
     @Published private(set) var trimEditorTarget: TrimEditorTarget?
 
     let environment: AppEnvironment
@@ -779,7 +779,10 @@ final class HomeViewModel: ObservableObject {
             var card = card
             let url = batchURLs.map { $0[card.id] } ?? standaloneTrimSourceURL(forCardID: card.id)
             guard let url else { return card }
-            card.trimmedDuration = sourceTrims[url]?.duration
+            if let cuts = sourceCuts[url] {
+                card.trimmedDuration = cuts.keptDuration
+                card.keptCutCount = cuts.keptSegmentCount
+            }
             card.canTrim = canEditTrims && card.isInteractable && !isFinishedBatchItem(url)
             return card
         }
@@ -1970,7 +1973,7 @@ final class HomeViewModel: ObservableObject {
 
         AppLogger.info("Standalone queue item deleted", category: .ui, metadata: ["id": id])
         if let url = standaloneTrimSourceURL(forCardID: id) {
-            sourceTrims.removeValue(forKey: url)
+            sourceCuts.removeValue(forKey: url)
         }
         trimEditorTarget = nil
         dismissPreview()
@@ -2020,27 +2023,27 @@ final class HomeViewModel: ObservableObject {
             id: id,
             sourceURL: url,
             displayName: card.fileName,
-            initialRange: sourceTrims[url]
+            initialCuts: sourceCuts[url]
         )
     }
 
-    /// Stores the editor's result for the card's source. `nil` (the whole video) removes the trim.
-    func finishTrimEditor(_ target: TrimEditorTarget, range: TaptionTimeRange?) {
+    /// Stores the editor's result for the card's source. `nil` (nothing cut) removes the edit.
+    func finishTrimEditor(_ target: TrimEditorTarget, cuts: TaptionCutList?) {
         if trimEditorTarget?.id == target.id {
             trimEditorTarget = nil
         }
-        if let range {
-            sourceTrims[target.sourceURL] = range
+        if let cuts {
+            sourceCuts[target.sourceURL] = cuts
         } else {
-            sourceTrims.removeValue(forKey: target.sourceURL)
+            sourceCuts.removeValue(forKey: target.sourceURL)
         }
         AppLogger.info(
-            range == nil ? "Trim cleared" : "Trim set",
+            cuts == nil ? "Cuts cleared" : "Cuts set",
             category: .ui,
             metadata: [
                 "name": target.displayName,
-                "start": range.map { String(format: "%.3f", $0.start) } ?? "-",
-                "duration": range.map { String(format: "%.3f", $0.duration) } ?? "-"
+                "segments": cuts.map { String($0.segments.count) } ?? "-",
+                "kept": cuts.map { String(format: "%.3f", $0.keptDuration) } ?? "-"
             ]
         )
     }
@@ -3440,7 +3443,7 @@ final class HomeViewModel: ObservableObject {
         pendingSaveAccessURLs = [:]
         lastBatchFileCards = []
         folderBatch = nil
-        sourceTrims = [:]
+        sourceCuts = [:]
         trimEditorTarget = nil
         inspectedMediaCache.removeAll()
         rewardedAdStatePollingTask?.cancel()
@@ -4200,7 +4203,12 @@ final class HomeViewModel: ObservableObject {
             let core = TaptionVideoCore(services: environment.videoCoreServices)
             var retainedBackgroundPlanID: UUID?
             var job = review.job
-            job.plan.sourceTrim = self.sourceTrims[review.source.url]
+            if let cuts = self.sourceCuts[review.source.url] {
+                // Splitting and deleting are Pro. An edit made while Pro and kept after the unlock went away
+                // (a refund) falls back to its start and end handles.
+                let allowed = LifetimeUnlock.isActive ? cuts : cuts.collapsedToTrim()
+                job.plan.sourceKeptRanges = allowed.joinedRanges()
+            }
             do {
                 let result = try await core.encodePreparedJob(
                     job,
@@ -6164,7 +6172,7 @@ final class HomeViewModel: ObservableObject {
         batch.fileURLs.removeAll { deletingURLs.contains($0) }
         singleFilePreviewContext?.queuedURLs.removeAll { deletingURLs.contains($0) }
         for url in deletingURLs {
-            sourceTrims.removeValue(forKey: url)
+            sourceCuts.removeValue(forKey: url)
         }
         for url in deletingURLs {
             batch.itemStates.removeValue(forKey: url)

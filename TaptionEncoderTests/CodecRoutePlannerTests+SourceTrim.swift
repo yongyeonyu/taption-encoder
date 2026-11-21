@@ -33,6 +33,109 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(short.end, 0.3, accuracy: 0.0001)
     }
 
+    func testCutListSplitsDeletesAndRestoresWithTheMinimumLengthKept() {
+        var list = TaptionCutList(duration: 10)
+        XCTAssertTrue(list.isUntouched)
+        XCTAssertEqual(list.joinedRanges(), [])
+
+        XCTAssertFalse(list.split(at: 0.2), "A split too close to the edge is refused")
+        XCTAssertTrue(list.split(at: 3))
+        XCTAssertTrue(list.split(at: 7))
+        XCTAssertFalse(list.split(at: 3.2), "A split too close to another is refused")
+        XCTAssertEqual(list.segments.count, 3)
+
+        // A split nobody deleted is not a seam when joined, and is two files when separate.
+        XCTAssertEqual(list.joinedRanges().count, 1)
+        XCTAssertEqual(list.separateRanges().count, 3)
+
+        XCTAssertTrue(list.setDeleted(true, at: 1))
+        let joined = list.joinedRanges()
+        XCTAssertEqual(joined.count, 2)
+        XCTAssertEqual(joined[0].start, 0, accuracy: 0.0001)
+        XCTAssertEqual(joined[0].duration, 3, accuracy: 0.0001)
+        XCTAssertEqual(joined[1].start, 7, accuracy: 0.0001)
+        XCTAssertEqual(joined[1].duration, 3, accuracy: 0.0001)
+        XCTAssertEqual(list.keptDuration, 6, accuracy: 0.0001)
+        XCTAssertEqual(list.separateRanges().count, 2)
+
+        // The last kept cut can't be deleted.
+        XCTAssertTrue(list.setDeleted(true, at: 0))
+        XCTAssertFalse(list.canDelete(at: 2))
+        XCTAssertFalse(list.setDeleted(true, at: 2))
+        XCTAssertTrue(list.setDeleted(false, at: 1))
+        XCTAssertEqual(list.joinedRanges().count, 1)
+        XCTAssertEqual(list.joinedRanges()[0].start, 3, accuracy: 0.0001)
+        XCTAssertEqual(list.joinedRanges()[0].duration, 7, accuracy: 0.0001)
+    }
+
+    func testCutListHandlesStayInsideTheOuterCutsAndCollapseToATrimForFreePeople() {
+        var list = TaptionCutList(duration: 10)
+        list.split(at: 5)
+        list.moveStart(to: 6)
+        XCTAssertEqual(list.start, 4.5, accuracy: 0.0001, "The start handle stops a minimum short of its cut's end")
+        list.moveStart(to: 2)
+        list.moveEnd(to: 8)
+        list.setDeleted(true, at: 1)
+        XCTAssertEqual(list.start, 2, accuracy: 0.0001)
+        XCTAssertEqual(list.end, 8, accuracy: 0.0001)
+
+        // Without the unlock only the handles count: the deleted cut comes back.
+        let collapsed = list.collapsedToTrim()
+        XCTAssertEqual(collapsed.segments.count, 1)
+        let ranges = collapsed.joinedRanges()
+        XCTAssertEqual(ranges.count, 1)
+        XCTAssertEqual(ranges[0].start, 2, accuracy: 0.0001)
+        XCTAssertEqual(ranges[0].duration, 6, accuracy: 0.0001)
+
+        // The list survives a relaunch.
+        let data = try? JSONEncoder().encode(list)
+        let decoded = data.flatMap { try? JSONDecoder().decode(TaptionCutList.self, from: $0) }
+        XCTAssertEqual(decoded, list)
+    }
+
+    /// Two kept stretches joined: exactly the kept frames, in order.
+    func testJoinedCutsKeepExactlyTheKeptFrames() async throws {
+        let directory = try makeEvidenceDirectory(named: "SourceCutJoin")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("trip.mov")
+        try await writeEvidenceVideo(size: CGSize(width: 160, height: 96), seconds: 4, fill: .noise, to: sourceURL)
+        let joinedURL = directory.appendingPathComponent("joined.mov")
+
+        // Frames 15 ..< 45 and 75 ..< 105: 30 + 30 frames, 2 s.
+        try await AVFoundationSourceTrimExporter().exportTrimmedSource(
+            from: sourceURL,
+            ranges: [TaptionTimeRange(start: 0.5, duration: 1.0), TaptionTimeRange(start: 2.5, duration: 1.0)],
+            to: joinedURL,
+            progress: { _ in }
+        )
+
+        let joined = AVURLAsset(url: joinedURL)
+        let duration = try await joined.load(.duration).seconds
+        XCTAssertEqual(duration, 2.0, accuracy: 1.0 / 30 + 0.02)
+        let frames = try await decodedVideoFrameCount(at: joinedURL)
+        XCTAssertEqual(frames, 60)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: sourceURL.path))
+    }
+
+    func testJoinedCutsFailCleanlyAndLeaveNoPartialFile() async throws {
+        let directory = try makeEvidenceDirectory(named: "SourceCutJoinFailure")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("notavideo.mov")
+        try Data("not a video".utf8).write(to: sourceURL)
+        let joinedURL = directory.appendingPathComponent("joined.mov")
+        do {
+            try await AVFoundationSourceTrimExporter().exportTrimmedSource(
+                from: sourceURL,
+                ranges: [TaptionTimeRange(start: 0, duration: 1), TaptionTimeRange(start: 2, duration: 1)],
+                to: joinedURL,
+                progress: { _ in }
+            )
+            XCTFail("A source that can't be read must fail")
+        } catch {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: joinedURL.path))
+        }
+    }
+
     func testTrimTimeTextShowsTenthsAndHoursOnlyForLongVideos() {
         XCTAssertEqual(TrimTimeText.string(42.56, total: 60), "0:42.5")
         XCTAssertEqual(TrimTimeText.string(125, total: 600), "2:05.0")
@@ -67,7 +170,7 @@ extension CodecRoutePlannerTests {
         )
         let untrimmedFinalURL = job.plan.finalOutputURL
         // Frames 30 ..< 75: 45 frames, 1.5 s.
-        job.plan.sourceTrim = TaptionTimeRange(start: 1.0, duration: 1.5)
+        job.plan.sourceKeptRanges = [TaptionTimeRange(start: 1.0, duration: 1.5)]
 
         let result = try await core.encodePreparedJob(job, progress: { _ in })
 
@@ -112,7 +215,7 @@ extension CodecRoutePlannerTests {
             outputPolicy: TaptionVideoOutputPolicy(videoCodec: .hevc, container: .mp4),
             savePolicy: TaptionSavePolicy(destination: .temporaryOnly, saveGate: .none)
         )
-        plan.sourceTrim = TaptionTimeRange(start: 1, duration: 2)
+        plan.sourceKeptRanges = [TaptionTimeRange(start: 1, duration: 2)]
         let job = TaptionPreparedEncodingJob(
             asset: asset,
             plan: plan,
@@ -186,7 +289,7 @@ private struct FailingSourceTrimExporter: TaptionSourceTrimExporting {
 
     func exportTrimmedSource(
         from sourceURL: URL,
-        range: TaptionTimeRange,
+        ranges: [TaptionTimeRange],
         to outputURL: URL,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws {

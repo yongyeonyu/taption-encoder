@@ -2,21 +2,28 @@
 import SwiftUI
 import UIKit
 
-/// The cut editor's trim screen: a preview, a filmstrip and two handles that keep the start and end of the video,
-/// like trimming a video in Photos. Only the kept stretch is encoded (see `TaptionSourceTrim`).
+/// The cut editor: a preview, a filmstrip and two handles that keep the start and end of the video, like trimming
+/// in Photos. With the lifetime unlock the kept stretch can also be split into cuts, and cuts deleted or restored;
+/// deleted cuts and the trimmed-off ends are drawn hatched and skipped in the preview. Only what is kept is
+/// encoded (see `TaptionSourceTrim`).
 struct TrimEditorView: View {
     let target: TrimEditorTarget
+    var makeStoreSheet: () -> AnyView
     var onCancel: () -> Void
-    var onDone: (TaptionTimeRange?) -> Void
+    var onDone: (TaptionCutList?) -> Void
 
+    @AppStorage(UserDefaultsLifetimeUnlockStore.key) private var isProUnlocked = false
     @StateObject private var model: TrimEditorModel
+    @State private var isStorePresented = false
 
     init(
         target: TrimEditorTarget,
+        makeStoreSheet: @escaping () -> AnyView,
         onCancel: @escaping () -> Void,
-        onDone: @escaping (TaptionTimeRange?) -> Void
+        onDone: @escaping (TaptionCutList?) -> Void
     ) {
         self.target = target
+        self.makeStoreSheet = makeStoreSheet
         self.onCancel = onCancel
         self.onDone = onDone
         _model = StateObject(wrappedValue: TrimEditorModel(target: target))
@@ -44,6 +51,9 @@ struct TrimEditorView: View {
         .background(TaptionTheme.appBackground.ignoresSafeArea())
         .task { await model.load() }
         .onDisappear { model.tearDown() }
+        .sheet(isPresented: $isStorePresented) {
+            makeStoreSheet()
+        }
         .accessibilityIdentifier("trimEditor")
     }
 
@@ -52,11 +62,11 @@ struct TrimEditorView: View {
             Button("Cancel", action: onCancel)
                 .accessibilityIdentifier("trimEditor.cancel")
             Spacer()
-            Text("Trim")
+            Text(isProUnlocked ? "Cut" : "Trim")
                 .font(.headline)
                 .foregroundStyle(TaptionTheme.primaryText)
             Spacer()
-            Button("Done") { onDone(model.resultRange) }
+            Button("Done") { onDone(model.resultCuts(isPro: isProUnlocked)) }
                 .fontWeight(.semibold)
                 .disabled(model.loadState != .ready)
                 .accessibilityIdentifier("trimEditor.done")
@@ -66,7 +76,7 @@ struct TrimEditorView: View {
     }
 
     private var editor: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 14) {
             TrimPlayerView(player: model.player)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.black)
@@ -75,13 +85,13 @@ struct TrimEditorView: View {
                 .accessibilityLabel(target.displayName)
 
             HStack {
-                Text(TrimTimeText.string(model.start, total: model.duration))
+                Text(TrimTimeText.string(model.currentTime, total: model.duration))
                 Spacer()
-                Text("Keeps \(TrimTimeText.string(model.keptDuration, total: model.duration))")
+                Text("Keeps \(TrimTimeText.string(model.cuts.keptDuration, total: model.duration))")
                     .foregroundStyle(TaptionTheme.primaryText)
                     .accessibilityIdentifier("trimEditor.kept")
                 Spacer()
-                Text(TrimTimeText.string(model.end, total: model.duration))
+                Text(TrimTimeText.string(model.duration, total: model.duration))
             }
             .font(.footnote.monospacedDigit())
             .foregroundStyle(TaptionTheme.mutedText)
@@ -96,23 +106,78 @@ struct TrimEditorView: View {
                 .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
                 .accessibilityIdentifier("trimEditor.play")
 
-                TrimTimelineView(model: model)
+                TrimTimelineView(model: model, showsHatch: isProUnlocked)
                     .frame(height: 56)
             }
 
-            HStack {
-                Text("Drag the yellow handles. Only the part between them is encoded.")
+            cutTools
+
+            HStack(alignment: .top) {
+                Text(isProUnlocked
+                     ? "Split at the playhead, then delete the cuts you don't want. Hatched parts are skipped."
+                     : "Drag the yellow handles. Only the part between them is encoded.")
                     .font(.footnote)
                     .foregroundStyle(TaptionTheme.mutedText)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                Button("Reset") { model.resetTrim() }
+                Button("Reset") { model.resetEdits() }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(TaptionTheme.accent)
-                    .disabled(model.resultRange == nil)
+                    .disabled(model.resultCuts(isPro: true) == nil)
                     .accessibilityIdentifier("trimEditor.reset")
             }
         }
+    }
+
+    /// Split and delete/restore. Free people see them with a Pro badge; a tap opens the store.
+    private var cutTools: some View {
+        HStack(spacing: 12) {
+            toolButton(
+                title: "Split",
+                systemImage: "scissors",
+                identifier: "trimEditor.split",
+                isEnabled: !isProUnlocked || model.canSplitAtPlayhead
+            ) {
+                if isProUnlocked { model.splitAtPlayhead() } else { isStorePresented = true }
+            }
+            toolButton(
+                title: model.isSelectedDeleted ? "Restore" : "Delete",
+                systemImage: model.isSelectedDeleted ? "arrow.uturn.backward" : "trash",
+                identifier: "trimEditor.delete",
+                isEnabled: !isProUnlocked || model.canToggleDeleteSelected
+            ) {
+                if isProUnlocked { model.toggleDeleteSelected() } else { isStorePresented = true }
+            }
+        }
+    }
+
+    private func toolButton(
+        title: String,
+        systemImage: String,
+        identifier: String,
+        isEnabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: systemImage)
+                Text(title)
+                if !isProUnlocked {
+                    Text("PRO")
+                        .font(.system(size: 10, weight: .heavy))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(TaptionTheme.accent.opacity(0.2), in: Capsule())
+                }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(isEnabled ? TaptionTheme.primaryText : TaptionTheme.disabledText)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(TaptionTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityIdentifier(identifier)
     }
 
     private func unavailableMessage(_ message: String) -> some View {
@@ -147,8 +212,7 @@ final class TrimEditorModel: ObservableObject {
 
     @Published private(set) var loadState: LoadState = .loading
     @Published private(set) var duration: TimeInterval = 0
-    @Published private(set) var start: TimeInterval = 0
-    @Published private(set) var end: TimeInterval = 0
+    @Published private(set) var cuts = TaptionCutList(duration: 0)
     @Published private(set) var currentTime: TimeInterval = 0
     @Published private(set) var isPlaying = false
     @Published private(set) var thumbnails: [UIImage?] = []
@@ -167,11 +231,37 @@ final class TrimEditorModel: ObservableObject {
         self.target = target
     }
 
-    var keptDuration: TimeInterval { max(0, end - start) }
+    var start: TimeInterval { cuts.start }
+    var end: TimeInterval { cuts.end }
 
-    /// What Done stores: `nil` when the handles still cover the whole video.
-    var resultRange: TaptionTimeRange? {
-        TaptionSourceTrim.effectiveRange(start: start, end: end, sourceDuration: duration)
+    /// What Done stores: `nil` when nothing is cut. Without the unlock only the handles count, so a free person
+    /// can't keep splits or deletions they could not have made.
+    func resultCuts(isPro: Bool) -> TaptionCutList? {
+        let list = isPro ? cuts : cuts.collapsedToTrim()
+        return list.isUntouched ? nil : list
+    }
+
+    // MARK: Selection
+
+    /// The cut under the playhead, which Delete and Restore act on.
+    var selectedIndex: Int? { cuts.segmentIndex(at: currentTime) }
+
+    var isSelectedDeleted: Bool {
+        selectedIndex.map { cuts.segments[$0].isDeleted } ?? false
+    }
+
+    var canSplitAtPlayhead: Bool { cuts.canSplit(at: currentTime) }
+
+    var canToggleDeleteSelected: Bool {
+        selectedIndex.map { cuts.canDelete(at: $0) } ?? false
+    }
+
+    private var firstKeptStart: TimeInterval {
+        cuts.segments.first(where: { !$0.isDeleted })?.start ?? cuts.start
+    }
+
+    private var lastKeptEnd: TimeInterval {
+        cuts.segments.last(where: { !$0.isDeleted })?.end ?? cuts.end
     }
 
     func load() async {
@@ -186,18 +276,15 @@ final class TrimEditorModel: ObservableObject {
                 return
             }
             duration = seconds
-            let range = target.initialRange
-            let clamped = TaptionSourceTrim.clamped(
-                start: range?.start ?? 0,
-                end: range?.end ?? seconds,
-                sourceDuration: seconds
-            )
-            start = clamped.start
-            end = clamped.end
+            if let initial = target.initialCuts, abs(initial.duration - seconds) < 0.5 {
+                cuts = initial
+            } else {
+                cuts = TaptionCutList(duration: seconds)
+            }
             player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
             player.actionAtItemEnd = .pause
             addTimeObserver()
-            seek(to: start)
+            seek(to: firstKeptStart)
             loadState = .ready
             loadThumbnails(from: asset)
         } catch {
@@ -236,8 +323,10 @@ final class TrimEditorModel: ObservableObject {
             isPlaying = false
             return
         }
-        if currentTime < start || currentTime >= end - 0.05 {
-            seek(to: start)
+        if currentTime < start || currentTime >= lastKeptEnd - 0.05 {
+            seek(to: firstKeptStart)
+        } else if let index = selectedIndex, cuts.segments[index].isDeleted {
+            seek(to: nextKeptStart(after: index) ?? firstKeptStart)
         }
         isPlaying = true
         Task {
@@ -250,31 +339,45 @@ final class TrimEditorModel: ObservableObject {
         }
     }
 
-    // MARK: Handles and scrubbing
+    // MARK: Handles, scrubbing and cuts
 
     func moveStart(to seconds: TimeInterval) {
         pauseForEditing()
-        start = TaptionSourceTrim.clamped(start: seconds, end: end, sourceDuration: duration).start
-        seek(to: start)
+        cuts.moveStart(to: seconds)
+        seek(to: cuts.start)
     }
 
     func moveEnd(to seconds: TimeInterval) {
         pauseForEditing()
-        end = TaptionSourceTrim.clamped(start: start, end: seconds, sourceDuration: duration).end
-        seek(to: end)
+        cuts.moveEnd(to: seconds)
+        seek(to: cuts.end)
     }
 
-    /// Moves the playhead inside the kept stretch.
+    /// Moves the playhead inside the edited stretch.
     func scrub(to seconds: TimeInterval) {
         pauseForEditing()
-        seek(to: min(max(seconds, start), end))
+        seek(to: min(max(seconds, cuts.start), cuts.end))
     }
 
-    func resetTrim() {
+    func splitAtPlayhead() {
         pauseForEditing()
-        start = 0
-        end = duration
+        cuts.split(at: currentTime)
+    }
+
+    func toggleDeleteSelected() {
+        pauseForEditing()
+        guard let index = selectedIndex else { return }
+        cuts.setDeleted(!cuts.segments[index].isDeleted, at: index)
+    }
+
+    func resetEdits() {
+        pauseForEditing()
+        cuts.reset()
         seek(to: 0)
+    }
+
+    private func nextKeptStart(after index: Int) -> TimeInterval? {
+        cuts.segments.dropFirst(index + 1).first(where: { !$0.isDeleted })?.start
     }
 
     private func pauseForEditing() {
@@ -323,11 +426,17 @@ final class TrimEditorModel: ObservableObject {
     private func playerTimeChanged(_ seconds: TimeInterval) {
         guard isPlaying, seconds.isFinite else { return }
         currentTime = seconds
-        // Playback stops at the end handle, as in Photos, so what plays is what is kept.
-        if seconds >= end - 0.01 {
+        // Playback stops after the last kept cut, as in Photos, so what plays is what is kept.
+        if seconds >= lastKeptEnd - 0.01 {
             player.pause()
             isPlaying = false
-            seek(to: end)
+            seek(to: lastKeptEnd)
+            return
+        }
+        // A deleted cut is skipped: jump to where the next kept cut starts.
+        if let index = cuts.segmentIndex(at: seconds), cuts.segments[index].isDeleted,
+           let next = nextKeptStart(after: index) {
+            seek(to: next)
         }
     }
 
@@ -355,8 +464,12 @@ final class TrimEditorModel: ObservableObject {
 
 /// The filmstrip with the trim frame. The handles sit outside the kept stretch, so a handle at the very start or
 /// end of the video still has room; the strip is inset by one handle width on each side.
+///
+/// Cut away parts are dimmed for the free trim. With the unlock they are hatched instead, as deleted cuts are:
+/// a veil over the frames, diagonal stripes, a dashed outline and a crossed trash can.
 private struct TrimTimelineView: View {
     @ObservedObject var model: TrimEditorModel
+    let showsHatch: Bool
 
     private let handleWidth: CGFloat = 16
     private let trimColor = Color(red: 0.96, green: 0.77, blue: 0.26)
@@ -387,17 +500,31 @@ private struct TrimTimelineView: View {
                             }
                     )
 
-                // What is cut away is dimmed.
-                Rectangle()
-                    .fill(Color.black.opacity(0.6))
-                    .frame(width: max(0, startX - handleWidth), height: height - 8)
-                    .offset(x: handleWidth, y: 4)
-                    .allowsHitTesting(false)
-                Rectangle()
-                    .fill(Color.black.opacity(0.6))
-                    .frame(width: max(0, handleWidth + stripWidth - endX), height: height - 8)
-                    .offset(x: endX, y: 4)
-                    .allowsHitTesting(false)
+                // Cut away: the ends outside the handles, and every deleted cut.
+                cutAway(x: handleWidth, width: max(0, startX - handleWidth), height: height)
+                cutAway(x: endX, width: max(0, handleWidth + stripWidth - endX), height: height)
+                ForEach(Array(model.cuts.segments.enumerated()), id: \.offset) { _, segment in
+                    if segment.isDeleted {
+                        cutAway(x: x(segment.start), width: x(segment.end) - x(segment.start), height: height)
+                    }
+                }
+
+                // Where the cuts meet, and the one the playhead is in.
+                ForEach(Array(model.cuts.segments.dropFirst().enumerated()), id: \.offset) { _, segment in
+                    Rectangle()
+                        .fill(Color.white.opacity(0.9))
+                        .frame(width: 2, height: height - 8)
+                        .offset(x: x(segment.start) - 1, y: 4)
+                        .allowsHitTesting(false)
+                }
+                if model.cuts.segments.count > 1, let index = model.selectedIndex {
+                    let segment = model.cuts.segments[index]
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .stroke(Color.white, lineWidth: 2)
+                        .frame(width: max(0, x(segment.end) - x(segment.start)), height: height - 8)
+                        .offset(x: x(segment.start), y: 4)
+                        .allowsHitTesting(false)
+                }
 
                 // The frame around what is kept, top and bottom edges.
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -419,6 +546,22 @@ private struct TrimTimelineView: View {
                 handle(edge: .trailing, stripWidth: stripWidth, height: height)
                     .offset(x: endX)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func cutAway(x: CGFloat, width: CGFloat, height: CGFloat) -> some View {
+        if width > 0.5 {
+            Group {
+                if showsHatch {
+                    HatchedRegion()
+                } else {
+                    Rectangle().fill(Color.black.opacity(0.6))
+                }
+            }
+            .frame(width: width, height: height - 8)
+            .offset(x: x, y: 4)
+            .allowsHitTesting(false)
         }
     }
 
@@ -479,6 +622,35 @@ private struct TrimTimelineView: View {
                 if isStart { model.moveStart(to: model.start + delta) } else { model.moveEnd(to: model.end + delta) }
             }
             .accessibilityIdentifier(isStart ? "trimEditor.startHandle" : "trimEditor.endHandle")
+    }
+}
+
+/// A cut away stretch of the strip: a veil over the frames, diagonal stripes every 10 points, a dashed outline and
+/// a crossed trash can when there is room for it.
+private struct HatchedRegion: View {
+    var body: some View {
+        Canvas { context, size in
+            let rect = CGRect(origin: .zero, size: size)
+            context.fill(Path(rect), with: .color(TaptionTheme.appBackground.opacity(0.74)))
+            var stripes = Path()
+            var offset: CGFloat = -size.height
+            while offset < size.width {
+                stripes.move(to: CGPoint(x: offset, y: size.height))
+                stripes.addLine(to: CGPoint(x: offset + size.height, y: 0))
+                offset += 10
+            }
+            context.stroke(stripes, with: .color(TaptionTheme.mutedText.opacity(0.4)), lineWidth: 1)
+            context.stroke(
+                Path(roundedRect: rect.insetBy(dx: 0.75, dy: 0.75), cornerRadius: 3),
+                with: .color(TaptionTheme.mutedText.opacity(0.7)),
+                style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])
+            )
+            if size.width >= 28 {
+                var icon = context.resolve(Image(systemName: "trash.slash"))
+                icon.shading = .color(TaptionTheme.mutedText)
+                context.draw(icon, at: CGPoint(x: size.width / 2, y: size.height / 2))
+            }
+        }
     }
 }
 

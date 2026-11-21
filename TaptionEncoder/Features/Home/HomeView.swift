@@ -225,8 +225,17 @@ struct HomeView: View {
         ) { target in
             TrimEditorView(
                 target: target,
+                makeStoreSheet: {
+                    AnyView(
+                        StoreSheetView(
+                            service: viewModel.purchaseService,
+                            isFirstStarPurchase: viewModel.starWalletSnapshot.totalPurchased == 0,
+                            onWalletChanged: { Task { await viewModel.refreshStarsIfNeeded() } }
+                        )
+                    )
+                },
                 onCancel: { viewModel.cancelTrimEditor() },
-                onDone: { viewModel.finishTrimEditor(target, range: $0) }
+                onDone: { viewModel.finishTrimEditor(target, cuts: $0) }
             )
             .presentationDetents([.large])
             .interactiveDismissDisabled()
