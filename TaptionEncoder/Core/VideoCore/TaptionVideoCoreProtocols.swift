@@ -89,6 +89,7 @@ struct TaptionVideoCoreServices {
     var saveGateAuthorizer: TaptionSaveGateAuthorizing
     var backgroundCoordinator: TaptionBackgroundEncodingCoordinating?
     var projectStore: TaptionVideoProjectPersisting?
+    var trimExporter: TaptionSourceTrimExporting
 
     init(
         inspector: TaptionVideoInspecting,
@@ -97,7 +98,8 @@ struct TaptionVideoCoreServices {
         pendingSaveStore: TaptionPendingSavePersisting,
         saveGateAuthorizer: TaptionSaveGateAuthorizing,
         backgroundCoordinator: TaptionBackgroundEncodingCoordinating? = nil,
-        projectStore: TaptionVideoProjectPersisting? = nil
+        projectStore: TaptionVideoProjectPersisting? = nil,
+        trimExporter: TaptionSourceTrimExporting = AVFoundationSourceTrimExporter()
     ) {
         self.inspector = inspector
         self.encoder = encoder
@@ -106,5 +108,6 @@ struct TaptionVideoCoreServices {
         self.saveGateAuthorizer = saveGateAuthorizer
         self.backgroundCoordinator = backgroundCoordinator
         self.projectStore = projectStore
+        self.trimExporter = trimExporter
     }
 }

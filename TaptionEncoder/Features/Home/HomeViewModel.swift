@@ -76,6 +76,9 @@ final class HomeViewModel: ObservableObject {
     @Published private var previewAddedToListURLs: [URL] = []
     @Published private var singleFilePreviewContext: SingleFilePreviewContext?
     @Published private(set) var batteryEncodingAlert: BatteryEncodingAlert?
+    /// Trims set in the cut editor, by source file. A trim stays with its card until the card leaves the queue.
+    @Published private(set) var sourceTrims: [URL: TaptionTimeRange] = [:]
+    @Published private(set) var trimEditorTarget: TrimEditorTarget?
 
     let environment: AppEnvironment
     private let sourceDownloader: any VideoSourceDownloading
@@ -765,6 +768,24 @@ final class HomeViewModel: ObservableObject {
     }
 
     var fileCardSnapshots: [EncodingFileCardSnapshot] {
+        let cards = baseFileCardSnapshots
+        let batchURLs = folderBatch.map { batch in
+            Dictionary(batch.fileURLs.map { ($0.absoluteString, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+        // Not while anything is encoding or saving: a trim is read when an item starts, and an edit mid-run
+        // would land on some items of the run and not others.
+        let canEditTrims = !state.isBusy && !isStartingEncoding
+        return cards.map { card in
+            var card = card
+            let url = batchURLs.map { $0[card.id] } ?? standaloneTrimSourceURL(forCardID: card.id)
+            guard let url else { return card }
+            card.trimmedDuration = sourceTrims[url]?.duration
+            card.canTrim = canEditTrims && card.isInteractable && !isFinishedBatchItem(url)
+            return card
+        }
+    }
+
+    private var baseFileCardSnapshots: [EncodingFileCardSnapshot] {
         if let folderBatch {
             return folderBatch.cardSnapshots()
         }
@@ -1948,6 +1969,10 @@ final class HomeViewModel: ObservableObject {
         }
 
         AppLogger.info("Standalone queue item deleted", category: .ui, metadata: ["id": id])
+        if let url = standaloneTrimSourceURL(forCardID: id) {
+            sourceTrims.removeValue(forKey: url)
+        }
+        trimEditorTarget = nil
         dismissPreview()
         activeTask?.cancel()
         activeTask = nil
@@ -1979,6 +2004,72 @@ final class HomeViewModel: ObservableObject {
             objectWillChange.send()
         }
         return true
+    }
+
+    // MARK: - Trim
+
+    /// Opens the cut editor for a queued card. Ignored for a card that is encoding or already finished.
+    func openTrimEditor(forFileCard id: String) {
+        guard let card = fileCardSnapshots.first(where: { $0.id == id }), card.canTrim,
+              let url = trimSourceURL(forCardID: id) else {
+            AppLogger.info("Trim editor ignored because the card can't be trimmed", category: .ui, metadata: ["id": id])
+            return
+        }
+        AppLogger.info("Trim editor opened", category: .ui, metadata: ["name": card.fileName])
+        trimEditorTarget = TrimEditorTarget(
+            id: id,
+            sourceURL: url,
+            displayName: card.fileName,
+            initialRange: sourceTrims[url]
+        )
+    }
+
+    /// Stores the editor's result for the card's source. `nil` (the whole video) removes the trim.
+    func finishTrimEditor(_ target: TrimEditorTarget, range: TaptionTimeRange?) {
+        if trimEditorTarget?.id == target.id {
+            trimEditorTarget = nil
+        }
+        if let range {
+            sourceTrims[target.sourceURL] = range
+        } else {
+            sourceTrims.removeValue(forKey: target.sourceURL)
+        }
+        AppLogger.info(
+            range == nil ? "Trim cleared" : "Trim set",
+            category: .ui,
+            metadata: [
+                "name": target.displayName,
+                "start": range.map { String(format: "%.3f", $0.start) } ?? "-",
+                "duration": range.map { String(format: "%.3f", $0.duration) } ?? "-"
+            ]
+        )
+    }
+
+    func cancelTrimEditor() {
+        trimEditorTarget = nil
+    }
+
+    private func trimSourceURL(forCardID id: String) -> URL? {
+        if let batch = folderBatch {
+            return queueURL(for: id, in: batch)
+        }
+        return standaloneTrimSourceURL(forCardID: id)
+    }
+
+    /// The single prepared file a standalone card stands for. Finished-list and pending-save rows have none.
+    private func standaloneTrimSourceURL(forCardID id: String) -> URL? {
+        guard folderBatch == nil, lastBatchFileCards.isEmpty,
+              let review = currentReview ?? state.preparedEncodingReview,
+              id == review.source.displayName
+                || id == review.source.url.absoluteString
+                || id == review.source.id.uuidString else {
+            return nil
+        }
+        return review.source.url
+    }
+
+    private func isFinishedBatchItem(_ url: URL) -> Bool {
+        folderBatch?.itemStates[url]?.isFinished == true
     }
 
     func openPreviewForFileCard(id: String) {
@@ -3349,6 +3440,8 @@ final class HomeViewModel: ObservableObject {
         pendingSaveAccessURLs = [:]
         lastBatchFileCards = []
         folderBatch = nil
+        sourceTrims = [:]
+        trimEditorTarget = nil
         inspectedMediaCache.removeAll()
         rewardedAdStatePollingTask?.cancel()
         rewardedAdStatePollingTask = nil
@@ -4106,9 +4199,11 @@ final class HomeViewModel: ObservableObject {
 
             let core = TaptionVideoCore(services: environment.videoCoreServices)
             var retainedBackgroundPlanID: UUID?
+            var job = review.job
+            job.plan.sourceTrim = self.sourceTrims[review.source.url]
             do {
                 let result = try await core.encodePreparedJob(
-                    review.job,
+                    job,
                     backgroundTaskCompletionPolicy: .callerManaged,
                     progress: makeEncodingProgressHandler(
                         review: review,
@@ -6068,6 +6163,9 @@ final class HomeViewModel: ObservableObject {
         let removedActivePreview = activePreview.map { deletingURLs.contains($0.sourceURL) } ?? false
         batch.fileURLs.removeAll { deletingURLs.contains($0) }
         singleFilePreviewContext?.queuedURLs.removeAll { deletingURLs.contains($0) }
+        for url in deletingURLs {
+            sourceTrims.removeValue(forKey: url)
+        }
         for url in deletingURLs {
             batch.itemStates.removeValue(forKey: url)
         }

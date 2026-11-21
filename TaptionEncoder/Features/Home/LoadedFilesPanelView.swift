@@ -50,6 +50,7 @@ struct LoadedFilesPanelView: View {
     var onSelect: (String) -> Void
     var onPlay: (String) -> Void
     var onToggleSelection: (String) -> Void
+    var onTrim: (String) -> Void = { _ in }
     var onDelete: (String) -> Void
     var onMove: (String, String) -> Void
     var onMoveEnded: () -> Void
@@ -111,6 +112,7 @@ struct LoadedFilesPanelView: View {
                                         onSelect: { onSelect(file.id) },
                                         onPlay: { onPlay(file.id) },
                                         onToggleSelection: { onToggleSelection(file.id) },
+                                        onTrim: { onTrim(file.id) },
                                         onDelete: { onDelete(file.id) },
                                         onDragStarted: {
                                             draggedFileID = file.id
@@ -235,6 +237,25 @@ struct LoadedFilesPanelView: View {
     }
 }
 
+/// A film frame with a pencil on its corner: the cut editor button on a queue card.
+private struct QueueTrimIcon: View {
+    var contentScale: CGFloat
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Image(systemName: "film")
+                .font(.system(size: 19 * contentScale, weight: .regular))
+                .padding(.trailing, 5 * contentScale)
+                .padding(.bottom, 4 * contentScale)
+            Image(systemName: "pencil")
+                .font(.system(size: 12 * contentScale, weight: .bold))
+                .padding(1.5 * contentScale)
+                .background(Circle().fill(TaptionTheme.appBackground))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 private struct EncodingFileCardView: View {
     var file: EncodingFileCardSnapshot
     var contentScale: CGFloat
@@ -244,6 +265,7 @@ private struct EncodingFileCardView: View {
     var onSelect: () -> Void
     var onPlay: () -> Void
     var onToggleSelection: () -> Void
+    var onTrim: () -> Void
     var onDelete: () -> Void
     var onDragStarted: () -> Void
     var onGroupPressChanged: (Bool) -> Void
@@ -315,6 +337,14 @@ private struct EncodingFileCardView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
+                if let trimmedDuration = file.trimmedDuration {
+                    Label("Trimmed to \(TrimTimeText.string(trimmedDuration, total: trimmedDuration))", systemImage: "scissors")
+                        .font(.system(size: 11 * contentScale, weight: .semibold))
+                        .foregroundStyle(TaptionTheme.accent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .accessibilityIdentifier("queue.trimmed.\(file.fileName)")
+                }
                 if file.statusText != "Ready", file.statusText != "Selected", file.statusText != "Queued" {
                     Text(file.statusText)
                         .font(.system(size: 11 * contentScale, weight: .medium))
@@ -336,6 +366,19 @@ private struct EncodingFileCardView: View {
             .accessibilityLabel(file.isMultiSelected ? "Deselect \(file.fileName)" : "Select \(file.fileName)")
             .accessibilityHint("Select videos to move or remove them together.")
             .accessibilityIdentifier("queue.selection.\(file.fileName)")
+            if file.canTrim || file.trimmedDuration != nil {
+                Button(action: onTrim) {
+                    QueueTrimIcon(contentScale: contentScale)
+                        .foregroundStyle(file.canTrim ? TaptionTheme.accent : TaptionTheme.disabledText)
+                        .frame(width: 44 * contentScale, height: 44 * contentScale)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!file.canTrim)
+                .accessibilityLabel("Trim \(file.fileName)")
+                .accessibilityHint("Keep only part of the video. Only that part is encoded.")
+                .accessibilityIdentifier("queue.trim.\(file.fileName)")
+            }
             Image(systemName: "line.3.horizontal")
                 .font(.system(size: 17 * contentScale))
                 .foregroundStyle(TaptionTheme.strongBorder)

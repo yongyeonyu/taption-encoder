@@ -140,12 +140,39 @@ struct TaptionVideoCore {
             ]
         )
         var didBeginBackgroundEncoding = false
+        var trimmedSourceURL: URL?
+        defer {
+            if let trimmedSourceURL {
+                try? FileManager.default.removeItem(at: trimmedSourceURL)
+            }
+        }
         do {
             try await services.backgroundCoordinator?.beginBackgroundEncoding(plan: job.plan)
             didBeginBackgroundEncoding = services.backgroundCoordinator != nil
             trace.mark("background_task_ready")
 
-            var result = try await services.encoder.encode(plan: job.plan) { [services] encodingProgress in
+            var encodingPlan = job.plan
+            if let trim = job.plan.sourceTrim {
+                progress(TaptionEncodingProgress(
+                    stage: .preparing,
+                    fractionCompleted: 0,
+                    elapsedTime: 0,
+                    estimatedRemainingTime: nil
+                ))
+                let trimmed = try await planForTrimmedSource(job.plan, trim: trim) { url in
+                    trimmedSourceURL = url
+                }
+                encodingPlan = trimmed
+                trace.mark(
+                    "source_trimmed",
+                    metadata: [
+                        "start": String(format: "%.3f", trim.start),
+                        "duration": String(format: "%.3f", trim.duration)
+                    ]
+                )
+            }
+
+            var result = try await services.encoder.encode(plan: encodingPlan) { [services] encodingProgress in
                 Task {
                     await services.backgroundCoordinator?.updateBackgroundEncoding(
                         planID: job.plan.id,
@@ -209,6 +236,49 @@ struct TaptionVideoCore {
             trace.finish("failed", metadata: ["error": error.localizedDescription])
             throw error
         }
+    }
+
+    /// Cuts the trimmed stretch out of the plan's source and plans the encode of that copy instead.
+    ///
+    /// The plan is rebuilt from the copy, so everything measured from the source (duration, frame count, the
+    /// checks the output is verified against) describes the shorter file. What the person chose stays: the
+    /// output policy, the save policy, the plan's identity and the final file name, which is still the source's.
+    private func planForTrimmedSource(
+        _ plan: TaptionEncodingPlan,
+        trim: TaptionTimeRange,
+        intermediateCreated: (URL) -> Void
+    ) async throws -> TaptionEncodingPlan {
+        guard let sourceURL = plan.sourceURL else {
+            throw TaptionVideoCoreError.missingSourceURL
+        }
+        guard let temporaryOutputURL = plan.temporaryOutputURL else {
+            throw TaptionVideoCoreError.missingTemporaryOutputURL
+        }
+        let trimmedURL = TaptionSourceTrim.intermediateURL(planID: plan.id, temporaryOutputURL: temporaryOutputURL)
+        intermediateCreated(trimmedURL)
+        try await services.trimExporter.exportTrimmedSource(
+            from: sourceURL,
+            range: trim,
+            to: trimmedURL,
+            progress: { _ in }
+        )
+        try Task.checkCancellation()
+        let trimmedAsset = try await services.inspector.inspectVideo(at: trimmedURL)
+        guard trimmedAsset.videoTrack != nil else {
+            throw TaptionVideoCoreError.noVideoTrack
+        }
+        var trimmedPlan = TaptionEncodingPlanner.makeSingleAssetPlan(
+            asset: trimmedAsset,
+            sourceURL: trimmedURL,
+            temporaryOutputURL: temporaryOutputURL,
+            outputPolicy: plan.outputPolicy,
+            preferredMode: plan.encoderSelection.requestedMode,
+            savePolicy: plan.savePolicy
+        )
+        trimmedPlan.id = plan.id
+        trimmedPlan.input = plan.input
+        trimmedPlan.finalOutputURL = plan.finalOutputURL
+        return trimmedPlan
     }
 
     func cancelEncoding(planID: UUID) async {

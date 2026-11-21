@@ -1,0 +1,360 @@
+<title>BOKKI Encoder 컷 편집</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: one phone frame you can drive, with the three screens (card, editor, output) side by side on wide screens */
+:root{
+  --bg:#0F191E; --surface:#182931; --elev:#1D333D; --sel:#203E48; --border:#2F4650; --strong:#526E7A;
+  --dis:#78909B; --muted:#9AAFBA; --text:#E8F3F7; --accent:#6DD0E5; --onaccent:#0B1B21;
+  --coral:#EBA58B; --mint:#91CBB6; --trim:#F5C542;
+  --sans:-apple-system,"SF Pro Text","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:"SF Mono",ui-monospace,Menlo,monospace;
+  color-scheme:dark;
+}
+body.pro{ --bg:#0B0A08; --surface:#16130E; --elev:#1F1A12; --sel:#2B2418; --border:#3D3322; --strong:#5E4E30;
+  --dis:#8C7E66; --muted:#C2B59A; --text:#F6EFDF; --accent:#E2B54E; --onaccent:#050505; }
+body{background:var(--bg);color:var(--text);font-family:var(--sans);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px;transition:background .3s}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+header h1{font-size:22px;margin:0 0 4px;text-wrap:balance}
+header p{margin:0;color:var(--muted);font-size:13px;line-height:1.5;max-width:70ch}
+.modebar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.seg{display:inline-flex;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:3px}
+.seg button{background:none;border:0;color:var(--muted);font:600 13px var(--sans);padding:7px 14px;border-radius:7px;cursor:pointer}
+.seg button.on{background:var(--accent);color:var(--onaccent)}
+.hint{font-size:12px;color:var(--dis)}
+.screens{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;align-items:start}
+.col{display:flex;flex-direction:column;gap:8px;min-width:0}
+.col h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0}
+.phone{background:var(--bg);border:1px solid var(--border);border-radius:34px;padding:14px 12px;min-height:600px;display:flex;flex-direction:column;gap:10px;position:relative;overflow:hidden;box-shadow:0 16px 40px rgba(0,0,0,.35)}
+.notch{width:90px;height:22px;background:#000;border-radius:12px;margin:0 auto 4px}
+/* home card */
+.list{display:flex;flex-direction:column}
+.row{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid var(--border)}
+.thumb{width:64px;height:40px;border-radius:6px;flex:none;background:linear-gradient(135deg,#3a6b7a,#c98b5e);position:relative}
+.thumb::after{content:"▶";position:absolute;inset:0;display:grid;place-items:center;font-size:12px;color:#fff;opacity:.85}
+.meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.meta b{font-weight:500;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta span{font-size:11.5px;color:var(--muted)}
+.editchip{display:none;font-size:11px;font-weight:600;color:var(--accent)}
+.editchip.on{display:inline}
+.ic{width:40px;height:40px;display:grid;place-items:center;border:0;background:none;color:var(--strong);cursor:pointer;border-radius:10px;flex:none}
+.ic:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ic.editbtn{color:var(--accent)}
+.ic.editbtn.pulse{animation:pulse 1.6s ease-in-out 3}
+@keyframes pulse{50%{background:var(--sel)}}
+.ic svg{width:24px;height:24px}
+.grip{color:var(--strong);font-size:16px;width:16px}
+.callout{font-size:12px;color:var(--muted);background:var(--surface);border:1px dashed var(--strong);border-radius:10px;padding:10px;line-height:1.5}
+.callout b{color:var(--accent)}
+/* editor */
+.topbar{display:flex;justify-content:space-between;align-items:center;font-size:15px}
+.topbar button{background:none;border:0;color:var(--accent);font:500 15px var(--sans);cursor:pointer;padding:6px}
+.topbar .t{font-weight:600}
+.preview{aspect-ratio:16/9;max-width:100%;border-radius:10px;position:relative;overflow:hidden;background:#000}
+.preview .frame{position:absolute;inset:0;transition:background .08s}
+.preview .tc{position:absolute;left:8px;bottom:6px;font:600 12px var(--mono);color:#fff;text-shadow:0 1px 2px #000;font-variant-numeric:tabular-nums}
+.preview .skip{position:absolute;right:8px;top:6px;font-size:11px;background:rgba(0,0,0,.55);color:#fff;padding:3px 7px;border-radius:6px;opacity:0;transition:opacity .2s}
+.preview .skip.on{opacity:1}
+.ctrl{display:flex;align-items:center;justify-content:space-between;font:12px var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.play{width:40px;height:40px;border-radius:50%;border:0;background:var(--elev);color:var(--text);font-size:15px;cursor:pointer}
+.tl{position:relative;height:66px;margin:4px 6px 0;touch-action:none;user-select:none;cursor:pointer}
+.strip{position:absolute;inset:8px 0;display:flex;border-radius:6px;overflow:hidden}
+.cut{position:relative;height:100%;overflow:hidden;border-right:2px solid var(--bg)}
+.cut:last-child{border-right:0}
+.cut .tiles{position:absolute;top:0;bottom:0;display:flex}
+.cut .tiles i{display:block;height:100%;width:28px;flex:none;border-right:1px solid rgba(0,0,0,.25)}
+.cut.del::after{content:"";position:absolute;inset:0;background:
+  repeating-linear-gradient(-45deg,rgba(15,25,30,.78) 0 6px,rgba(154,175,186,.42) 6px 7px);}
+body.pro .cut.del::after{background:repeating-linear-gradient(-45deg,rgba(11,10,8,.8) 0 6px,rgba(194,181,154,.4) 6px 7px)}
+.cut.del{outline:1.5px dashed var(--muted);outline-offset:-1.5px}
+.cut .trash{position:absolute;inset:0;display:grid;place-items:center;z-index:2;color:var(--muted);font-size:13px}
+.cut.sel{box-shadow:inset 0 0 0 3px var(--trim);z-index:3}
+.dim{position:absolute;top:8px;bottom:8px;background:rgba(0,0,0,.62);pointer-events:none}
+body.pro .dim{background:repeating-linear-gradient(-45deg,rgba(11,10,8,.8) 0 6px,rgba(194,181,154,.4) 6px 7px);outline:1.5px dashed var(--muted);outline-offset:-1.5px}
+.trimbox{position:absolute;top:6px;bottom:6px;border:3px solid var(--trim);border-left-width:14px;border-right-width:14px;border-radius:7px;pointer-events:none;box-sizing:border-box}
+.handle{position:absolute;top:6px;bottom:6px;width:22px;margin-left:-11px;cursor:ew-resize;z-index:5;display:grid;place-items:center}
+.handle::after{content:"";width:3px;height:18px;border-radius:2px;background:#3a2c00}
+.handle.l{margin-left:-3px}.handle.r{margin-left:-19px}
+.ph{position:absolute;top:0;bottom:0;width:2px;background:#fff;margin-left:-1px;z-index:6;pointer-events:none;box-shadow:0 0 4px rgba(0,0,0,.6)}
+.ruler{display:flex;justify-content:space-between;font:10px var(--mono);color:var(--dis);margin:0 6px}
+.tools{display:flex;justify-content:center;gap:6px;margin-top:2px}
+.tool{display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;color:var(--text);font:500 11px var(--sans);cursor:pointer;padding:6px 10px;border-radius:10px;min-width:62px}
+.tool .g{font-size:19px;line-height:1}
+.tool:disabled{color:var(--dis);cursor:default}
+.tool .lock{font-size:9px;font-weight:700;color:var(--onaccent);background:var(--accent);border-radius:4px;padding:1px 4px;margin-top:1px}
+.sum{display:flex;justify-content:space-between;gap:8px;background:var(--surface);border-radius:10px;padding:9px 12px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.sum b{color:var(--text)}
+.next{margin-top:auto;border:0;border-radius:12px;background:var(--accent);color:var(--onaccent);font:600 15px var(--sans);padding:13px;cursor:pointer}
+/* output */
+.opt{display:flex;gap:12px;align-items:flex-start;text-align:left;background:var(--surface);border:1.5px solid var(--border);border-radius:14px;padding:13px;color:var(--text);cursor:pointer;font-family:var(--sans)}
+.opt.on{border-color:var(--accent);background:var(--sel)}
+.opt .r{width:18px;height:18px;border-radius:50%;border:2px solid var(--strong);flex:none;margin-top:2px}
+.opt.on .r{border:5px solid var(--accent)}
+.opt b{display:block;font-size:14px;margin-bottom:3px}
+.opt small{color:var(--muted);font-size:12px;line-height:1.45}
+.opt:disabled{opacity:.45;cursor:default}
+.files{font:11.5px var(--mono);color:var(--muted);background:var(--elev);border-radius:10px;padding:10px 12px;line-height:1.7;white-space:pre-wrap;overflow-x:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--elev);border-radius:22px 22px 0 0;padding:18px 18px 26px;display:flex;flex-direction:column;gap:10px;transform:translateY(105%);transition:transform .25s;z-index:20;box-shadow:0 -10px 30px rgba(0,0,0,.4)}
+.sheet.on{transform:none}
+.sheet h3{margin:0;font-size:17px}
+.sheet p{margin:0;font-size:13px;color:var(--muted);line-height:1.5}
+.sheet .gold{border:0;border-radius:12px;background:#E2B54E;color:#050505;font:600 15px var(--sans);padding:12px;cursor:pointer}
+.sheet .later{border:0;background:none;color:var(--muted);font:500 14px var(--sans);cursor:pointer;padding:6px}
+.note{font-size:12px;color:var(--dis);line-height:1.5}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>컷 편집 미리 보기</h1>
+    <p>실제로 눌러 볼 수 있는 시안입니다. 무료는 앞뒤 길이만 자르고(바깥은 어둡게), Pro는 분할·삭제까지 합니다. Pro에서는 잘라낸 앞뒤와 삭제한 컷이 모두 사선으로 표시되고, 재생하면 건너뜁니다.</p>
+  </header>
+  <div class="modebar">
+    <div class="seg" role="group" aria-label="요금제">
+      <button id="mFree" class="on">무료</button>
+      <button id="mPro">Pro (무제한)</button>
+    </div>
+    <span class="hint">타임라인을 탭하면 재생 위치가 옮겨지고, 노란 손잡이를 끌면 앞뒤가 잘립니다.</span>
+  </div>
+
+  <div class="screens">
+    <!-- 1. Home card -->
+    <div class="col">
+      <h2>① 불러온 파일 카드</h2>
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="list">
+          <div class="row">
+            <div class="thumb"></div>
+            <div class="meta"><b>IMG_4821.MOV</b><span>1:00 · 148 MB</span><span class="editchip" id="chip"></span></div>
+            <button class="ic" aria-label="선택"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3"/></svg></button>
+            <button class="ic editbtn pulse" id="openEdit" aria-label="컷 편집">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+                <rect x="2.5" y="6" width="15" height="12" rx="1.5"/>
+                <path d="M5 6v12M15 6v12M2.5 9h2.5M2.5 12h2.5M2.5 15h2.5M15 9h2.5M15 12h2.5M15 15h2.5"/>
+                <path d="M13.2 17.6l7.3-7.3a1.5 1.5 0 0 1 2.1 2.1l-7.3 7.3-2.9.8z" fill="var(--bg)"/>
+              </svg>
+            </button>
+            <span class="grip" aria-hidden="true">≡</span>
+          </div>
+          <div class="row">
+            <div class="thumb" style="background:linear-gradient(135deg,#5b4a7a,#7ab0a0)"></div>
+            <div class="meta"><b>drone_sunset.mp4</b><span>3:12 · 412 MB</span></div>
+            <button class="ic" aria-label="선택"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3"/></svg></button>
+            <button class="ic editbtn" aria-label="컷 편집"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="2.5" y="6" width="15" height="12" rx="1.5"/><path d="M5 6v12M15 6v12M2.5 9h2.5M2.5 12h2.5M2.5 15h2.5M15 9h2.5M15 12h2.5M15 15h2.5"/><path d="M13.2 17.6l7.3-7.3a1.5 1.5 0 0 1 2.1 2.1l-7.3 7.3-2.9.8z" fill="var(--bg)"/></svg></button>
+            <span class="grip" aria-hidden="true">≡</span>
+          </div>
+        </div>
+        <div class="callout">선택 칸 오른쪽에 <b>필름+연필</b> 버튼이 생깁니다. 편집을 마치면 카드에 남길 길이와 컷 수가 표시되고, 인코딩은 그 범위만 합니다.</div>
+      </div>
+    </div>
+
+    <!-- 2. Editor -->
+    <div class="col">
+      <h2>② 컷 편집 화면</h2>
+      <div class="phone" id="editorPhone">
+        <div class="notch"></div>
+        <div class="topbar"><button id="reset">초기화</button><span class="t">컷 편집</span><button id="done">완료</button></div>
+        <div class="preview"><div class="frame" id="frame"></div><span class="tc" id="tc">0:00.0</span><span class="skip" id="skip">삭제 구간 건너뜀</span></div>
+        <div class="ctrl"><span id="cur">0:00</span><button class="play" id="play" aria-label="재생">▶</button><span id="tot">1:00</span></div>
+        <div class="tl" id="tl">
+          <div class="strip" id="strip"></div>
+          <div class="dim" id="dimL"></div><div class="dim" id="dimR"></div>
+          <div class="trimbox" id="box"></div>
+          <div class="handle l" id="hL" role="slider" aria-label="시작 지점" tabindex="0"></div>
+          <div class="handle r" id="hR" role="slider" aria-label="끝 지점" tabindex="0"></div>
+          <div class="ph" id="ph"></div>
+        </div>
+        <div class="ruler"><span>0:00</span><span>0:15</span><span>0:30</span><span>0:45</span><span>1:00</span></div>
+        <div class="tools">
+          <button class="tool" id="tSplit"><span class="g">✂︎</span>분할<span class="lock" id="lk1">PRO</span></button>
+          <button class="tool" id="tDel"><span class="g">🗑︎</span><span id="delLabel">삭제</span><span class="lock" id="lk2">PRO</span></button>
+        </div>
+        <div class="sum"><span>남길 길이 <b id="keep">1:00</b></span><span>컷 <b id="ncut">1</b>개</span></div>
+        <button class="next" id="toOut">다음: 출력 방식</button>
+
+        <div class="sheet" id="upsell">
+          <h3>여러 컷 편집은 Pro 기능입니다</h3>
+          <p>무료에서는 앞뒤 길이 자르기만 됩니다. 영상을 여러 컷으로 나누고 필요 없는 컷을 지운 뒤, 이어 붙이거나 컷마다 따로 저장하려면 무제한(Pro)이 필요합니다.</p>
+          <button class="gold" id="goPro">무제한 보기</button>
+          <button class="later" id="later">나중에</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Output -->
+    <div class="col">
+      <h2>③ 출력 방식</h2>
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="topbar"><button>뒤로</button><span class="t">출력 방식</span><span style="width:40px"></span></div>
+        <button class="opt on" id="oJoin"><span class="r"></span><span><b>이어 붙여 하나로</b><small>남긴 컷을 순서대로 붙여 파일 하나로 인코딩합니다.</small></span></button>
+        <button class="opt" id="oEach"><span class="r"></span><span><b>컷마다 따로 저장</b><small id="eachSub">남긴 컷 하나하나를 별도 파일로 인코딩합니다.</small></span></button>
+        <div class="files" id="files"></div>
+        <p class="note" id="outNote"></p>
+        <button class="next">인코딩 설정으로</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const DUR = 60;
+  const $ = id => document.getElementById(id);
+  let pro = false, playing = false, raf = 0, last = 0;
+  let state;
+  const fresh = () => ({ inT: 0, outT: DUR, cuts: [{ s: 0, e: DUR, del: false }], sel: -1, t: 0, out: 'join' });
+  state = fresh();
+
+  // fake footage: a hue that drifts over the minute, with scene changes
+  const hueAt = t => [200, 190, 30, 25, 150, 160, 280, 300, 45, 210][Math.min(9, Math.floor(t / 6))] + (t % 6) * 3;
+  const frameCss = t => `linear-gradient(160deg,hsl(${hueAt(t)} 45% 42%),hsl(${hueAt(t) + 40} 50% 22%))`;
+  const fmt = (t, dec) => { const m = Math.floor(t / 60), s = t - m * 60; return dec ? `${m}:${s.toFixed(1).padStart(4, '0')}` : `${m}:${String(Math.floor(s)).padStart(2, '0')}`; };
+
+  const tl = $('tl');
+  const W = () => tl.clientWidth;
+  const xOf = t => t / DUR * W();
+  const tOf = x => Math.max(0, Math.min(DUR, x / W() * DUR));
+
+  const kept = () => state.cuts.filter(c => !c.del)
+    .map(c => ({ s: Math.max(c.s, state.inT), e: Math.min(c.e, state.outT) }))
+    .filter(c => c.e - c.s > 0.05);
+
+  function render() {
+    document.body.classList.toggle('pro', pro);
+    $('mFree').classList.toggle('on', !pro); $('mPro').classList.toggle('on', pro);
+    $('lk1').hidden = pro; $('lk2').hidden = pro;
+    // strip
+    const strip = $('strip'); strip.innerHTML = '';
+    state.cuts.forEach((c, i) => {
+      const d = document.createElement('div');
+      d.className = 'cut' + (c.del ? ' del' : '') + (i === state.sel ? ' sel' : '');
+      d.style.width = ((c.e - c.s) / DUR * 100) + '%';
+      const tiles = document.createElement('div'); tiles.className = 'tiles';
+      tiles.style.left = (-xOf(c.s)) + 'px';
+      for (let k = 0; k < Math.ceil(W() / 28) + 1; k++) { const tt = k * 28 / W() * DUR; const el = document.createElement('i'); el.style.background = frameCss(tt); tiles.appendChild(el); }
+      d.appendChild(tiles);
+      if (c.del) { const tr = document.createElement('span'); tr.className = 'trash'; tr.textContent = '⊘'; d.appendChild(tr); }
+      d.dataset.i = i;
+      strip.appendChild(d);
+    });
+    const L = xOf(state.inT), R = xOf(state.outT);
+    $('dimL').style.left = 0; $('dimL').style.width = L + 'px';
+    $('dimR').style.left = R + 'px'; $('dimR').style.width = (W() - R) + 'px';
+    $('box').style.left = (L) + 'px'; $('box').style.width = (R - L) + 'px';
+    $('hL').style.left = L + 'px'; $('hR').style.left = R + 'px';
+    $('ph').style.left = xOf(state.t) + 'px';
+    $('frame').style.background = frameCss(state.t);
+    $('tc').textContent = fmt(state.t, true);
+    $('cur').textContent = fmt(state.t);
+    const k = kept(); const total = k.reduce((a, c) => a + c.e - c.s, 0);
+    $('keep').textContent = fmt(total); $('tot').textContent = fmt(total);
+    $('ncut').textContent = k.length;
+    const selCut = state.cuts[state.sel];
+    $('delLabel').textContent = selCut && selCut.del ? '복원' : '삭제';
+    $('tDel').disabled = pro && state.sel < 0;
+    $('play').textContent = playing ? '❚❚' : '▶';
+    // card chip
+    const edited = state.inT > 0 || state.outT < DUR || state.cuts.length > 1;
+    $('chip').classList.toggle('on', edited);
+    $('chip').textContent = `✂︎ ${fmt(total)} 남김` + (k.length > 1 ? ` · 컷 ${k.length}` : '');
+    // output
+    const multi = k.length > 1;
+    $('oEach').disabled = !pro || !multi;
+    if (!pro || !multi) state.out = 'join';
+    $('oJoin').classList.toggle('on', state.out === 'join'); $('oEach').classList.toggle('on', state.out === 'each');
+    $('eachSub').textContent = !pro ? 'Pro에서 컷이 2개 이상일 때 고를 수 있습니다.' : !multi ? '컷이 2개 이상일 때 고를 수 있습니다.' : `남긴 컷 ${k.length}개를 각각 파일로 인코딩합니다.`;
+    $('files').textContent = state.out === 'join'
+      ? `IMG_4821_edit.mp4   ${fmt(total)}\n` + k.map((c, i) => `  └ 컷 ${i + 1}  ${fmt(c.s)}–${fmt(c.e)}`).join('\n')
+      : k.map((c, i) => `IMG_4821_cut${String(i + 1).padStart(2, '0')}.mp4   ${fmt(c.e - c.s)}  (${fmt(c.s)}–${fmt(c.e)})`).join('\n');
+    $('outNote').textContent = state.out === 'join'
+      ? '별 차감: 파일 1개 기준 (현재와 같음).'
+      : `인코딩을 시작하면 대기열 카드가 컷 ${k.length}개로 나뉘어, 컷마다 따로 순서를 바꾸거나 뺄 수 있습니다.`;
+  }
+
+  // playback skips deleted cuts and the trimmed-off ends
+  function nextPlayable(t) {
+    for (const c of kept()) { if (t < c.e - 0.01) return Math.max(t, c.s); }
+    return null;
+  }
+  function tick(now) {
+    const dt = (now - last) / 1000; last = now;
+    let t = state.t + dt;
+    const n = nextPlayable(t);
+    if (n === null) { playing = false; render(); return; }
+    if (n > t + 0.02) { $('skip').classList.add('on'); setTimeout(() => $('skip').classList.remove('on'), 700); }
+    state.t = n; render();
+    raf = requestAnimationFrame(tick);
+  }
+  $('play').onclick = () => {
+    if (playing) { playing = false; cancelAnimationFrame(raf); render(); return; }
+    const n = nextPlayable(state.t); state.t = n === null ? (kept()[0]?.s ?? 0) : n;
+    playing = true; last = performance.now(); raf = requestAnimationFrame(tick); render();
+  };
+
+  // tap on timeline: move playhead; in Pro also select the cut under it
+  tl.addEventListener('pointerdown', e => {
+    if (e.target.classList.contains('handle')) return;
+    const r = tl.getBoundingClientRect(); const t = tOf(e.clientX - r.left);
+    state.t = t;
+    if (pro) state.sel = state.cuts.findIndex(c => t >= c.s && t < c.e);
+    render();
+  });
+  function drag(handle, side) {
+    handle.addEventListener('pointerdown', e => {
+      e.preventDefault(); handle.setPointerCapture(e.pointerId);
+      const move = ev => {
+        const r = tl.getBoundingClientRect(); const t = tOf(ev.clientX - r.left);
+        if (side === 'l') state.inT = Math.min(t, state.outT - 1); else state.outT = Math.max(t, state.inT + 1);
+        state.t = side === 'l' ? state.inT : state.outT; render();
+      };
+      const up = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); };
+      handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', up);
+    });
+    handle.addEventListener('keydown', e => {
+      const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0; if (!d) return;
+      if (side === 'l') state.inT = Math.max(0, Math.min(state.inT + d, state.outT - 1)); else state.outT = Math.min(DUR, Math.max(state.outT + d, state.inT + 1));
+      render();
+    });
+  }
+  drag($('hL'), 'l'); drag($('hR'), 'r');
+
+  const upsell = on => $('upsell').classList.toggle('on', on);
+  $('tSplit').onclick = () => {
+    if (!pro) return upsell(true);
+    const t = state.t; const i = state.cuts.findIndex(c => t > c.s + 0.3 && t < c.e - 0.3);
+    if (i < 0) return;
+    const c = state.cuts[i];
+    state.cuts.splice(i, 1, { s: c.s, e: t, del: c.del }, { s: t, e: c.e, del: c.del });
+    state.sel = i + 1; render();
+  };
+  $('tDel').onclick = () => {
+    if (!pro) return upsell(true);
+    const c = state.cuts[state.sel]; if (!c) return;
+    c.del = !c.del;
+    if (kept().length === 0) c.del = false; // at least one cut stays
+    render();
+  };
+  $('later').onclick = () => upsell(false);
+  $('goPro').onclick = () => { upsell(false); pro = true; render(); };
+  $('reset').onclick = () => { playing = false; state = fresh(); render(); };
+  $('done').onclick = () => { playing = false; render(); $('chip').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+  $('toOut').onclick = () => $('files').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  $('openEdit').onclick = () => $('editorPhone').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  $('oJoin').onclick = () => { state.out = 'join'; render(); };
+  $('oEach').onclick = () => { state.out = 'each'; render(); };
+  $('mFree').onclick = () => {
+    pro = false; upsell(false);
+    // free keeps only the trim: drop splits and deletions
+    state.cuts = [{ s: 0, e: DUR, del: false }]; state.sel = -1; render();
+  };
+  $('mPro').onclick = () => {
+    pro = true; upsell(false);
+    // a ready example: split into four, second one deleted
+    if (state.cuts.length === 1) { state.cuts = [{ s: 0, e: 14, del: false }, { s: 14, e: 27, del: true }, { s: 27, e: 44, del: false }, { s: 44, e: 60, del: false }]; state.inT = 3; state.outT = 56; state.sel = 1; }
+    render();
+  };
+  addEventListener('resize', render);
+  render();
+})();
+</script>

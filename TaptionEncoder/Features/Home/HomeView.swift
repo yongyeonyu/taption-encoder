@@ -213,6 +213,22 @@ struct HomeView: View {
         .sheet(isPresented: $isOutputSettingsPresented) {
             outputSettingsSheet
         }
+        .fullScreenCover(
+            item: Binding(
+                get: { viewModel.trimEditorTarget },
+                set: { target in
+                    if target == nil {
+                        viewModel.cancelTrimEditor()
+                    }
+                }
+            )
+        ) { target in
+            TrimEditorView(
+                target: target,
+                onCancel: { viewModel.cancelTrimEditor() },
+                onDone: { viewModel.finishTrimEditor(target, range: $0) }
+            )
+        }
         .alert(
             item: Binding(
                 get: { viewModel.batteryEncodingAlert },
@@ -515,6 +531,7 @@ struct HomeView: View {
             onSelect: { viewModel.selectFileCard(id: $0) },
             onPlay: { viewModel.openPreviewForFileCard(id: $0) },
             onToggleSelection: { viewModel.tapQueueFileCheckbox(id: $0) },
+            onTrim: { viewModel.openTrimEditor(forFileCard: $0) },
             onDelete: { viewModel.deleteQueueFile(id: $0) },
             onMove: { draggedID, targetID in
                 viewModel.moveQueueFiles(draggedID: draggedID, before: targetID)
