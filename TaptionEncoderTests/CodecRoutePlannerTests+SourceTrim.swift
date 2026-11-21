@@ -262,6 +262,59 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(encoder.encodedSourceURLs, [sourceURL])
     }
 
+    /// "Each cut separately": the source's card is replaced, in place, by one card per kept cut, each a real file
+    /// holding just that cut; deleting a cut card removes its copy.
+    @MainActor
+    func testEachCutSeparatelyReplacesTheCardWithOneCardPerCut() async throws {
+        let previousStore = LifetimeUnlock.store
+        LifetimeUnlock.store = ProUnlockedStoreForCutTests()
+        defer { LifetimeUnlock.store = previousStore }
+
+        let directory = try makeEvidenceDirectory(named: "SourceCutCards")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("a-trip.mov")
+        try await writeEvidenceVideo(size: CGSize(width: 160, height: 96), seconds: 4, fill: .noise, to: sourceURL)
+        let otherURL = directory.appendingPathComponent("b-other.mov")
+        try Data("other".utf8).write(to: otherURL)
+
+        let viewModel = HomeViewModel(
+            environment: makeHomeViewModelTestEnvironment(pendingSaveStore: FakePendingSaveStore())
+        )
+        viewModel.startFilesFlow(urls: [sourceURL, otherURL])
+        try await waitForReadyToStartState(in: viewModel)
+        try await waitForCondition(timeout: 2) { viewModel.fileCardSnapshots.count == 2 }
+
+        var cuts = TaptionCutList(duration: 4)
+        XCTAssertTrue(cuts.split(at: 1.5))
+        XCTAssertTrue(cuts.split(at: 3))
+        XCTAssertTrue(cuts.setDeleted(true, at: 1))
+        let target = TrimEditorTarget(
+            id: sourceURL.absoluteString,
+            sourceURL: sourceURL,
+            displayName: "a-trip.mov",
+            initialCuts: nil
+        )
+        viewModel.finishTrimEditor(target, cuts: cuts, mode: .separate)
+
+        try await waitForCondition(timeout: 30) {
+            let names = viewModel.fileCardSnapshots.map(\.fileName)
+            return names == ["a-trip 1.mov", "a-trip 2.mov", "b-other.mov"]
+        }
+        XCTAssertNil(viewModel.cutPreparation)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: sourceURL.path), "The source is left alone")
+
+        let firstCut = try XCTUnwrap(viewModel.fileCardSnapshots.first)
+        let firstCutURL = try XCTUnwrap(URL(string: firstCut.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: firstCutURL.path))
+        let duration = try await AVURLAsset(url: firstCutURL).load(.duration).seconds
+        XCTAssertEqual(duration, 1.5, accuracy: 1.0 / 30 + 0.02)
+
+        // The queue is re-inspected after the replacement; a delete is refused while it is busy.
+        try await waitForReadyToStartState(in: viewModel)
+        viewModel.deleteQueueFile(id: firstCut.id)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: firstCutURL.path), "A deleted cut card removes its copy")
+    }
+
     private func decodedVideoFrameCount(at url: URL) async throws -> Int {
         let asset = AVURLAsset(url: url)
         let tracks = try await asset.loadTracks(withMediaType: .video)
@@ -282,6 +335,11 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(reader.status, .completed)
         return count
     }
+}
+
+private struct ProUnlockedStoreForCutTests: LifetimeUnlockStoring {
+    var isUnlocked: Bool { true }
+    func setUnlocked(_ unlocked: Bool) {}
 }
 
 private struct FailingSourceTrimExporter: TaptionSourceTrimExporting {

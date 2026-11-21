@@ -235,7 +235,7 @@ struct HomeView: View {
                     )
                 },
                 onCancel: { viewModel.cancelTrimEditor() },
-                onDone: { viewModel.finishTrimEditor(target, cuts: $0) }
+                onDone: { viewModel.finishTrimEditor(target, cuts: $0, mode: $1) }
             )
             .presentationDetents([.large])
             .interactiveDismissDisabled()
@@ -257,6 +257,11 @@ struct HomeView: View {
                     viewModel.dismissBatteryEncodingAlert()
                 }
             )
+        }
+        .overlay {
+            if let preparation = viewModel.cutPreparation {
+                cutPreparationOverlay(preparation)
+            }
         }
         .multiFileEncodingDialog(viewModel: viewModel)
         .starLimitedSelectionAlert(viewModel: viewModel)
@@ -1234,6 +1239,23 @@ struct HomeView: View {
         .buttonStyle(.plain)
         .disabled(!viewModel.canChangeOutputSelection)
         .accessibilityIdentifier("output.settings")
+    }
+
+    /// Covers the screen while the cuts are copied out, so nothing is started or edited meanwhile.
+    private func cutPreparationOverlay(_ preparation: CutPreparationProgress) -> some View {
+        ZStack {
+            Color.black.opacity(0.45).ignoresSafeArea()
+            VStack(spacing: 12) {
+                ProgressView()
+                Text("Cutting \(min(preparation.done + 1, preparation.total)) of \(preparation.total)")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(TaptionTheme.primaryText)
+            }
+            .padding(24)
+            .background(TaptionTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("cutPreparation")
     }
 
     private var outputSettingsSheet: some View {

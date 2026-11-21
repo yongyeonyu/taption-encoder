@@ -14,6 +14,11 @@ private struct ActiveStarCharge: Equatable {
     var sourceName: String
 }
 
+struct CutPreparationProgress: Equatable {
+    var done: Int
+    var total: Int
+}
+
 struct BatteryEncodingAlert: Identifiable, Equatable {
     let id = UUID()
     var title: String
@@ -79,6 +84,10 @@ final class HomeViewModel: ObservableObject {
     /// Trims set in the cut editor, by source file. A trim stays with its card until the card leaves the queue.
     @Published private(set) var sourceCuts: [URL: TaptionCutList] = [:]
     @Published private(set) var trimEditorTarget: TrimEditorTarget?
+    /// Set while "each cut as its own file" is cutting the copies that become the new cards.
+    @Published private(set) var cutPreparation: CutPreparationProgress?
+    /// Folders holding the cut copies, so they can be removed with their cards.
+    private var cutCopyDirectories: Set<URL> = []
 
     let environment: AppEnvironment
     private let sourceDownloader: any VideoSourceDownloading
@@ -774,7 +783,7 @@ final class HomeViewModel: ObservableObject {
         }
         // Not while anything is encoding or saving: a trim is read when an item starts, and an edit mid-run
         // would land on some items of the run and not others.
-        let canEditTrims = !state.isBusy && !isStartingEncoding
+        let canEditTrims = !state.isBusy && !isStartingEncoding && cutPreparation == nil
         return cards.map { card in
             var card = card
             let url = batchURLs.map { $0[card.id] } ?? standaloneTrimSourceURL(forCardID: card.id)
@@ -2028,9 +2037,13 @@ final class HomeViewModel: ObservableObject {
     }
 
     /// Stores the editor's result for the card's source. `nil` (nothing cut) removes the edit.
-    func finishTrimEditor(_ target: TrimEditorTarget, cuts: TaptionCutList?) {
+    func finishTrimEditor(_ target: TrimEditorTarget, cuts: TaptionCutList?, mode: TaptionCutOutputMode = .joined) {
         if trimEditorTarget?.id == target.id {
             trimEditorTarget = nil
+        }
+        if mode == .separate, let cuts, LifetimeUnlock.isActive, cuts.separateRanges().count >= 2 {
+            splitIntoCutCards(target, ranges: cuts.separateRanges())
+            return
         }
         if let cuts {
             sourceCuts[target.sourceURL] = cuts
@@ -2046,6 +2059,95 @@ final class HomeViewModel: ObservableObject {
                 "kept": cuts.map { String(format: "%.3f", $0.keptDuration) } ?? "-"
             ]
         )
+    }
+
+    /// "Each cut as its own file": every kept cut is copied out of the source (a stream copy, as a trim is) and
+    /// the source's card is replaced by one card per copy, in order. The copies are ordinary files from then on:
+    /// each can be trimmed again, deleted, reordered and encoded like any other card.
+    private func splitIntoCutCards(_ target: TrimEditorTarget, ranges: [TaptionTimeRange]) {
+        guard !state.isBusy, !isStartingEncoding, cutPreparation == nil else { return }
+        cutPreparation = CutPreparationProgress(done: 0, total: ranges.count)
+        let exporter = environment.videoCoreServices.trimExporter
+        let baseName = target.sourceURL.deletingPathExtension().lastPathComponent
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("taption-cuts", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        AppLogger.info("Cut cards requested", category: .ui, metadata: ["name": target.displayName, "cuts": "\(ranges.count)"])
+        Task { @MainActor [weak self] in
+            var urls: [URL] = []
+            do {
+                for (index, range) in ranges.enumerated() {
+                    let url = directory.appendingPathComponent("\(baseName) \(index + 1).mov")
+                    try await exporter.exportTrimmedSource(from: target.sourceURL, ranges: [range], to: url, progress: { _ in })
+                    urls.append(url)
+                    self?.cutPreparation = CutPreparationProgress(done: index + 1, total: ranges.count)
+                }
+            } catch {
+                try? FileManager.default.removeItem(at: directory)
+                guard let self else { return }
+                AppLogger.error("Cut cards failed", category: .ui, metadata: ["error": error.localizedDescription])
+                self.cutPreparation = nil
+                self.batteryEncodingAlert = BatteryEncodingAlert(
+                    title: "Couldn't cut the video",
+                    message: "The cuts could not be made, so the video was left as it was. \(error.localizedDescription)"
+                )
+                return
+            }
+            self?.applyCutCards(replacing: target.sourceURL, with: urls, directory: directory)
+        }
+    }
+
+    private func applyCutCards(replacing sourceURL: URL, with cutURLs: [URL], directory: URL) {
+        cutPreparation = nil
+        // The queue may have changed while the copies were cut.
+        guard !state.isBusy, cutCardSourceStillQueued(sourceURL) else {
+            try? FileManager.default.removeItem(at: directory)
+            return
+        }
+        cutCopyDirectories.insert(directory)
+        sourceCuts.removeValue(forKey: sourceURL)
+        dismissPreview()
+        if var batch = folderBatch, let index = batch.fileURLs.firstIndex(of: sourceURL) {
+            batch.fileURLs.replaceSubrange(index...index, with: cutURLs)
+            batch.itemStates.removeValue(forKey: sourceURL)
+            for url in cutURLs { batch.itemStates[url] = .queued }
+            batch.multiSelectedURLs.remove(sourceURL)
+            if batch.selectedURL == sourceURL { batch.selectedURL = cutURLs.first }
+            if let context = singleFilePreviewContext, let queued = context.queuedURLs.firstIndex(of: sourceURL) {
+                var updated = context
+                updated.queuedURLs.replaceSubrange(queued...queued, with: cutURLs)
+                singleFilePreviewContext = updated
+            }
+            folderBatch = batch
+        } else {
+            // A single file becomes a queue of its cuts, as when several files are picked together.
+            standaloneSelectedQueueIDs.removeAll()
+            currentReview = nil
+            folderPreviewContext = nil
+            lastBatchFileCards = []
+            folderBatch = FolderEncodingBatch(folderName: "Selected files", sourceKind: .files, fileURLs: cutURLs)
+        }
+        preflightCurrentBatchThenPrepareFirst(displayName: folderBatch?.folderName ?? "Selected files")
+    }
+
+    private func cutCardSourceStillQueued(_ url: URL) -> Bool {
+        if let batch = folderBatch { return batch.fileURLs.contains(url) }
+        return standaloneTrimSourceURL(forCardID: url.absoluteString) == url
+    }
+
+    private func removeCutCopies(of urls: [URL]) {
+        guard !cutCopyDirectories.isEmpty else { return }
+        for url in urls {
+            try? FileManager.default.removeItem(at: url)
+        }
+        // A folder with nothing left in it goes too.
+        for directory in cutCopyDirectories {
+            let remaining = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+            if remaining.isEmpty {
+                try? FileManager.default.removeItem(at: directory)
+                cutCopyDirectories.remove(directory)
+            }
+        }
     }
 
     func cancelTrimEditor() {
@@ -3445,6 +3547,10 @@ final class HomeViewModel: ObservableObject {
         folderBatch = nil
         sourceCuts = [:]
         trimEditorTarget = nil
+        for directory in cutCopyDirectories {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        cutCopyDirectories = []
         inspectedMediaCache.removeAll()
         rewardedAdStatePollingTask?.cancel()
         rewardedAdStatePollingTask = nil
@@ -6174,6 +6280,7 @@ final class HomeViewModel: ObservableObject {
         for url in deletingURLs {
             sourceCuts.removeValue(forKey: url)
         }
+        removeCutCopies(of: Array(deletingURLs))
         for url in deletingURLs {
             batch.itemStates.removeValue(forKey: url)
         }

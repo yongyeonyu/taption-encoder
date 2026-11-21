@@ -10,17 +10,18 @@ struct TrimEditorView: View {
     let target: TrimEditorTarget
     var makeStoreSheet: () -> AnyView
     var onCancel: () -> Void
-    var onDone: (TaptionCutList?) -> Void
+    var onDone: (TaptionCutList?, TaptionCutOutputMode) -> Void
 
     @AppStorage(UserDefaultsLifetimeUnlockStore.key) private var isProUnlocked = false
     @StateObject private var model: TrimEditorModel
     @State private var isStorePresented = false
+    @State private var outputMode: TaptionCutOutputMode = .joined
 
     init(
         target: TrimEditorTarget,
         makeStoreSheet: @escaping () -> AnyView,
         onCancel: @escaping () -> Void,
-        onDone: @escaping (TaptionCutList?) -> Void
+        onDone: @escaping (TaptionCutList?, TaptionCutOutputMode) -> Void
     ) {
         self.target = target
         self.makeStoreSheet = makeStoreSheet
@@ -66,7 +67,7 @@ struct TrimEditorView: View {
                 .font(.headline)
                 .foregroundStyle(TaptionTheme.primaryText)
             Spacer()
-            Button("Done") { onDone(model.resultCuts(isPro: isProUnlocked)) }
+            Button("Done") { onDone(model.resultCuts(isPro: isProUnlocked), effectiveOutputMode) }
                 .fontWeight(.semibold)
                 .disabled(model.loadState != .ready)
                 .accessibilityIdentifier("trimEditor.done")
@@ -112,6 +113,10 @@ struct TrimEditorView: View {
 
             cutTools
 
+            if showsOutputMode {
+                outputModePicker
+            }
+
             HStack(alignment: .top) {
                 Text(isProUnlocked
                      ? "Split at the playhead, then delete the cuts you don't want. Hatched parts are skipped."
@@ -126,6 +131,31 @@ struct TrimEditorView: View {
                     .disabled(model.resultCuts(isPro: true) == nil)
                     .accessibilityIdentifier("trimEditor.reset")
             }
+        }
+    }
+
+    /// Only offered when the edit leaves more than one cut to output.
+    private var showsOutputMode: Bool {
+        isProUnlocked && model.cuts.separateRanges().count >= 2
+    }
+
+    private var effectiveOutputMode: TaptionCutOutputMode {
+        showsOutputMode ? outputMode : .joined
+    }
+
+    private var outputModePicker: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker("Output", selection: $outputMode) {
+                Text("Join into one").tag(TaptionCutOutputMode.joined)
+                Text("Each cut separately").tag(TaptionCutOutputMode.separate)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("trimEditor.outputMode")
+            Text(outputMode == .joined
+                 ? "The kept cuts are joined and encoded as one video."
+                 : "Each kept cut becomes its own card and is encoded as its own video.")
+                .font(.footnote)
+                .foregroundStyle(TaptionTheme.mutedText)
         }
     }
 
