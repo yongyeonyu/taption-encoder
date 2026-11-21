@@ -213,7 +213,7 @@ struct HomeView: View {
         .sheet(isPresented: $isOutputSettingsPresented) {
             outputSettingsSheet
         }
-        .fullScreenCover(
+        .sheet(
             item: Binding(
                 get: { viewModel.trimEditorTarget },
                 set: { target in
@@ -228,6 +228,8 @@ struct HomeView: View {
                 onCancel: { viewModel.cancelTrimEditor() },
                 onDone: { viewModel.finishTrimEditor(target, range: $0) }
             )
+            .presentationDetents([.large])
+            .interactiveDismissDisabled()
         }
         .alert(
             item: Binding(
