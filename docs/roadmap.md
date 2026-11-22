@@ -123,8 +123,12 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 
 None of this blocks the 1.1.15 submission; it can be done at any time.
 
-- iPad **landscape** screenshots were not captured; the iPad sets hold five portrait images only.
-- The iPhone Duo set exists only for en-US and ko.
+- iPad **landscape** screenshots were not captured; the iPad sets hold six portrait images only.
+- **Next update: redo the iPhone Duo screenshots.** The Duo set exists only for en-US and ko, holds two
+  images (2007x2853 and 1398x2034) of the free-theme list screen, and has neither the cut editor nor the
+  Pro theme. `compose-appstore-screenshots.py` does not produce Duo sizes. Capture the cut editor and the
+  list on a Duo-size simulator, extend the composer for those sizes, and decide with the owner whether to
+  do en-US and ko only or all 18 locales. Not possible while a version is in review.
 - Header and search-result creative exists for five locales (en-US, ko, zh-Hans, zh-Hant, ja); the other
   thirteen fall back to en-US.
 - Only a few of the composed locales were checked by eye. Walk through ar-SA, hi and th in particular
