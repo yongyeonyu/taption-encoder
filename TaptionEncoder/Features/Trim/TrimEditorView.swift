@@ -86,7 +86,8 @@ struct TrimEditorView: View {
                 .accessibilityLabel(target.displayName)
 
             HStack {
-                Text(TrimTimeText.string(model.currentTime, total: model.duration))
+                Text("\(TrimTimeText.string(model.currentTime, total: model.duration)) · f\(model.frameNumber)")
+                    .accessibilityIdentifier("trimEditor.time")
                 Spacer()
                 Text("Keeps \(TrimTimeText.string(model.cuts.keptDuration, total: model.duration))")
                     .foregroundStyle(TaptionTheme.primaryText)
@@ -111,6 +112,8 @@ struct TrimEditorView: View {
                     .frame(height: 56)
             }
 
+            zoomControls
+
             cutTools
 
             if showsOutputMode {
@@ -132,6 +135,51 @@ struct TrimEditorView: View {
                     .accessibilityIdentifier("trimEditor.reset")
             }
         }
+    }
+
+    /// Frame stepping, zoom, and the pan slider that appears once the timeline is magnified.
+    private var zoomControls: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 10) {
+                stepButton("backward.frame.fill", label: "Previous frame", id: "trimEditor.framePrev") { model.stepFrames(-1) }
+                stepButton("forward.frame.fill", label: "Next frame", id: "trimEditor.frameNext") { model.stepFrames(1) }
+                Spacer()
+                stepButton("minus.magnifyingglass", label: "Zoom out", id: "trimEditor.zoomOut") {
+                    model.setZoom(model.zoom / 2)
+                }
+                .disabled(model.zoom <= 1)
+                Text(model.zoom < 10 ? String(format: "%.1f×", model.zoom) : String(format: "%.0f×", model.zoom))
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(TaptionTheme.mutedText)
+                    .frame(minWidth: 40)
+                    .accessibilityIdentifier("trimEditor.zoomLevel")
+                stepButton("plus.magnifyingglass", label: "Zoom in", id: "trimEditor.zoomIn") {
+                    model.setZoom(model.zoom * 2)
+                }
+                .disabled(model.zoom >= model.maxZoom)
+            }
+            if model.zoom > 1 {
+                Slider(
+                    value: Binding(get: { model.windowStart }, set: { model.setWindowStart($0) }),
+                    in: 0...max(0.001, model.duration - model.visibleSpan)
+                )
+                .tint(TaptionTheme.accent)
+                .accessibilityLabel("Timeline position")
+                .accessibilityIdentifier("trimEditor.pan")
+            }
+        }
+    }
+
+    private func stepButton(_ systemImage: String, label: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(TaptionTheme.primaryText)
+                .frame(width: 44, height: 36)
+                .background(TaptionTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
     }
 
     /// Only offered when the edit leaves more than one cut to output.
@@ -246,6 +294,11 @@ final class TrimEditorModel: ObservableObject {
     @Published private(set) var currentTime: TimeInterval = 0
     @Published private(set) var isPlaying = false
     @Published private(set) var thumbnails: [UIImage?] = []
+    /// How far the timeline is magnified (1 = the whole video fits) and where the visible window starts.
+    @Published private(set) var zoom: Double = 1
+    @Published private(set) var windowStart: TimeInterval = 0
+    /// One frame of the video, the grain every edit snaps to.
+    private(set) var frameDuration: TimeInterval = 1.0 / 30
 
     let player = AVPlayer()
 
@@ -262,6 +315,46 @@ final class TrimEditorModel: ObservableObject {
     }
 
     var start: TimeInterval { cuts.start }
+
+    // MARK: Zoom and frames
+
+    var visibleSpan: TimeInterval { duration / zoom }
+    /// Magnified until about ten frames fill the timeline.
+    var maxZoom: Double { max(1, duration / (frameDuration * 10)) }
+    var frameNumber: Int { Int((currentTime / frameDuration).rounded()) }
+
+    /// The nearest frame boundary.
+    func snapped(_ seconds: TimeInterval) -> TimeInterval {
+        guard seconds.isFinite else { return 0 }
+        let frame = (seconds / frameDuration).rounded() * frameDuration
+        return min(max(frame, 0), duration)
+    }
+
+    func setZoom(_ value: Double) {
+        let anchor = currentTime
+        let relative = visibleSpan > 0 ? (anchor - windowStart) / visibleSpan : 0.5
+        zoom = min(max(value, 1), maxZoom)
+        setWindowStart(anchor - min(max(relative, 0), 1) * visibleSpan)
+    }
+
+    func setWindowStart(_ seconds: TimeInterval) {
+        windowStart = min(max(seconds, 0), max(0, duration - visibleSpan))
+    }
+
+    /// Scrolls the window so the playhead is in it.
+    func revealPlayhead() {
+        if currentTime < windowStart || currentTime > windowStart + visibleSpan {
+            setWindowStart(currentTime - visibleSpan / 2)
+        }
+    }
+
+    /// Moves the playhead by whole frames, inside the edited stretch.
+    func stepFrames(_ count: Int) {
+        pauseForEditing()
+        let target = snapped(currentTime) + Double(count) * frameDuration
+        seek(to: min(max(target, cuts.start), cuts.end))
+        revealPlayhead()
+    }
     var end: TimeInterval { cuts.end }
 
     /// What Done stores: `nil` when nothing is cut. Without the unlock only the handles count, so a free person
@@ -280,7 +373,7 @@ final class TrimEditorModel: ObservableObject {
         selectedIndex.map { cuts.segments[$0].isDeleted } ?? false
     }
 
-    var canSplitAtPlayhead: Bool { cuts.canSplit(at: currentTime) }
+    var canSplitAtPlayhead: Bool { cuts.canSplit(at: snapped(currentTime)) }
 
     var canToggleDeleteSelected: Bool {
         selectedIndex.map { cuts.canDelete(at: $0) } ?? false
@@ -306,6 +399,9 @@ final class TrimEditorModel: ObservableObject {
                 return
             }
             duration = seconds
+            if let rate = try? await videoTracks[0].load(.nominalFrameRate), rate.isFinite, rate >= 1 {
+                frameDuration = 1.0 / Double(rate)
+            }
             if let initial = target.initialCuts, abs(initial.duration - seconds) < 0.5 {
                 cuts = initial
             } else {
@@ -326,6 +422,8 @@ final class TrimEditorModel: ObservableObject {
             loadState = .unavailable(Self.unsupportedMessage)
         }
     }
+
+    private static let skipLandingSlack: TimeInterval = 0.05
 
     private static let unsupportedMessage =
         "This video can't be trimmed here. Trimming works with videos iOS can play, such as MOV and MP4."
@@ -373,25 +471,32 @@ final class TrimEditorModel: ObservableObject {
 
     func moveStart(to seconds: TimeInterval) {
         pauseForEditing()
-        cuts.moveStart(to: seconds)
+        cuts.moveStart(to: snapped(seconds))
         seek(to: cuts.start)
     }
 
     func moveEnd(to seconds: TimeInterval) {
         pauseForEditing()
-        cuts.moveEnd(to: seconds)
+        cuts.moveEnd(to: snapped(seconds))
         seek(to: cuts.end)
+    }
+
+    /// Drags the boundary between two cuts; the preview shows the frame at the boundary.
+    func moveBoundary(at index: Int, to seconds: TimeInterval) {
+        pauseForEditing()
+        if let moved = cuts.moveBoundary(at: index, to: snapped(seconds)) { seek(to: moved) }
     }
 
     /// Moves the playhead inside the edited stretch.
     func scrub(to seconds: TimeInterval) {
         pauseForEditing()
-        seek(to: min(max(seconds, cuts.start), cuts.end))
+        seek(to: min(max(snapped(seconds), cuts.start), cuts.end))
     }
 
     func splitAtPlayhead() {
         pauseForEditing()
-        cuts.split(at: currentTime)
+        let time = snapped(currentTime)
+        if cuts.split(at: time) { seek(to: time) }
     }
 
     func toggleDeleteSelected() {
@@ -463,8 +568,11 @@ final class TrimEditorModel: ObservableObject {
             seek(to: lastKeptEnd)
             return
         }
-        // A deleted cut is skipped: jump to where the next kept cut starts.
+        // A deleted cut is skipped: jump to where the next kept cut starts. A seek lands a hair before the time it
+        // was asked for, so a time right at the end of the deleted cut is the landing, not still inside it;
+        // without this slack the player re-seeks forever and freezes on the first frame of the kept cut.
         if let index = cuts.segmentIndex(at: seconds), cuts.segments[index].isDeleted,
+           seconds < cuts.segments[index].end - Self.skipLandingSlack,
            let next = nextKeptStart(after: index) {
             seek(to: next)
         }
@@ -504,21 +612,31 @@ private struct TrimTimelineView: View {
     private let handleWidth: CGFloat = 16
     private let trimColor = Color(red: 0.96, green: 0.77, blue: 0.26)
     @State private var dragOrigin: TimeInterval?
+    @State private var boundaryOrigin: TimeInterval?
+    @State private var pinchBase: Double?
 
     var body: some View {
         GeometryReader { geometry in
             let stripWidth = max(1, geometry.size.width - handleWidth * 2)
             let height = geometry.size.height
+            let span = max(0.001, model.visibleSpan)
             let x: (TimeInterval) -> CGFloat = { seconds in
                 guard model.duration > 0 else { return handleWidth }
-                return handleWidth + CGFloat(seconds / model.duration) * stripWidth
+                return handleWidth + CGFloat((seconds - model.windowStart) / span) * stripWidth
             }
+            let fullWidth = stripWidth * CGFloat(model.zoom)
             let startX = x(model.start)
             let endX = x(model.end)
 
             ZStack(alignment: .topLeading) {
-                filmstrip
+                // The magnified filmstrip slides behind a window the width of the strip.
+                Color.clear
                     .frame(width: stripWidth, height: height - 8)
+                    .overlay(alignment: .leading) {
+                        filmstrip
+                            .frame(width: fullWidth, height: height - 8)
+                            .offset(x: -CGFloat(model.windowStart / max(0.001, model.duration)) * fullWidth)
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                     .contentShape(Rectangle())
                     // The gesture sits before the offset, so its x is measured from the strip's own left edge.
@@ -526,27 +644,32 @@ private struct TrimTimelineView: View {
                         DragGesture(minimumDistance: 0)
                             .onChanged { value in
                                 let fraction = Double(value.location.x / stripWidth)
-                                model.scrub(to: fraction * model.duration)
+                                model.scrub(to: model.windowStart + fraction * span)
                             }
+                    )
+                    .gesture(
+                        MagnifyGesture()
+                            .onChanged { value in
+                                let base = pinchBase ?? model.zoom
+                                if pinchBase == nil { pinchBase = base }
+                                model.setZoom(base * Double(value.magnification))
+                            }
+                            .onEnded { _ in pinchBase = nil }
                     )
                     .offset(x: handleWidth, y: 4)
 
                 // Cut away: the ends outside the handles, and every deleted cut.
-                cutAway(x: handleWidth, width: max(0, startX - handleWidth), height: height)
-                cutAway(x: endX, width: max(0, handleWidth + stripWidth - endX), height: height)
+                cutAway(x: handleWidth, width: max(0, startX - handleWidth), height: height, stripWidth: stripWidth)
+                cutAway(x: endX, width: max(0, handleWidth + stripWidth - endX), height: height, stripWidth: stripWidth)
                 ForEach(Array(model.cuts.segments.enumerated()), id: \.offset) { _, segment in
                     if segment.isDeleted {
-                        cutAway(x: x(segment.start), width: x(segment.end) - x(segment.start), height: height)
+                        cutAway(x: x(segment.start), width: x(segment.end) - x(segment.start), height: height, stripWidth: stripWidth)
                     }
                 }
 
-                // Where the cuts meet, and the one the playhead is in.
-                ForEach(Array(model.cuts.segments.dropFirst().enumerated()), id: \.offset) { _, segment in
-                    Rectangle()
-                        .fill(Color.white.opacity(0.9))
-                        .frame(width: 2, height: height - 8)
-                        .offset(x: x(segment.start) - 1, y: 4)
-                        .allowsHitTesting(false)
+                // Where the cuts meet. Drag one to change the length of the cuts on either side.
+                ForEach(Array(model.cuts.segments.enumerated()).dropFirst(), id: \.offset) { index, segment in
+                    boundaryGrabber(index: index, at: segment.start, x: x(segment.start), stripWidth: stripWidth, height: height)
                 }
                 if model.cuts.segments.count > 1, let index = model.selectedIndex {
                     let segment = model.cuts.segments[index]
@@ -577,11 +700,44 @@ private struct TrimTimelineView: View {
                 handle(edge: .trailing, stripWidth: stripWidth, height: height)
                     .offset(x: endX)
             }
+            .frame(width: geometry.size.width, height: height, alignment: .topLeading)
+            .mask(Rectangle().padding(.vertical, -8))
         }
     }
 
+    private func boundaryGrabber(index: Int, at time: TimeInterval, x: CGFloat, stripWidth: CGFloat, height: CGFloat) -> some View {
+        ZStack {
+            Rectangle().fill(Color.white.opacity(0.9)).frame(width: 2, height: height - 8)
+            Capsule().fill(Color.white).frame(width: 8, height: 20)
+                .overlay(Capsule().stroke(Color.black.opacity(0.45), lineWidth: 1))
+        }
+        .frame(width: 28, height: height)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { drag in
+                    let origin = boundaryOrigin ?? time
+                    if boundaryOrigin == nil { boundaryOrigin = origin }
+                    model.moveBoundary(at: index, to: origin + Double(drag.translation.width / stripWidth) * model.visibleSpan)
+                }
+                .onEnded { _ in boundaryOrigin = nil }
+        )
+        .offset(x: x - 14)
+        .accessibilityElement()
+        .accessibilityLabel("Cut boundary")
+        .accessibilityValue(TrimTimeText.string(time, total: model.duration))
+        .accessibilityAdjustableAction { direction in
+            let step = max(0.1, model.duration / 100)
+            model.moveBoundary(at: index, to: time + (direction == .increment ? step : -step))
+        }
+        .accessibilityIdentifier("trimEditor.boundary.\(index)")
+    }
+
     @ViewBuilder
-    private func cutAway(x: CGFloat, width: CGFloat, height: CGFloat) -> some View {
+    private func cutAway(x rawX: CGFloat, width rawWidth: CGFloat, height: CGFloat, stripWidth: CGFloat) -> some View {
+        // Only the part inside the strip is drawn: a magnified cut can be thousands of points wide.
+        let x = max(rawX, handleWidth)
+        let width = min(rawX + rawWidth, handleWidth + stripWidth) - x
         if width > 0.5 {
             Group {
                 if showsHatch {
@@ -639,7 +795,7 @@ private struct TrimTimelineView: View {
                     .onChanged { drag in
                         let origin = dragOrigin ?? value
                         if dragOrigin == nil { dragOrigin = origin }
-                        let seconds = origin + Double(drag.translation.width / stripWidth) * model.duration
+                        let seconds = origin + Double(drag.translation.width / stripWidth) * model.visibleSpan
                         if isStart { model.moveStart(to: seconds) } else { model.moveEnd(to: seconds) }
                     }
                     .onEnded { _ in dragOrigin = nil }

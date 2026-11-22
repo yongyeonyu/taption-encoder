@@ -33,6 +33,23 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(short.end, 0.3, accuracy: 0.0001)
     }
 
+    func testCutListBoundaryMovesLengthenOneCutAndShortenItsNeighbour() {
+        var list = TaptionCutList(duration: 10)
+        XCTAssertNil(list.moveBoundary(at: 0, to: 2), "The first cut has no boundary before it")
+        list.split(at: 3)
+        list.split(at: 7)
+
+        XCTAssertEqual(list.moveBoundary(at: 1, to: 4.5) ?? -1, 4.5, accuracy: 0.0001)
+        XCTAssertEqual(list.segments[0].end, 4.5, accuracy: 0.0001)
+        XCTAssertEqual(list.segments[1].start, 4.5, accuracy: 0.0001)
+
+        // Neither neighbour may end up shorter than the minimum.
+        XCTAssertEqual(list.moveBoundary(at: 1, to: 99) ?? -1, 7 - TaptionCutList.minimumSegment, accuracy: 0.0001)
+        XCTAssertEqual(list.moveBoundary(at: 1, to: -5) ?? -1, TaptionCutList.minimumSegment, accuracy: 0.0001)
+        XCTAssertEqual(list.segments.first?.start ?? -1, 0, accuracy: 0.0001, "The trim start does not move")
+        XCTAssertEqual(list.segments.last?.end ?? -1, 10, accuracy: 0.0001, "The trim end does not move")
+    }
+
     func testCutListSplitsDeletesAndRestoresWithTheMinimumLengthKept() {
         var list = TaptionCutList(duration: 10)
         XCTAssertTrue(list.isUntouched)

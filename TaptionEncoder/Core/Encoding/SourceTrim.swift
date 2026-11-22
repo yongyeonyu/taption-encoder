@@ -121,6 +121,22 @@ struct TaptionCutList: Codable, Equatable, Sendable {
         segments[index].end = min(max(time.isFinite ? time : duration, limit), duration)
     }
 
+    /// Moves the boundary between segment `index - 1` and `index`, so one gets longer and the other shorter. Neither
+    /// may end up shorter than the minimum. Returns the boundary's new time, or `nil` for an index that has none.
+    @discardableResult
+    mutating func moveBoundary(at index: Int, to time: TimeInterval) -> TimeInterval? {
+        guard index >= 1, segments.indices.contains(index) else { return nil }
+        let before = segments[index - 1]
+        let after = segments[index]
+        let low = before.start + min(Self.minimumSegment, before.duration)
+        let high = after.end - min(Self.minimumSegment, after.duration)
+        guard low <= high else { return nil }
+        let clamped = min(max(time.isFinite ? time : before.end, low), high)
+        segments[index - 1].end = clamped
+        segments[index].start = clamped
+        return clamped
+    }
+
     func canSplit(at time: TimeInterval) -> Bool {
         guard let index = segmentIndex(at: time) else { return false }
         let segment = segments[index]
