@@ -520,15 +520,16 @@ private struct TrimTimelineView: View {
                 filmstrip
                     .frame(width: stripWidth, height: height - 8)
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .offset(x: handleWidth, y: 4)
                     .contentShape(Rectangle())
+                    // The gesture sits before the offset, so its x is measured from the strip's own left edge.
                     .gesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { value in
-                                let fraction = Double((value.location.x) / stripWidth)
+                                let fraction = Double(value.location.x / stripWidth)
                                 model.scrub(to: fraction * model.duration)
                             }
                     )
+                    .offset(x: handleWidth, y: 4)
 
                 // Cut away: the ends outside the handles, and every deleted cut.
                 cutAway(x: handleWidth, width: max(0, startX - handleWidth), height: height)
