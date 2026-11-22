@@ -55,6 +55,11 @@ Still to check on a device (simulator and unit tests only so far):
   - **Merge into One** joins the chosen videos (first clip's size and frame rate, black bars for other
     shapes), converts the result for one Star, and saves it next to the first clip; cancelling mid-merge
     leaves the queue as it was.
+- **Cut editor** (free trim, Pro split/delete, join or one card per cut; unit tests and a simulator only)
+  - trim, split, delete and restore on a real clip, the hatched cuts on screen, and the preview skipping deleted cuts;
+  - a joined export of a clip with sound: no click at the seams (10 ms dips), audio and video stay in sync;
+  - "Each cut separately" on an album video and on a long clip (the copies are made before the cards appear);
+  - an edit lasts until its card is removed; the queue itself is not kept across launches, so neither is an edit.
 - **Preview**
   - the hardware volume buttons show the same volume widget as the slider;
   - a brightness swipe is undone when the preview closes and when the app goes to the iPhone's Home.
