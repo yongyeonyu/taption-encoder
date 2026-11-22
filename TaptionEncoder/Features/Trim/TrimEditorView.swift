@@ -98,19 +98,8 @@ struct TrimEditorView: View {
             .font(.footnote.monospacedDigit())
             .foregroundStyle(TaptionTheme.mutedText)
 
-            HStack(spacing: 12) {
-                Button(action: model.togglePlayback) {
-                    Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(TaptionTheme.primaryText)
-                        .frame(width: 44, height: 56)
-                }
-                .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
-                .accessibilityIdentifier("trimEditor.play")
-
-                TrimTimelineView(model: model, showsHatch: isProUnlocked)
-                    .frame(height: 56)
-            }
+            TrimTimelineView(model: model, showsHatch: isProUnlocked)
+                .frame(height: 56)
 
             zoomControls
 
@@ -141,6 +130,9 @@ struct TrimEditorView: View {
     private var zoomControls: some View {
         VStack(spacing: 6) {
             HStack(spacing: 10) {
+                stepButton(model.isPlaying ? "pause.fill" : "play.fill", label: model.isPlaying ? "Pause" : "Play", id: "trimEditor.play") {
+                    model.togglePlayback()
+                }
                 stepButton("backward.frame.fill", label: "Previous frame", id: "trimEditor.framePrev") { model.stepFrames(-1) }
                 stepButton("forward.frame.fill", label: "Next frame", id: "trimEditor.frameNext") { model.stepFrames(1) }
                 Spacer()
@@ -151,21 +143,12 @@ struct TrimEditorView: View {
                 Text(model.zoom < 10 ? String(format: "%.1f×", model.zoom) : String(format: "%.0f×", model.zoom))
                     .font(.footnote.monospacedDigit())
                     .foregroundStyle(TaptionTheme.mutedText)
-                    .frame(minWidth: 40)
+                    .frame(width: 48)
                     .accessibilityIdentifier("trimEditor.zoomLevel")
                 stepButton("plus.magnifyingglass", label: "Zoom in", id: "trimEditor.zoomIn") {
                     model.setZoom(model.zoom * 2)
                 }
                 .disabled(model.zoom >= model.maxZoom)
-            }
-            if model.zoom > 1 {
-                Slider(
-                    value: Binding(get: { model.windowStart }, set: { model.setWindowStart($0) }),
-                    in: 0...max(0.001, model.duration - model.visibleSpan)
-                )
-                .tint(TaptionTheme.accent)
-                .accessibilityLabel("Timeline position")
-                .accessibilityIdentifier("trimEditor.pan")
             }
         }
     }
@@ -291,7 +274,9 @@ final class TrimEditorModel: ObservableObject {
     @Published private(set) var loadState: LoadState = .loading
     @Published private(set) var duration: TimeInterval = 0
     @Published private(set) var cuts = TaptionCutList(duration: 0)
-    @Published private(set) var currentTime: TimeInterval = 0
+    @Published private(set) var currentTime: TimeInterval = 0 {
+        didSet { recenterWindow() }
+    }
     @Published private(set) var isPlaying = false
     @Published private(set) var thumbnails: [UIImage?] = []
     /// How far the timeline is magnified (1 = the whole video fits) and where the visible window starts.
@@ -331,21 +316,18 @@ final class TrimEditorModel: ObservableObject {
     }
 
     func setZoom(_ value: Double) {
-        let anchor = currentTime
-        let relative = visibleSpan > 0 ? (anchor - windowStart) / visibleSpan : 0.5
         zoom = min(max(value, 1), maxZoom)
-        setWindowStart(anchor - min(max(relative, 0), 1) * visibleSpan)
+        recenterWindow()
     }
 
-    func setWindowStart(_ seconds: TimeInterval) {
-        windowStart = min(max(seconds, 0), max(0, duration - visibleSpan))
+    /// Magnified, the playhead stays in the middle and the timeline slides under it (clamped at the ends).
+    private func recenterWindow() {
+        windowStart = min(max(currentTime - visibleSpan / 2, 0), max(0, duration - visibleSpan))
     }
 
-    /// Scrolls the window so the playhead is in it.
-    func revealPlayhead() {
-        if currentTime < windowStart || currentTime > windowStart + visibleSpan {
-            setWindowStart(currentTime - visibleSpan / 2)
-        }
+    /// Slides the timeline by a drag: the playhead moves to `origin` minus what the finger travelled.
+    func pan(from origin: TimeInterval, byFraction fraction: Double) {
+        scrub(to: origin - fraction * visibleSpan)
     }
 
     /// Moves the playhead by whole frames, inside the edited stretch.
@@ -353,7 +335,6 @@ final class TrimEditorModel: ObservableObject {
         pauseForEditing()
         let target = snapped(currentTime) + Double(count) * frameDuration
         seek(to: min(max(target, cuts.start), cuts.end))
-        revealPlayhead()
     }
     var end: TimeInterval { cuts.end }
 
@@ -614,6 +595,7 @@ private struct TrimTimelineView: View {
     @State private var dragOrigin: TimeInterval?
     @State private var boundaryOrigin: TimeInterval?
     @State private var pinchBase: Double?
+    @State private var panOrigin: TimeInterval?
 
     var body: some View {
         GeometryReader { geometry in
@@ -643,9 +625,15 @@ private struct TrimTimelineView: View {
                     .gesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { value in
-                                let fraction = Double(value.location.x / stripWidth)
-                                model.scrub(to: model.windowStart + fraction * span)
+                                if model.zoom > 1 {
+                                    let origin = panOrigin ?? model.currentTime
+                                    if panOrigin == nil { panOrigin = origin }
+                                    model.pan(from: origin, byFraction: Double(value.translation.width / stripWidth))
+                                } else {
+                                    model.scrub(to: Double(value.location.x / stripWidth) * span)
+                                }
                             }
+                            .onEnded { _ in panOrigin = nil }
                     )
                     .gesture(
                         MagnifyGesture()
@@ -714,7 +702,7 @@ private struct TrimTimelineView: View {
         .frame(width: 28, height: height)
         .contentShape(Rectangle())
         .gesture(
-            DragGesture(minimumDistance: 0)
+            DragGesture(minimumDistance: 0, coordinateSpace: .global)
                 .onChanged { drag in
                     let origin = boundaryOrigin ?? time
                     if boundaryOrigin == nil { boundaryOrigin = origin }
@@ -791,7 +779,7 @@ private struct TrimTimelineView: View {
             // A wider touch target than the drawn handle.
             .contentShape(Rectangle().inset(by: -14))
             .gesture(
-                DragGesture(minimumDistance: 0)
+                DragGesture(minimumDistance: 0, coordinateSpace: .global)
                     .onChanged { drag in
                         let origin = dragOrigin ?? value
                         if dragOrigin == nil { dragOrigin = origin }
