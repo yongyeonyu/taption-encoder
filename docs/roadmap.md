@@ -2,8 +2,9 @@
 
 Only unfinished work lives here. When something is done it is deleted from this file, and anything
 lasting goes into [`development.md`](development.md), [`release.md`](release.md) or
-[`design-system.md`](design-system.md). Last reviewed 2026-11-18, against version 1.1.15 (build 67,
-**submitted for review 2026-11-18 22:54 KST**, `WAITING_FOR_REVIEW`, releases automatically once approved).
+[`design-system.md`](design-system.md). Last reviewed 2026-11-23, against version 1.1.16 (build 68, **submitted for review by the owner
+2026-11-23**; 1.1.15 shows Ready for Distribution in App Store Connect). The §1 rows below were written for the
+1.1.15 review and have not been re-checked.
 
 ---
 
@@ -56,7 +57,7 @@ Still to check on a device (simulator and unit tests only so far):
     shapes), converts the result for one Star, and saves it next to the first clip; cancelling mid-merge
     leaves the queue as it was.
 - **Cut editor** (free trim, Pro split/delete, join or one card per cut; unit tests and a simulator only)
-  - the simulator showed the editor, split, delete/restore with hatching, "Each cut separately" turning one card into two, dragging the end handle, dragging the boundary between two cuts (both cuts change length, snapped to whole frames), the 2x zoom with its pan slider, and stepping one frame at a time (frame counter follows). A preview that skips a deleted cut was seen skipping once; the re-seek freeze after the skip was fixed (`skipLandingSlack`) and not re-watched to the end. Still to see on a device: the preview skipping a deleted cut while it plays, pinch zoom (the simulator can't pinch), and a free account's Pro badge opening the store;
+  - the simulator showed the editor, split, delete/restore with hatching, "Each cut separately" turning one card into two, dragging the end handle, dragging the boundary between two cuts (both cuts change length, snapped to whole frames), zooming to 4x (the playhead stays centred and the timeline pans as you drag it; the old pan slider is gone), the play button beside the frame controls, and stepping one frame at a time (frame counter follows). A preview that skips a deleted cut was seen skipping once; the re-seek freeze after the skip was fixed (`skipLandingSlack`) and not re-watched to the end. Still to see on a device: the preview skipping a deleted cut while it plays, pinch zoom (the simulator can't pinch), a free account's Pro badge opening the store, and that dragging a handle or a boundary no longer jitters (fixed by reading the drag in the global coordinate space; only the simulator's mouse drag was tried);
   - a joined export of a clip with sound: no click at the seams (10 ms dips), audio and video stay in sync;
   - "Each cut separately" on an album video and on a long clip (the copies are made before the cards appear);
   - an edit lasts until its card is removed; the queue itself is not kept across launches, so neither is an edit.

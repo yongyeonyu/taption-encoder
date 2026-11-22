@@ -198,16 +198,22 @@ Display types in use, and what App Store Connect accepts:
 
 | Display type | Sizes used | Per locale |
 |---|---|---|
-| `APP_IPHONE_65` | 1242 × 2688 (or 1284 × 2778) | 5 |
-| `APP_IPAD_PRO_3GEN_129` | 2064 × 2752 or 2048 × 2732 portrait | 5 |
+| `APP_IPHONE_65` | 1242 × 2688 (or 1284 × 2778) | 6 |
+| `APP_IPAD_PRO_3GEN_129` | 2064 × 2752 or 2048 × 2732 portrait | 6 |
 | `APP_IPHONE_DUO` | inner 2007 × 2853, outer 1398 × 2034, both portrait, one set | 2, en-US and ko only |
 
 - A set holds at most 10 screenshots and is **per localization**.
 - A larger set is scaled for smaller devices, so no 6.1" set is needed; **delete stale small sets**
-  rather than leaving old art on the most common phones.
+  rather than leaving old art on the most common phones. Observed 2026-11-23: App Store Connect also
+  shows `APP_IPHONE_61` sets (1206 × 2622) that it generates from the 6.5" set, so they follow it (the
+  Hindi one lagged a few minutes). Nothing to upload there.
+- Set files by `iphone-NN.png` / `ipad-NN.png`; the order inside a set is the order shown in the store.
 - No alpha channel (App Store Connect rejects it).
-- The five screens, in order: list, select, output settings, preview player, Unlimited (gold) home.
-  Captions are in `scripts/appstore-captions.py`, one title and subtitle per screen for each of the 18
+- The six screens: list, select, output settings, preview player, Unlimited (gold) home, cut editor
+  (`s6-cut` / `p6-cut`, added for 1.1.16, a split cut with a deleted hatched part). The composer numbers
+  them 01-06, so a plain `replace-appstore-screenshots.py` run puts the cut editor last. The owner wanted
+  it **first** in the store; that is a reorder after the upload (see below), and it is lost whenever the
+  set is replaced. Captions are in `scripts/appstore-captions.py`, one title and subtitle per screen for each of the 18
   locales (`ar-SA de-DE en-US es-ES fr-FR hi id it ja ko ms pt-BR ru th tr vi zh-Hans zh-Hant`).
 
 **Pipeline** (all outputs under `design/appstore/bokki/`):
@@ -221,9 +227,31 @@ Display types in use, and what App Store Connect accepts:
 3. `python3 scripts/replace-appstore-screenshots.py --display-type <type> --prefix <iphone|ipad|duo> [--locale …]`
    uploads the new set, then deletes the old. It deletes first when old plus new would exceed 10.
    `--remove-only` drops a display type; `--dry-run` validates sizes without touching the record.
+   Its "replaced N old" line is unreliable (it said 0 even when the old set was swapped out).
+   **Always count the set afterwards** (one API call per set): a stray duplicate `iphone-02.png` was found
+   in the `id` locale once, and removing the duplicate deleted both copies, so the whole locale was
+   composed and replaced again.
+
+**Reordering a set** (`PATCH /v1/appScreenshotSets/{id}/relationships/appScreenshots` with the ids in the
+wanted order; 204 on success). It fails with `409 STATE_ERROR "Can't Reorder Assets while Ready For Review"`
+once the version has been added to a submission. In the web UI that is "심사에 추가" (Add for review): the
+version goes to `READY_FOR_REVIEW`. To change the screenshots again, open the draft submission panel,
+press the red remove button on the version (it goes back to `PREPARE_FOR_SUBMISSION`), edit, then add it
+again; the add shows a confirmation that lists every changed app name and subtitle. After the owner has
+submitted, screenshots cannot be changed until the review ends.
 
 **Capture gotchas**
 
+- Fix the status bar for clean captures: `xcrun simctl status_bar <dev> override --time 9:41 --batteryState
+  charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 --dataNetwork wifi`, and `status_bar <dev> clear`
+  afterwards.
+- The cut editor sheet hides the ad slots. A free account shows PRO badges on Split and Delete and the title
+  reads "Trim"; Unlimited reads "Cut" with Split / Delete / Restore and the join choice after the first split.
+  The cut-editor capture used: split twice, delete the middle cut, leave the playhead on it.
+- Reinstalling the app (`simctl uninstall`, `install`) clears the Unlimited flag; relaunching without
+  `--taption-debug-pro` does not. Grant Photos with `simctl privacy <dev> grant photos com.taption.encoder`
+  (the Album picker spins forever without it), and expect the "Allow folder access" sheet on first launch.
+- On the iPad the cut editor is a centred sheet over the dimmed list, not full screen.
 - Simulator screenshots lag the last UI event by one step; wait, then capture with `xcrun simctl io <dev>
   screenshot`. The live AdMob test banner fills within about 3 seconds of launch; the composer pastes
   the app's own unloaded "Advertisement" slot over it, taken from a frame grabbed right after launch.
@@ -273,7 +301,8 @@ PATCH /v1/reviewSubmissions/{id}       {submitted: true}      → WAITING_FOR_RE
 
 Reuse an open submission in `READY_FOR_REVIEW` or `IN_PROGRESS` instead of creating a second one.
 `releaseType` is `AFTER_APPROVAL`, so the version goes live on approval. Attach the in-app purchases to
-the same submission (§7). **Do not submit until the owner says so.**
+the same submission (§7). **Do not submit until the owner says so.** In 1.1.16 the owner submitted in the web
+UI; adding the version there (§8) locks the screenshot order until the review ends.
 
 ## 10. The open-source distribution gate
 
