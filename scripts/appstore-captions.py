@@ -1,5 +1,5 @@
 # Screenshot captions, one (title, subtitle) per screen, per App Store locale.
-# Screens: 1 list, 2 select, 3 output settings, 4 preview player, 5 Unlimited (Pro theme).
+# Screens: 1 list, 2 select, 3 output settings, 4 preview player, 5 Unlimited (Pro theme), 6 cut editor.
 CAPTIONS = {
     "en-US": [
         ("Your videos at a glance", "Name, length and size in one list"),
@@ -7,6 +7,7 @@ CAPTIONS = {
         ("Every setting in one place", "Resolution, target size, MP4 or MOV"),
         ("Watch before you convert", "A built-in player for many formats"),
         ("Go Unlimited", "No ads, no Stars, a gold theme"),
+        ("Cut exactly where you want", "Split, delete and zoom to the frame"),
     ],
     "ko": [
         ("한눈에 보는 영상 목록", "파일명·길이·용량을 한 목록에"),
@@ -14,6 +15,7 @@ CAPTIONS = {
         ("출력 설정을 한곳에서", "해상도·목표 용량·MP4 또는 MOV"),
         ("변환 전에 바로 재생", "다양한 형식을 지원하는 내장 플레이어"),
         ("무제한으로 더 자유롭게", "광고 없이, 별 없이, 골드 테마까지"),
+        ("원하는 곳만 정확하게 컷", "나누고 지우고 프레임 단위로 확대"),
     ],
     "ja": [
         ("動画をひと目で一覧", "名前・長さ・サイズをまとめて表示"),
@@ -21,6 +23,7 @@ CAPTIONS = {
         ("出力設定をひとまとめに", "解像度・目標サイズ・MP4またはMOV"),
         ("変換前にすぐ再生", "多くの形式に対応した内蔵プレーヤー"),
         ("無制限プランで自由に", "広告なし・スター不要・ゴールドテーマ"),
+        ("好きな場所でぴったりカット", "分割・削除・フレーム単位まで拡大"),
     ],
     "zh-Hans": [
         ("视频一目了然", "名称、时长和大小尽在列表"),
@@ -28,6 +31,7 @@ CAPTIONS = {
         ("所有输出设置集中一处", "分辨率、目标大小、MP4 或 MOV"),
         ("转换前先预览", "内置播放器支持多种格式"),
         ("升级无限制方案", "无广告、无需星星、金色主题"),
+        ("想剪哪里就剪哪里", "分割、删除，还能放大到逐帧"),
     ],
     "zh-Hant": [
         ("影片一目了然", "名稱、長度與大小盡在列表"),
@@ -35,6 +39,7 @@ CAPTIONS = {
         ("所有輸出設定集中一處", "解析度、目標大小、MP4 或 MOV"),
         ("轉換前先預覽", "內建播放器支援多種格式"),
         ("升級無限制方案", "無廣告、不需星星、金色主題"),
+        ("想剪哪裡就剪哪裡", "分割、刪除，還能放大到逐格"),
     ],
     "de-DE": [
         ("Alle Videos auf einen Blick", "Name, Länge und Größe in einer Liste"),
@@ -42,6 +47,7 @@ CAPTIONS = {
         ("Alle Einstellungen an einem Ort", "Auflösung, Zielgröße, MP4 oder MOV"),
         ("Vor dem Umwandeln ansehen", "Integrierter Player für viele Formate"),
         ("Unbegrenzt nutzen", "Keine Werbung, keine Sterne, Gold-Design"),
+        ("Schneide genau, wo du willst", "Teilen, löschen, bis aufs Bild zoomen"),
     ],
     "fr-FR": [
         ("Vos vidéos d’un coup d’œil", "Nom, durée et taille dans une liste"),
@@ -49,6 +55,7 @@ CAPTIONS = {
         ("Tous les réglages au même endroit", "Résolution, taille cible, MP4 ou MOV"),
         ("Regardez avant de convertir", "Un lecteur intégré pour de nombreux formats"),
         ("Passez à Illimité", "Sans pub, sans étoiles, thème doré"),
+        ("Coupez exactement où vous voulez", "Divisez, supprimez, zoomez à l'image près"),
     ],
     "es-ES": [
         ("Tus vídeos de un vistazo", "Nombre, duración y tamaño en una lista"),
@@ -56,6 +63,7 @@ CAPTIONS = {
         ("Todos los ajustes en un lugar", "Resolución, tamaño objetivo, MP4 o MOV"),
         ("Míralo antes de convertir", "Reproductor integrado para muchos formatos"),
         ("Pásate a Ilimitado", "Sin anuncios, sin estrellas, tema dorado"),
+        ("Corta justo donde quieras", "Divide, elimina y amplía hasta el fotograma"),
     ],
     "it": [
         ("I tuoi video a colpo d’occhio", "Nome, durata e dimensione in un elenco"),
@@ -63,6 +71,7 @@ CAPTIONS = {
         ("Tutte le impostazioni in un posto", "Risoluzione, dimensione, MP4 o MOV"),
         ("Guarda prima di convertire", "Player integrato per molti formati"),
         ("Passa a Illimitato", "Niente pubblicità, niente stelle, tema oro"),
+        ("Taglia esattamente dove vuoi", "Dividi, elimina e ingrandisci fino al fotogramma"),
     ],
     "pt-BR": [
         ("Seus vídeos num relance", "Nome, duração e tamanho em uma lista"),
@@ -70,6 +79,7 @@ CAPTIONS = {
         ("Todos os ajustes em um lugar", "Resolução, tamanho, MP4 ou MOV"),
         ("Assista antes de converter", "Player integrado para vários formatos"),
         ("Assine o Ilimitado", "Sem anúncios, sem estrelas, tema dourado"),
+        ("Corte exatamente onde quiser", "Divida, exclua e amplie até o quadro"),
     ],
     "ru": [
         ("Все видео перед глазами", "Имя, длительность и размер в списке"),
@@ -77,6 +87,7 @@ CAPTIONS = {
         ("Все настройки в одном месте", "Разрешение, размер, MP4 или MOV"),
         ("Смотрите до конвертации", "Встроенный плеер для многих форматов"),
         ("Безлимит", "Без рекламы, без звёзд, золотая тема"),
+        ("Режьте ровно там, где нужно", "Делите, удаляйте и приближайте до кадра"),
     ],
     "tr": [
         ("Videolarınız tek bakışta", "Ad, süre ve boyut tek listede"),
@@ -84,6 +95,7 @@ CAPTIONS = {
         ("Tüm ayarlar tek yerde", "Çözünürlük, hedef boyut, MP4 veya MOV"),
         ("Dönüştürmeden önce izleyin", "Birçok biçim için yerleşik oynatıcı"),
         ("Sınırsız'a geçin", "Reklam yok, yıldız yok, altın tema"),
+        ("Tam istediğin yerden kes", "Böl, sil ve kareye kadar yakınlaştır"),
     ],
     "ar-SA": [
         ("كل مقاطعك في لمحة", "الاسم والمدة والحجم في قائمة واحدة"),
@@ -91,6 +103,7 @@ CAPTIONS = {
         ("كل الإعدادات في مكان واحد", "الدقة والحجم المستهدف وMP4 أو MOV"),
         ("شاهد قبل التحويل", "مشغّل مدمج لصيغ كثيرة"),
         ("انتقل إلى غير محدود", "بلا إعلانات وبلا نجوم ومظهر ذهبي"),
+        ("اقطع بالضبط حيث تريد", "قسّم واحذف وكبّر حتى الإطار"),
     ],
     "hi": [
         ("आपके सभी वीडियो एक नज़र में", "नाम, अवधि और आकार एक सूची में"),
@@ -98,6 +111,7 @@ CAPTIONS = {
         ("सभी सेटिंग एक जगह", "रिज़ॉल्यूशन, लक्ष्य आकार, MP4 या MOV"),
         ("बदलने से पहले देखें", "कई फ़ॉर्मैट के लिए बिल्ट-इन प्लेयर"),
         ("अनलिमिटेड अपनाएँ", "न विज्ञापन, न स्टार, गोल्ड थीम"),
+        ("जहाँ चाहें, ठीक वहीं काटें", "बाँटें, हटाएँ और फ़्रेम तक ज़ूम करें"),
     ],
     "th": [
         ("ดูวิดีโอทั้งหมดได้ในพริบตา", "ชื่อ ความยาว และขนาดในรายการเดียว"),
@@ -105,6 +119,7 @@ CAPTIONS = {
         ("ตั้งค่าทั้งหมดในที่เดียว", "ความละเอียด ขนาดเป้าหมาย MP4 หรือ MOV"),
         ("ดูก่อนแปลง", "เครื่องเล่นในตัวรองรับหลายรูปแบบ"),
         ("อัปเกรดเป็นไม่จำกัด", "ไม่มีโฆษณา ไม่ใช้ดาว ธีมสีทอง"),
+        ("ตัดตรงจุดที่ต้องการอย่างแม่นยำ", "แบ่ง ลบ และซูมถึงระดับเฟรม"),
     ],
     "vi": [
         ("Mọi video trong một cái nhìn", "Tên, thời lượng và dung lượng trong một danh sách"),
@@ -112,6 +127,7 @@ CAPTIONS = {
         ("Mọi cài đặt ở một nơi", "Độ phân giải, dung lượng, MP4 hoặc MOV"),
         ("Xem trước khi chuyển đổi", "Trình phát tích hợp cho nhiều định dạng"),
         ("Nâng cấp Không giới hạn", "Không quảng cáo, không cần sao, giao diện vàng"),
+        ("Cắt chính xác đúng chỗ bạn muốn", "Chia, xóa và phóng to đến từng khung hình"),
     ],
     "id": [
         ("Semua video sekilas pandang", "Nama, durasi, dan ukuran dalam satu daftar"),
@@ -119,6 +135,7 @@ CAPTIONS = {
         ("Semua pengaturan di satu tempat", "Resolusi, ukuran target, MP4 atau MOV"),
         ("Tonton sebelum konversi", "Pemutar bawaan untuk banyak format"),
         ("Beralih ke Tanpa Batas", "Tanpa iklan, tanpa Bintang, tema emas"),
+        ("Potong tepat di tempat Anda mau", "Bagi, hapus, dan perbesar hingga per bingkai"),
     ],
     "ms": [
         ("Semua video sekali pandang", "Nama, tempoh dan saiz dalam satu senarai"),
@@ -126,5 +143,6 @@ CAPTIONS = {
         ("Semua tetapan di satu tempat", "Resolusi, saiz sasaran, MP4 atau MOV"),
         ("Tonton sebelum menukar", "Pemain terbina dalam untuk banyak format"),
         ("Naik taraf ke Tanpa Had", "Tiada iklan, tiada Bintang, tema emas"),
+        ("Potong tepat di mana anda mahu", "Pisah, padam dan besarkan hingga per bingkai"),
     ],
 }

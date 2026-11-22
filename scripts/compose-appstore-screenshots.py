@@ -11,7 +11,7 @@ Output: design/appstore/bokki/out2/<locale>/<device>-NN.png (iphone 1242x2688, i
 
 The captures show a live AdMob test banner. The app's own unloaded "Advertisement" slot
 (captures2/<device>/empty-clean.png, taken before the ad fills) is pasted over those rectangles.
-Screens, in order: list, select, output settings, preview player, Unlimited (gold) home.
+Screens, in order: list, select, output settings, preview player, Unlimited (gold) home, cut editor.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent / "design" / "appstore" / "bokki"
 DEVICES = {
     "iphone": dict(
         size=(1242, 2688), radius=0.07, ref=(60, 760),
-        names=["s1-list", "s2-selected", "s3-settings", "s4-preview", "s5-pro"],
+        names=["s1-list", "s2-selected", "s3-settings", "s4-preview", "s5-pro", "s6-cut"],
         clean_box=(148, 310, 1092, 472),
         slots={"s1-list": [(148, 310), (148, 2395)], "s2-selected": [(148, 310), (148, 2395)],
                "s3-settings": [(148, 310)]},
@@ -36,7 +36,7 @@ DEVICES = {
     ),
     "ipad": dict(
         size=(2064, 2752), radius=0.035, ref=(60, 1000),
-        names=["p1-list", "p2-selected", "p3-settings", "p4-preview", "p5-pro"],
+        names=["p1-list", "p2-selected", "p3-settings", "p4-preview", "p5-pro", "p6-cut"],
         clean_box=(712, 194, 1352, 294),
         slots={"p1-list": [(712, 194), (712, 2590)], "p2-selected": [(712, 194), (712, 2590)],
                "p3-settings": [(712, 194)], "p4-preview": [(712, 15)]},
