@@ -466,8 +466,19 @@ actor StarWalletStore: StarWalletManaging {
         self.clock = clock
     }
 
+    /// An unreadable Keychain (device locked) must not look like an empty wallet: it falls back to the
+    /// last wallet this process read or wrote. Only a process that never read the wallet gets `.empty`.
     func currentSnapshot() async -> StarWalletSnapshot {
-        (try? loadedSnapshot()) ?? .empty
+        do {
+            return try loadedSnapshot()
+        } catch {
+            AppLogger.error(
+                "Stars wallet unreadable, using the last known balance",
+                category: .app,
+                metadata: ["hasCachedSnapshot": "\(cachedSnapshot != nil)"]
+            )
+            return cachedSnapshot ?? .empty
+        }
     }
 
     /// The wallet to change. A Keychain that can't be read (device locked) throws instead of

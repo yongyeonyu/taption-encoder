@@ -2095,6 +2095,20 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(snapshot.balance, StarWalletStore.initialInstallBonusStarCount + 310)
     }
 
+    /// A wallet this process already read keeps reporting its balance when the Keychain locks later.
+    func testLockedKeychainKeepsLastKnownBalanceInsteadOfZero() async throws {
+        let directoryURL = temporaryDirectoryURL()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let secureStore = LockableStarWalletSecureStore()
+        let wallet = makeTestWallet(in: directoryURL, secureStore: secureStore)
+        _ = try await wallet.creditPurchase(product: .stars300, transactionID: 1)
+
+        secureStore.isLocked = true
+        let snapshot = await wallet.currentSnapshot()
+        XCTAssertEqual(snapshot.balance, StarWalletStore.initialInstallBonusStarCount + 310)
+    }
+
     func testPurchaseFulfillmentGrantsEachTransactionOnce() async throws {
         let suite = "purchase-tests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
