@@ -1471,13 +1471,17 @@ enum HW_AppleHEVCCodecAlgorithm {
     ) throws -> Data {
         if let dataBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) {
             let dataLength = CMBlockBufferGetDataLength(dataBuffer)
+            guard dataLength > 0 else {
+                throw TaptionVideoCoreError.exportFailed("The compressed still-image sample has no data.")
+            }
             var data = Data(count: dataLength)
-            let copyStatus = data.withUnsafeMutableBytes { bytes in
-                CMBlockBufferCopyDataBytes(
+            let copyStatus: OSStatus? = data.withUnsafeMutableBytes { bytes in
+                guard let base = bytes.baseAddress else { return nil }
+                return CMBlockBufferCopyDataBytes(
                     dataBuffer,
                     atOffset: 0,
                     dataLength: dataLength,
-                    destination: bytes.baseAddress!
+                    destination: base
                 )
             }
             guard copyStatus == kCMBlockBufferNoErr else {
