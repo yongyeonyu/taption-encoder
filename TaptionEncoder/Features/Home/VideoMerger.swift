@@ -12,6 +12,7 @@ enum VideoMerger {
         case tooFewClips
         case unreadable(String)
         case exportUnavailable
+        case audioUnmergeable(String)
 
         var errorDescription: String? {
             switch self {
@@ -21,6 +22,8 @@ enum VideoMerger {
                 return "\(name) has no video track the merger can read."
             case .exportUnavailable:
                 return "This iPhone cannot write the merged video."
+            case .audioUnmergeable(let name):
+                return "The sound of \(name) could not be merged, so the merge was stopped instead of dropping it."
             }
         }
     }
@@ -161,7 +164,16 @@ enum VideoMerger {
                         start: audioRange.start,
                         duration: CMTimeMinimum(audioRange.duration, videoRange.duration)
                     )
-                    try? audioTrack.insertTimeRange(clipped, of: audio, at: cursor)
+                    do {
+                        try audioTrack.insertTimeRange(clipped, of: audio, at: cursor)
+                    } catch {
+                        AppLogger.error(
+                            "Merge stopped because a clip's audio could not be inserted",
+                            category: .encoding,
+                            metadata: ["error": error.localizedDescription]
+                        )
+                        throw MergeError.audioUnmergeable(displayName(url))
+                    }
                 }
             }
 
