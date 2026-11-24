@@ -522,6 +522,17 @@ final class LifecycleWorstCaseTests: XCTestCase {
         XCTAssertFalse(Policy.shouldNotifyOwnerOnBackgroundTimeExpiry(hasContinuedTask: true))
     }
 
+    /// The launch handler needs one fixed identifier that the Info.plist wildcard permits.
+    func testContinuedTaskIdentifierIsFixedAndPermittedByInfoPlist() throws {
+        let identifier = UIApplicationBackgroundEncodingCoordinator.continuedTaskIdentifier
+        XCTAssertEqual(identifier, "com.taption.encoder.encoding.task")
+        let plist = Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String]
+        let patterns = try XCTUnwrap(plist)
+        XCTAssertTrue(patterns.contains { pattern in
+            pattern.hasSuffix(".*") ? identifier.hasPrefix(String(pattern.dropLast())) : pattern == identifier
+        })
+    }
+
     func testLogsLiveInCachesAndLegacyDocumentsFolderIsRemovedOnce() throws {
         XCTAssertTrue(AppLogger.logDirectoryURL.path.hasSuffix("/Library/Caches/TaptionEncoderLogs"))
         let documentsURL = FileManager.default.temporaryDirectory.appendingPathComponent("BOKKI-Logs-\(UUID())")

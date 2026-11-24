@@ -25,13 +25,49 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
     private var backgroundTasks: [UUID: UIBackgroundTaskIdentifier] = [:]
     private var continuedTaskIDs: [UUID: String] = [:]
     private var continuedTasks: [UUID: AnyObject] = [:]
-    private var registeredContinuedTaskIdentifiers: Set<String> = []
     private let application: UIApplication
-    private let continuedTaskIdentifierPrefix = "com.taption.encoder.encoding"
+    /// One fixed identifier, matching the `com.taption.encoder.encoding.*` pattern in Info.plist. The
+    /// system only accepts a launch handler registered before launch finishes, so the identifier
+    /// cannot carry a per-plan UUID.
+    static let continuedTaskIdentifier = "com.taption.encoder.encoding.task"
+    /// The coordinator the launch handler hands tasks to. Set when the coordinator is created.
+    /// Written once at startup (init, registration) and read on the main actor.
+    nonisolated(unsafe) private static weak var launchTarget: UIApplicationBackgroundEncodingCoordinator?
+    nonisolated(unsafe) private static var didRegisterLaunchHandler = false
     private var expirationHandler: (@MainActor (UUID) -> Void)?
 
     init(application: UIApplication = .shared) {
         self.application = application
+        Self.launchTarget = self
+    }
+
+    /// Call from `application(_:didFinishLaunchingWithOptions:)`, unconditionally.
+    @MainActor
+    static func registerLaunchHandler() {
+        guard #available(iOS 26.0, *), !didRegisterLaunchHandler else { return }
+        let didRegister = BGTaskScheduler.shared.register(
+            forTaskWithIdentifier: continuedTaskIdentifier,
+            using: nil
+        ) { task in
+            Task { @MainActor in
+                guard let continuedTask = task as? BGContinuedProcessingTask,
+                      let target = launchTarget else {
+                    // Cold launch with nothing encoding: the encode lives only in a process, so it cannot resume.
+                    task.setTaskCompleted(success: true)
+                    return
+                }
+                target.handleLaunchedContinuedProcessingTask(continuedTask)
+            }
+        }
+        didRegisterLaunchHandler = didRegister
+        if !didRegister {
+            AppLogger.error(
+                "Continued processing launch handler registration failed",
+                category: .encoding,
+                metadata: ["identifier": continuedTaskIdentifier]
+            )
+            ProductAnalytics.log(.warn, "background encoding not started", attributes: ["task": "continued_register"])
+        }
     }
 
     var support: TaptionBackgroundEncodingSupport {
@@ -157,12 +193,13 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
             return
         }
 
-        let taskIdentifier = continuedTaskIdentifier(for: plan)
-        let registered = registerContinuedProcessingTaskIfNeeded(
-            identifier: taskIdentifier,
-            planID: plan.id
-        )
-        guard registered else {
+        let taskIdentifier = Self.continuedTaskIdentifier
+        guard Self.didRegisterLaunchHandler else {
+            AppLogger.error(
+                "Continued processing not submitted: no launch handler is registered",
+                category: .encoding,
+                metadata: ["plan": plan.id.uuidString]
+            )
             return
         }
 
@@ -195,34 +232,14 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
 
     @available(iOS 26.0, *)
     @MainActor
-    private func registerContinuedProcessingTaskIfNeeded(
-        identifier: String,
-        planID: UUID
-    ) -> Bool {
-        guard !registeredContinuedTaskIdentifiers.contains(identifier) else {
-            return true
+    private func handleLaunchedContinuedProcessingTask(_ task: BGContinuedProcessingTask) {
+        // At most one encode runs at a time; the plan that submitted the request owns this task.
+        guard let planID = continuedTaskIDs.first(where: { $0.value == Self.continuedTaskIdentifier })?.key else {
+            task.setTaskCompleted(success: true)
+            AppLogger.info("Continued processing task had no owner; completed at once", category: .encoding)
+            return
         }
-
-        let didRegister = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { [weak self] task in
-            guard let continuedTask = task as? BGContinuedProcessingTask else {
-                task.setTaskCompleted(success: false)
-                return
-            }
-            Task { @MainActor [weak self] in
-                self?.handleContinuedProcessingTask(continuedTask, planID: planID)
-            }
-        }
-
-        if didRegister {
-            registeredContinuedTaskIdentifiers.insert(identifier)
-        } else {
-            AppLogger.warning(
-                "Continued processing task registration failed",
-                category: .encoding,
-                metadata: ["plan": planID.uuidString, "identifier": identifier]
-            )
-        }
-        return didRegister
+        handleContinuedProcessingTask(task, planID: planID)
     }
 
     @available(iOS 26.0, *)
@@ -284,10 +301,6 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
            let identifier = continuedTaskIDs.removeValue(forKey: planID) {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
         }
-    }
-
-    private func continuedTaskIdentifier(for plan: TaptionEncodingPlan) -> String {
-        "\(continuedTaskIdentifierPrefix).\(plan.id.uuidString)"
     }
 }
 

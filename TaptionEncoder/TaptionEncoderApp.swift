@@ -29,6 +29,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        // Must happen before launch finishes or the system rejects the registration.
+        UIApplicationBackgroundEncodingCoordinator.registerLaunchHandler()
         // The queue is not kept across launches, so cut copies left by an earlier run belong to no card.
         try? FileManager.default.removeItem(
             at: FileManager.default.temporaryDirectory.appendingPathComponent("taption-cuts", isDirectory: true)
