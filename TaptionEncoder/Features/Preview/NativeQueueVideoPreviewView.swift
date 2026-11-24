@@ -24,6 +24,7 @@ struct NativeQueueVideoPreviewView: View {
 
     @StateObject private var playback = NativeQueuePreviewPlayback()
     @State private var didBeginAdSuppression = false
+    @State private var isPictureInPictureActive = false
     @State private var areControlsVisible = false
     @State private var isScrubbing = false
     @State private var scrubSeconds = 0.0
@@ -139,6 +140,10 @@ struct NativeQueueVideoPreviewView: View {
                 withAnimation(.easeInOut(duration: 0.18)) { gestureFeedback = nil }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            // Only a real background stops sound (not .inactive); Picture in Picture keeps playing.
+            if !isPictureInPictureActive { playback.player.pause() }
+        }
         .onDisappear {
             gestureFeedbackTask?.cancel()
             playback.shutdown()
@@ -156,7 +161,10 @@ struct NativeQueueVideoPreviewView: View {
             startsPictureInPictureAutomatically: false,
             showsPlaybackControls: isMiniPlayer,
             onVideoTap: toggleControls,
-            onPictureInPictureActiveChanged: onPictureInPictureActiveChanged
+            onPictureInPictureActiveChanged: {
+                isPictureInPictureActive = $0
+                onPictureInPictureActiveChanged($0)
+            }
         )
         .background(.black)
         .overlay {

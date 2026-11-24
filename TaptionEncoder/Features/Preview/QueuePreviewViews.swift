@@ -584,6 +584,10 @@ private struct VLCQueueVideoPreviewView: View {
                 text: "Volume \(Int((volume * 100).rounded()))%"
             )
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            // Not on .inactive (Control Center, alerts); only a real background stops sound, unless Picture in Picture owns playback.
+            if !isPictureInPictureActive { player.pause() }
+        }
         .onDisappear {
             onPictureInPictureActiveChanged(false)
             shutdownPlayer()
@@ -1815,6 +1819,10 @@ private struct VLCQueueMiniPlayerView: View {
         }
         .task(id: preview.id) {
             await startMiniPlayback()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            // Not on .inactive (Control Center, alerts); only a real background stops sound, unless Picture in Picture owns playback.
+            if !isPictureInPictureActive { player.pause() }
         }
         .onDisappear {
             shutdownMiniPlayer()
