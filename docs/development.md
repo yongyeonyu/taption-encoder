@@ -28,6 +28,19 @@ The suite is video-encode bound: several hundred tests (a few skip by design whe
 capability is missing), roughly 1.5–3 minutes on a quiet machine and far longer when other projects are building. The number to trust is the `Executed N tests` line `verify.sh` prints. `verify.sh` gives up
 after 30 minutes.
 
+Tests that skip by design (`XCTSkip`), and why:
+
+| Skip reason | What it needs |
+|---|---|
+| Device HEVC / HEVC 10-bit / AV1 hardware | a physical iPhone or iPad; the simulator encoder ignores profile and bitrate |
+| Real-device runtime proof | a physical device |
+| Local real-sample proofs (WebM, VC-1, RPZA, Y41P, AMR, xHE-AAC, ProRes, JPEG, JPEG XL, other codecs) | sample files not in the repo; some read `TAPTION_*_SAMPLE_PATH` |
+| Screenshot rendering (Duo, phone) | a render folder created by hand in tmp |
+| Preview drawable / visual regression | simulator-scoped; skipped elsewhere |
+| StoreKit purchase flow | the simulator did not answer the purchase |
+
+A new skip belongs in this table.
+
 Three things about this machine that matter for any manual `xcodebuild`:
 
 - **`OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'` is required.** `swift-plugin-server` is blocked
