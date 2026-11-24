@@ -503,7 +503,7 @@ extension CodecRoutePlannerTests {
 
         XCTAssertTrue(helpText.contains("CFBundleShortVersionString"))
         XCTAssertTrue(helpText.contains("CFBundleVersion"))
-        XCTAssertTrue(helpText.contains("title: \"Version\""))
+        XCTAssertTrue(helpText.contains("title: String(localized: \"Version\")"))
         // Help is version and support only (diagnostics are always on, no switch). Device info and codec tables are gone,
         // and the licenses are their own menu item.
         XCTAssertFalse(helpText.contains("DiagnosticsSettingsSection()"))

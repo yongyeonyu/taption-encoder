@@ -894,7 +894,7 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(homeViewText.contains("viewModel.toggleImportBrowserFileSelection(id: $0)"))
         XCTAssertTrue(homeViewText.contains("viewModel.importFromImportBrowser()"))
         XCTAssertTrue(stateText.contains("enum HomeImportBrowserMode: String, Identifiable, Equatable"))
-        XCTAssertTrue(stateText.contains("return \"On My iPhone\""))
+        XCTAssertTrue(stateText.contains("return String(localized: \"On My iPhone\")"))
         XCTAssertTrue(stateText.contains("struct HomeImportBrowserContext: Identifiable, Equatable"))
         XCTAssertTrue(stateText.contains("struct HomeImportBrowserFolderSnapshot: Identifiable, Equatable"))
         XCTAssertTrue(stateText.contains("struct HomeImportBrowserFileSnapshot: Identifiable, Equatable"))
