@@ -104,6 +104,9 @@ final class HomeViewModel: ObservableObject {
     /// While a merged file is being converted: the merged temp file and the first clip's folder, where the
     /// result is saved instead of next to the temp file.
     private var mergedSource: (mergedURL: URL, outputFolderURL: URL)?
+    /// The save job that came from encoding `mergedSource`. When that job is saved the merged file is
+    /// no longer needed and is deleted, so a multi-GB intermediate does not stay in tmp.
+    private var mergedInputSaveJobID: UUID?
     private var encodingStartTask: Task<Void, Never>?
     private var encodingStartOperationID: UUID?
     private var preparationOperationID: UUID?
@@ -3382,6 +3385,7 @@ final class HomeViewModel: ObservableObject {
         activeTask = nil
         state = .idle
         mergedSource = (outputURL, outputFolderURL)
+        mergedInputSaveJobID = nil
         startFilesFlow(url: outputURL, autoStartAfterPrepare: true, securityScopedRootURL: outputFolderURL)
     }
 
@@ -4597,6 +4601,10 @@ final class HomeViewModel: ObservableObject {
         stopResourceMonitoring()
         endEncodingAdSuppressionIfNeeded()
         enqueuePendingSaveJob(pendingJob)
+        if let mergedSource,
+           review.source.url.standardizedFileURL == mergedSource.mergedURL.standardizedFileURL {
+            mergedInputSaveJobID = pendingJob.id
+        }
         markBatchItem(
             review.source.url,
             videoInfo: review.videoInfo,
@@ -5030,6 +5038,15 @@ final class HomeViewModel: ObservableObject {
         return false
     }
 
+    /// Deletes the merged intermediate once the video converted from it has been saved.
+    private func removeMergedInputIfSaved(job: PendingSaveJob) {
+        guard let mergedSource, mergedInputSaveJobID == job.id else { return }
+        try? FileManager.default.removeItem(at: mergedSource.mergedURL)
+        self.mergedSource = nil
+        mergedInputSaveJobID = nil
+        AppLogger.info("Merged intermediate removed after save", category: .saving)
+    }
+
     private func finishPendingSaveJob(
         _ job: PendingSaveJob,
         savedURL: URL
@@ -5060,6 +5077,7 @@ final class HomeViewModel: ObservableObject {
             )
         }
         try? removeTemporaryOutput(for: job.state)
+        removeMergedInputIfSaved(job: job)
         removePendingSaveJob(id: job.id)
         AppLogger.info(
             "Final save completed",

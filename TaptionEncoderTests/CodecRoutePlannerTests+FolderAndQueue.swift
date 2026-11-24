@@ -2225,6 +2225,24 @@ extension CodecRoutePlannerTests {
         )
     }
 
+    func testMergedIntermediateIsDeletedOnlyAfterItsVideoIsSaved() throws {
+        let rootURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let text = try String(
+            contentsOf: rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeViewModel.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(text.contains("private var mergedInputSaveJobID: UUID?"))
+        // The save job is tied to the merged file when its encode finishes ...
+        XCTAssertTrue(text.contains("mergedInputSaveJobID = pendingJob.id"))
+        // ... and only that job's completed save removes the file.
+        XCTAssertTrue(text.contains("guard let mergedSource, mergedInputSaveJobID == job.id else { return }"))
+        XCTAssertTrue(text.contains("try? FileManager.default.removeItem(at: mergedSource.mergedURL)"))
+        let finishStart = try XCTUnwrap(text.range(of: "private func finishPendingSaveJob("))
+        XCTAssertTrue(text[finishStart.lowerBound...].contains("removeMergedInputIfSaved(job: job)"))
+    }
+
     func testQueueCardGestureControlsAreWiredForSelectionDeleteAndDrag() throws {
         let rootURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
