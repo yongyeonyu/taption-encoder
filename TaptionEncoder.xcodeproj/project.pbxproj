@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AA10000000000000000000A3 /* LocalizationCatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA10000000000000000000B3 /* LocalizationCatalogTests.swift */; };
+		AA10000000000000000000A1 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = AA10000000000000000000B1 /* Localizable.xcstrings */; };
+		AA10000000000000000000A2 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = AA10000000000000000000B2 /* InfoPlist.xcstrings */; };
 		8A2B3C4D5E6F701000001201 /* StoreKitPurchaseFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2B3C4D5E6F701000001200 /* StoreKitPurchaseFlowTests.swift */; };
 		1A2B3C4D5E6F701000000001 /* TaptionEncoderApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F701000000101 /* TaptionEncoderApp.swift */; };
 		1A2B3C4D5E6F701000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F701000000102 /* ContentView.swift */; };
@@ -185,6 +188,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		AA10000000000000000000B3 /* LocalizationCatalogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoderTests/LocalizationCatalogTests.swift; sourceTree = SOURCE_ROOT; };
+		AA10000000000000000000B1 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		AA10000000000000000000B2 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		8A2B3C4D5E6F701000001200 /* StoreKitPurchaseFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoderTests/StoreKitPurchaseFlowTests.swift; sourceTree = SOURCE_ROOT; };
 		1A2B3C4D5E6F701000000100 /* Taption Encoder.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Taption Encoder.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		1A2B3C4D5E6F701000000101 /* TaptionEncoderApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoderApp.swift; sourceTree = "<group>"; };
@@ -410,6 +416,8 @@
 				4A2B3C4D5E6F701000000203 /* Shared */,
 				2A2B3C4D5E6F701000000300 /* Core */,
 				1A2B3C4D5E6F701000000103 /* Assets.xcassets */,
+				AA10000000000000000000B1 /* Localizable.xcstrings */,
+				AA10000000000000000000B2 /* InfoPlist.xcstrings */,
 				1A2B3C4D5E6F701000000107 /* PrivacyInfo.xcprivacy */,
 				9A2B3C4D5E6F701000000101 /* OpenSourceNotices */,
 			);
@@ -751,6 +759,7 @@
 			children = (
 				65DE4842C427DC26E8786ADD /* RefactoringRegressionTests.swift */,
 				7C3D91E2A4B6F8051D2E3A47 /* HomeScreenReviewTests.swift */,
+				AA10000000000000000000B3 /* LocalizationCatalogTests.swift */,
 				5E7A1C2026112100000000A7 /* CodecRoutePlannerTests+SourceTrim.swift */,
 				8A2B3C4D5E6F701000001200 /* StoreKitPurchaseFlowTests.swift */,
 				A1B2C3D4E5F60718293A4B5D /* PreviewAndSavingReviewTests.swift */,
@@ -913,6 +922,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				ko,
 				Base,
 			);
 			mainGroup = 1A2B3C4D5E6F701000000300;
@@ -941,6 +951,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				1A2B3C4D5E6F701000000003 /* Assets.xcassets in Resources */,
+				AA10000000000000000000A1 /* Localizable.xcstrings in Resources */,
+				AA10000000000000000000A2 /* InfoPlist.xcstrings in Resources */,
 				1A2B3C4D5E6F701000000007 /* PrivacyInfo.xcprivacy in Resources */,
 				9A2B3C4D5E6F701000000001 /* OpenSourceNotices in Resources */,
 			);
@@ -1093,6 +1105,7 @@
 				8A2B3C4D5E6F701000000001 /* CodecRoutePlannerTests.swift in Sources */,
 				B85C13A667EB4B66F41E9CFA /* RefactoringRegressionTests.swift in Sources */,
 				7C3D91E2A4B6F8051D2E3A48 /* HomeScreenReviewTests.swift in Sources */,
+				AA10000000000000000000A3 /* LocalizationCatalogTests.swift in Sources */,
 				5E7A1C2026112100000000A6 /* CodecRoutePlannerTests+SourceTrim.swift in Sources */,
 				8A2B3C4D5E6F701000001201 /* StoreKitPurchaseFlowTests.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* PreviewAndSavingReviewTests.swift in Sources */,

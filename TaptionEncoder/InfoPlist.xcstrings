@@ -1,0 +1,40 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSPhotoLibraryAddUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BOKKI Encoder saves converted H.265 videos as new Photos assets."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BOKKI Encoder는 변환된 H.265 영상을 사진 보관함에 새 항목으로 저장합니다."
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BOKKI Encoder uses Photos access so you can choose a video from an album and preview the previous and next videos in the same album."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BOKKI Encoder는 앨범에서 영상을 고르고 같은 앨범의 이전/다음 영상을 미리 볼 수 있도록 사진 접근 권한을 사용합니다."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

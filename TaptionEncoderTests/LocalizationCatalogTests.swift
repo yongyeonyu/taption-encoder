@@ -1,0 +1,63 @@
+import XCTest
+
+/// P1-8: the app ships English and Korean. These tests read the String Catalogs and the Swift
+/// sources, so a new user-visible literal without a Korean entry fails here instead of showing
+/// English to a Korean user.
+final class LocalizationCatalogTests: XCTestCase {
+    private var rootURL: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    }
+
+    private func catalog(_ name: String) throws -> [String: [String: Any]] {
+        let url = rootURL.appendingPathComponent("TaptionEncoder/\(name)")
+        let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        XCTAssertEqual(object?["sourceLanguage"] as? String, "en")
+        return try XCTUnwrap(object?["strings"] as? [String: [String: Any]])
+    }
+
+    private func value(_ entry: [String: Any], _ language: String) -> String? {
+        let localizations = entry["localizations"] as? [String: Any]
+        let unit = (localizations?[language] as? [String: Any])?["stringUnit"] as? [String: Any]
+        return unit?["value"] as? String
+    }
+
+    func testEveryCatalogEntryHasEnglishAndKorean() throws {
+        for name in ["Localizable.xcstrings", "InfoPlist.xcstrings"] {
+            for (key, entry) in try catalog(name) {
+                XCTAssertFalse((value(entry, "en") ?? "").isEmpty, "\(name): \(key) has no English")
+                XCTAssertFalse((value(entry, "ko") ?? "").isEmpty, "\(name): \(key) has no Korean")
+            }
+        }
+    }
+
+    func testPhotoPermissionPromptsAreLocalized() throws {
+        let strings = try catalog("InfoPlist.xcstrings")
+        XCTAssertNotNil(strings["NSPhotoLibraryUsageDescription"])
+        XCTAssertNotNil(strings["NSPhotoLibraryAddUsageDescription"])
+    }
+
+    /// Plain `Text("…")`, `Button("…")` and similar literals are localized by SwiftUI through the
+    /// catalog, so each one needs an entry. Interpolated and symbol-only literals are skipped.
+    func testSwiftUILiteralsHaveCatalogEntries() throws {
+        let strings = try catalog("Localizable.xcstrings")
+        let pattern = try NSRegularExpression(
+            pattern: #"\b(?:Text|Button|Label|Section|Picker|Toggle|navigationTitle|accessibilityLabel|accessibilityHint)\("([A-Z][^"\\()]*)""#
+        )
+        let features = rootURL.appendingPathComponent("TaptionEncoder/Features")
+        let files = FileManager.default.enumerator(at: features, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        XCTAssertFalse(files.isEmpty)
+
+        var missing: [String] = []
+        for file in files {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            let range = NSRange(text.startIndex..., in: text)
+            for match in pattern.matches(in: text, range: range) {
+                guard let keyRange = Range(match.range(at: 1), in: text) else { continue }
+                let key = String(text[keyRange])
+                if strings[key] == nil { missing.append("\(file.lastPathComponent): \(key)") }
+            }
+        }
+        XCTAssertTrue(missing.isEmpty, "Missing from Localizable.xcstrings:\n" + missing.joined(separator: "\n"))
+    }
+}
