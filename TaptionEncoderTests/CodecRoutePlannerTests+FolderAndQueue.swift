@@ -2319,7 +2319,7 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(loadedFilesPanelText.contains("hasMeaningfulPointerMovement(value.translation)"))
         XCTAssertTrue(loadedFilesPanelText.contains("onPlay: onPlay"))
         XCTAssertTrue(loadedFilesPanelText.contains(".onTapGesture(count: usesListLayout ? 1 : 2)"))
-        XCTAssertTrue(loadedFilesPanelText.contains("usesListLayout ? \"Play preview\" : \"Double tap to play preview\""))
+        XCTAssertTrue(loadedFilesPanelText.contains("usesListLayout ? String(localized: \"Play preview\") : String(localized: \"Double tap to play preview\")"))
         XCTAssertTrue(loadedFilesPanelText.contains(".accessibilityAction {"))
         XCTAssertTrue(loadedFilesPanelText.contains(".background(TaptionTheme.accent)"))
         XCTAssertFalse(loadedFilesPanelText.contains("Button(action: onPlay)"))
