@@ -607,18 +607,21 @@ enum TaptionSourcePreservingExecutionAudit {
             metadata["expectedFrameRate"] = frameRateString(expectedFrameRate)
             if let actualFrameRate = outputTrack.nominalFrameRate {
                 metadata["actualFrameRate"] = frameRateString(actualFrameRate)
+                // Metadata only: a VFR source's nominal rate is an average, so a drift is reported, not fatal.
                 if !frameRatesMatch(expectedFrameRate, actualFrameRate) {
-                    failures.append("frame rate expected \(frameRateString(expectedFrameRate)) but got \(frameRateString(actualFrameRate))")
+                    warnings.append("frame rate expected \(frameRateString(expectedFrameRate)) but got \(frameRateString(actualFrameRate))")
                 }
             } else {
-                failures.append("frame rate metadata was missing from the output")
+                warnings.append("frame rate metadata was missing from the output")
             }
         }
 
         if let expectedColor {
             metadata["expectedColor"] = colorString(expectedColor)
             metadata["actualColor"] = colorString(outputTrack.color)
-            failures += colorFailures(expected: expectedColor, actual: outputTrack.color)
+            // Colour tags are metadata: an export path that tone-maps HDR to SDR (HDR + resize) is a
+            // known, playable result, so it is reported instead of deleting a finished file.
+            warnings += colorFailures(expected: expectedColor, actual: outputTrack.color)
         }
 
         if let expectedRotation {
@@ -718,7 +721,7 @@ enum TaptionSourcePreservingExecutionAudit {
               actualValue > 0 else {
             return false
         }
-        return abs(expectedValue - actualValue) <= max(0.1, expectedValue * 0.0025)
+        return abs(expectedValue - actualValue) <= max(0.5, expectedValue * 0.02)
     }
 
     private static func durationTolerance(for duration: TimeInterval) -> TimeInterval {

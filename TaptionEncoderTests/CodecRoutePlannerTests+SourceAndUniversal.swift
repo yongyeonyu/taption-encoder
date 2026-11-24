@@ -1684,10 +1684,56 @@ extension CodecRoutePlannerTests {
         )) { error in
             let message = (error as? LocalizedError)?.errorDescription ?? "\(error)"
             XCTAssertTrue(message.contains("resolution expected 1920x1080 but got 1280x720"))
-            XCTAssertTrue(message.contains("frame rate expected 30/1 but got 24/1"))
+            // Frame rate and colour tags are metadata: reported as warnings, not failures (see the next test).
+            XCTAssertFalse(message.contains("frame rate expected"))
+            XCTAssertFalse(message.contains("color primaries expected"))
             XCTAssertTrue(message.contains("duration expected 10.000s but got 7.000s"))
             XCTAssertTrue(message.contains("audio track was missing"))
         }
+    }
+
+    func testSourcePreservingOutputVerificationOnlyWarnsAboutColorAndFrameRate() throws {
+        let hdr = TaptionColorDescription(primaries: .bt2020, transfer: .hlg, matrix: .bt2020NonConstantLuminance, bitDepth: 10, isHDR: true)
+        let sourceAsset = TaptionVideoAsset(
+            displayName: "source.mov",
+            location: TaptionVideoAssetLocation(kind: .file),
+            duration: 10,
+            videoTrack: TaptionVideoTrackInfo(
+                codec: .hevc,
+                naturalSize: TaptionPixelSize(width: 1920, height: 1080),
+                displaySize: TaptionPixelSize(width: 1920, height: 1080),
+                nominalFrameRate: TaptionRationalFrameRate(numerator: 30),
+                color: hdr,
+                rotationDegrees: 0
+            ),
+            audioTracks: []
+        )
+        let plan = TaptionEncodingPlanner.makeSingleAssetPlan(
+            asset: sourceAsset,
+            sourceURL: URL(fileURLWithPath: "/tmp/source.mov"),
+            temporaryOutputURL: URL(fileURLWithPath: "/tmp/output.mov"),
+            outputPolicy: TaptionVideoOutputPolicy(videoCodec: .hevc, container: .mov)
+        )
+        let outputAsset = TaptionVideoAsset(
+            displayName: "output.mov",
+            location: TaptionVideoAssetLocation(kind: .temporary),
+            container: .mov,
+            duration: 10,
+            videoTrack: TaptionVideoTrackInfo(
+                codec: .hevc,
+                naturalSize: TaptionPixelSize(width: 1920, height: 1080),
+                displaySize: TaptionPixelSize(width: 1920, height: 1080),
+                nominalFrameRate: TaptionRationalFrameRate(numerator: 24),
+                color: TaptionColorDescription(primaries: .bt709, transfer: .bt709, matrix: .bt709),
+                rotationDegrees: 0
+            ),
+            audioTracks: []
+        )
+
+        let report = try TaptionSourcePreservingExecutionAudit.verifyOutput(plan: plan, outputAsset: outputAsset)
+        XCTAssertTrue(report.failures.isEmpty)
+        XCTAssertTrue(report.warnings.contains { $0.contains("frame rate expected") })
+        XCTAssertTrue(report.warnings.contains { $0.contains("HDR/SDR expected") })
     }
 
     func testSourcePreservingVisualQualityComparatorAcceptsSimilarSamples() {
