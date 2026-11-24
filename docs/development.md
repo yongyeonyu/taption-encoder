@@ -24,8 +24,8 @@ goes into a commit.
 ./scripts/verify.sh --build  # build only, much faster
 ```
 
-The suite is video-encode bound: about 540 tests (7 skipped by design), roughly 1.5–3 minutes on a quiet
-machine and far longer when other projects are building. The number to trust is the `Executed N tests` line `verify.sh` prints. `verify.sh` gives up
+The suite is video-encode bound: several hundred tests (a few skip by design when a fixture or device
+capability is missing), roughly 1.5–3 minutes on a quiet machine and far longer when other projects are building. The number to trust is the `Executed N tests` line `verify.sh` prints. `verify.sh` gives up
 after 30 minutes.
 
 Three things about this machine that matter for any manual `xcodebuild`:

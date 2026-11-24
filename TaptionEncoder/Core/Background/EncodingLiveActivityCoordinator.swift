@@ -148,7 +148,6 @@ final class ActivityKitEncodingLiveActivityCoordinator: EncodingLiveActivityCoor
         }
         updateDrainTask = Task { @MainActor [weak self] in
             await self?.drainPendingUpdates()
-            self?.updateDrainTask = nil
         }
     }
 
@@ -157,6 +156,9 @@ final class ActivityKitEncodingLiveActivityCoordinator: EncodingLiveActivityCoor
             pendingSnapshot = nil
             await activity.update(Self.liveContent(for: snapshot))
         }
+        // Cleared here, right after the loop saw nothing pending and with no suspension in between, so
+        // an update arriving after this point starts a new drain instead of waiting on a finished one.
+        updateDrainTask = nil
     }
 
     /// Drops any queued update and waits for the one in flight, so an end or cancel is the last

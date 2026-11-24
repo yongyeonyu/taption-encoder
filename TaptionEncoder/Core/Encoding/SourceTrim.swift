@@ -323,7 +323,14 @@ struct AVFoundationSourceTrimExporter: TaptionSourceTrimExporting {
         guard let sourceVideo = videoTracks.first else {
             throw TaptionVideoCoreError.noVideoTrack
         }
-        let sourceAudio = try await asset.loadTracks(withMediaType: .audio).first
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+        // The join writes one audio track. Refuse instead of silently dropping the others.
+        guard audioTracks.count <= 1 else {
+            throw TaptionVideoCoreError.exportFailed(
+                "Cutting out parts is not supported for videos with several audio tracks."
+            )
+        }
+        let sourceAudio = audioTracks.first
 
         let composition = AVMutableComposition()
         guard let video = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {

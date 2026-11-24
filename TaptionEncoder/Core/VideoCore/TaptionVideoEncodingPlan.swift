@@ -1053,23 +1053,22 @@ final class EncodingProgressEmitter: @unchecked Sendable {
         self.progress = progress
     }
 
+    /// The callback runs under the lock so two pipes cannot deliver out of order and make progress step
+    /// backwards. It must stay cheap and must not call back into `submit`.
     func submit(_ snapshot: TaptionEncodingProgress, force: Bool = false) {
         var shouldEmit = force
         lock.lock()
+        defer { lock.unlock() }
         observedCount += 1
         if !shouldEmit {
             shouldEmit = coalescer.shouldEmit(snapshot)
         } else {
             _ = coalescer.shouldEmit(snapshot)
         }
-        if shouldEmit {
-            emittedCount += 1
-        }
-        lock.unlock()
-
         guard shouldEmit else {
             return
         }
+        emittedCount += 1
         progress(snapshot)
     }
 
@@ -1265,19 +1264,28 @@ enum TaptionEncodingPlanner {
             return nil
         }
 
-        return try? SW_FFmpegCodecCommandPlanner.makeVideoCommandPlan(
-            request: TaptionCodecTranscodeRequest(
-                sourceURL: sourceURL,
-                outputURL: outputURL,
-                route: routeSelection.route,
-                options: TaptionCodecTranscodeOptions(
-                    outputPolicy: outputPolicy,
-                    preserveSourceVisualQuality: true,
-                    preserveAudioWhenPossible: audioPlan != nil
-                )
-            ),
-            audioPlan: audioPlan
-        )
+        do {
+            return try SW_FFmpegCodecCommandPlanner.makeVideoCommandPlan(
+                request: TaptionCodecTranscodeRequest(
+                    sourceURL: sourceURL,
+                    outputURL: outputURL,
+                    route: routeSelection.route,
+                    options: TaptionCodecTranscodeOptions(
+                        outputPolicy: outputPolicy,
+                        preserveSourceVisualQuality: true,
+                        preserveAudioWhenPossible: audioPlan != nil
+                    )
+                ),
+                audioPlan: audioPlan
+            )
+        } catch {
+            AppLogger.warning(
+                "Video command plan unavailable",
+                category: .encoding,
+                metadata: ["route": routeSelection.route.displayName, "error": error.localizedDescription]
+            )
+            return nil
+        }
     }
 }
 
