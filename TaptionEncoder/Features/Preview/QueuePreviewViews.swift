@@ -252,10 +252,10 @@ struct QueuePreviewActionBar: View {
 
     var body: some View {
         HStack(spacing: 7) {
-            QueuePreviewRoundButton(symbol: "info", label: "Video information", identifier: "preview.info") {
+            QueuePreviewRoundButton(symbol: "info", label: String(localized: "Video information"), identifier: "preview.info") {
                 showsInformation = true
             }
-            QueuePreviewRoundButton(symbol: "square.and.arrow.up", label: "Share video", identifier: "preview.share") {
+            QueuePreviewRoundButton(symbol: "square.and.arrow.up", label: String(localized: "Share video"), identifier: "preview.share") {
                 isSharing = true
             }
             .background {
@@ -286,7 +286,7 @@ struct QueuePreviewActionBar: View {
                     }
                 }
             QueuePreviewAddListButton(isAdded: isAdded, isEnabled: canAdd, action: onAdd)
-            QueuePreviewRoundButton(symbol: "xmark", label: "Close", identifier: "preview.close", action: onClose)
+            QueuePreviewRoundButton(symbol: "xmark", label: String(localized: "Close"), identifier: "preview.close", action: onClose)
         }
         .contentShape(Rectangle())
         .highPriorityGesture(DragGesture(minimumDistance: 24).onEnded { value in
@@ -420,7 +420,7 @@ struct QueuePreviewCenterControls: View {
 
     var body: some View {
         HStack(spacing: 30) {
-            skipButton("gobackward.10", label: "Back 10 seconds", identifier: "preview.backward", action: onBackward)
+            skipButton("gobackward.10", label: String(localized: "Back 10 seconds"), identifier: "preview.backward", action: onBackward)
             Button(action: onToggle) {
                 Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                     .font(.system(size: 34, weight: .semibold))
@@ -433,7 +433,7 @@ struct QueuePreviewCenterControls: View {
             .buttonStyle(.plain)
             .accessibilityLabel(isPlaying ? "Pause" : "Play")
             .accessibilityIdentifier("preview.playback")
-            skipButton("goforward.10", label: "Forward 10 seconds", identifier: "preview.forward", action: onForward)
+            skipButton("goforward.10", label: String(localized: "Forward 10 seconds"), identifier: "preview.forward", action: onForward)
         }
     }
 
@@ -581,7 +581,7 @@ private struct VLCQueueVideoPreviewView: View {
         .onReceive(systemVolumeController.externalVolumeChange) { volume in
             showGestureFeedback(
                 systemImage: volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                text: "Volume \(Int((volume * 100).rounded()))%"
+                text: String(localized: "Volume \(Int((volume * 100).rounded()))%")
             )
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
@@ -975,20 +975,20 @@ private struct VLCQueueVideoPreviewView: View {
 
     private func togglePictureInPicture() {
         guard let pipController else {
-            showGestureFeedback(systemImage: "pip", text: "PiP unavailable")
+            showGestureFeedback(systemImage: "pip", text: String(localized: "PiP unavailable"))
             showControls(scheduleAutoHide: false)
             return
         }
 
         if pipController.isActive {
             pipController.stop()
-            showGestureFeedback(systemImage: "pip.exit", text: "Inline")
+            showGestureFeedback(systemImage: "pip.exit", text: String(localized: "Inline"))
             showControls(scheduleAutoHide: false)
             return
         }
 
         guard pipController.isPossible else {
-            showGestureFeedback(systemImage: "pip", text: "PiP unavailable")
+            showGestureFeedback(systemImage: "pip", text: String(localized: "PiP unavailable"))
             showControls(scheduleAutoHide: false)
             return
         }
@@ -1003,7 +1003,7 @@ private struct VLCQueueVideoPreviewView: View {
                 "active": "\(pipController.isActive)"
             ]
         )
-        showGestureFeedback(systemImage: "pip.enter", text: "Picture in Picture")
+        showGestureFeedback(systemImage: "pip.enter", text: String(localized: "Picture in Picture"))
         showControls(scheduleAutoHide: false)
     }
 
@@ -1283,7 +1283,7 @@ private struct VLCQueueVideoPreviewView: View {
             QueuePreviewScreenBrightness.shared.set(brightness)
             showGestureFeedback(
                 systemImage: "sun.max.fill",
-                text: "Brightness \(Int((brightness * 100).rounded()))%",
+                text: String(localized: "Brightness \(Int((brightness * 100).rounded()))%"),
                 autoDismiss: false
             )
         case .volume(let startValue):
@@ -1295,7 +1295,7 @@ private struct VLCQueueVideoPreviewView: View {
             setPreviewOutputVolume(volume)
             showGestureFeedback(
                 systemImage: volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                text: "Volume \(Int((volume * 100).rounded()))%",
+                text: String(localized: "Volume \(Int((volume * 100).rounded()))%"),
                 autoDismiss: false
             )
         case .previousItem:

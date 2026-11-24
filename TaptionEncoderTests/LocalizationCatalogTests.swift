@@ -60,4 +60,34 @@ final class LocalizationCatalogTests: XCTestCase {
         }
         XCTAssertTrue(missing.isEmpty, "Missing from Localizable.xcstrings:\n" + missing.joined(separator: "\n"))
     }
+
+    /// `String(localized: "…")` calls in view models and error types. A key with an interpolation
+    /// becomes `%@` / `%lld` in the catalog, so only plain literals are matched exactly; the
+    /// interpolated ones are matched by their fixed text around the first placeholder.
+    func testStringLocalizedLiteralsHaveCatalogEntries() throws {
+        let strings = try catalog("Localizable.xcstrings")
+        let keys = Array(strings.keys)
+        let pattern = try NSRegularExpression(pattern: #"String\(localized: "((?:[^"\\]|\\.)*)""#)
+        let app = rootURL.appendingPathComponent("TaptionEncoder")
+        let files = FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+
+        var missing: [String] = []
+        for file in files {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            let range = NSRange(text.startIndex..., in: text)
+            for match in pattern.matches(in: text, range: range) {
+                guard let keyRange = Range(match.range(at: 1), in: text) else { continue }
+                let literal = String(text[keyRange]).replacingOccurrences(of: "\\\"", with: "\"")
+                if literal.contains("\\(") {
+                    let prefix = String(literal[..<literal.range(of: "\\(")!.lowerBound])
+                    if prefix.isEmpty || keys.contains(where: { $0.hasPrefix(prefix) }) { continue }
+                    missing.append("\(file.lastPathComponent): \(literal)")
+                } else if strings[literal] == nil {
+                    missing.append("\(file.lastPathComponent): \(literal)")
+                }
+            }
+        }
+        XCTAssertTrue(missing.isEmpty, "Missing from Localizable.xcstrings:\n" + missing.joined(separator: "\n"))
+    }
 }

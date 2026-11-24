@@ -9,7 +9,7 @@ private struct VideoAlbum: Identifiable, Sendable {
 
 private enum PhotoVideoCatalog {
     static func albums() -> [VideoAlbum] {
-        var albums = [VideoAlbum(id: "library", title: "Videos")]
+        var albums = [VideoAlbum(id: "library", title: String(localized: "Videos"))]
         guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else { return albums }
         PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil).enumerateObjects { album, _, _ in
             albums.append(VideoAlbum(id: album.localIdentifier, title: album.localizedTitle ?? "Album"))

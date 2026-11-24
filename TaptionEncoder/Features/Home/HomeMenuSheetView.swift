@@ -184,7 +184,7 @@ private struct HelpSheetContentView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 SheetInfoCard(
-                    title: "Version",
+                    title: String(localized: "Version"),
                     rows: [
                         ("Name", AppConfiguration().appName),
                         ("App", appVersion),

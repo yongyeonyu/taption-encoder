@@ -11,7 +11,7 @@ struct SourceActionBar: View {
     var body: some View {
             HStack(spacing: 10) {
                 PrimaryActionButton(
-                    title: "File",
+                    title: String(localized: "File"),
                     systemImage: "doc.badge.plus",
                     isProminent: false,
                     isEnabled: canSelectSource,
@@ -21,7 +21,7 @@ struct SourceActionBar: View {
                 )
 
                 PrimaryActionButton(
-                    title: "Album",
+                    title: String(localized: "Album"),
                     systemImage: "photo.badge.plus",
                     isProminent: false,
                     isEnabled: canSelectSource,
@@ -31,7 +31,7 @@ struct SourceActionBar: View {
                 )
 
                 PrimaryActionButton(
-                    title: "Folder",
+                    title: String(localized: "Folder"),
                     systemImage: "folder.badge.plus",
                     isProminent: false,
                     isEnabled: canSelectSource,

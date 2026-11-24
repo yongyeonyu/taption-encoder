@@ -19,11 +19,11 @@ extension HomeViewModel {
     }
 
     var selectedVideoCodecText: String {
-        "Video: \(selectedOutput.videoCodec.displayName)"
+        String(localized: "Video: \(selectedOutput.videoCodec.displayName)")
     }
 
     var selectedAudioCodecText: String {
-        "Audio: \(selectedOutput.audioCodec.displayName)"
+        String(localized: "Audio: \(selectedOutput.audioCodec.displayName)")
     }
 
     var selectedEncodingOptimizationTitle: String {
@@ -91,10 +91,10 @@ extension HomeViewModel {
 
     var outputSizeSecondaryText: String? {
         if outputSizeShowsWarning {
-            return "Low Space"
+            return String(localized: "Low Space")
         }
         if encodedOutputSizeText != nil {
-            return "Encoded"
+            return String(localized: "Encoded")
         }
         if selectedOutput.sizePreset != .manual {
             return "~\(selectedOutputTargetSizeText)"
@@ -114,12 +114,12 @@ extension HomeViewModel {
             )
         }
         if let encodedOutputSizeText {
-            return "Encoded output: \(encodedOutputSizeText)."
+            return String(localized: "Encoded output: \(encodedOutputSizeText).")
         }
         if selectedOutput.sizePreset == .manual, !canUseManualOutputSize {
-            return "Manual size needs a known video length. The source quality is kept."
+            return String(localized: "Manual size needs a known video length. The source quality is kept.")
         }
-        return "Estimated output: \(selectedOutputTargetSizeText)."
+        return String(localized: "Estimated output: \(selectedOutputTargetSizeText).")
     }
 
     var selectedOutputStatusText: String {
@@ -160,16 +160,16 @@ extension HomeViewModel {
             return codecPathTitle(mode: output.usedEncoderMode)
         }
         if case .completed = state {
-            return "Codec Path: Complete"
+            return String(localized: "Codec Path: Complete")
         }
-        return "Codec Path: Automatic"
+        return String(localized: "Codec Path: Automatic")
     }
 
     var encoderPathDetail: String {
         if let output = state.completedTemporaryOutput {
             return codecPathDetail(mode: output.usedEncoderMode, backend: output.usedBackend)
         }
-        return "The app checks this device and automatically uses hardware first, then software fallback when needed."
+        return String(localized: "The app checks this device and automatically uses hardware first, then software fallback when needed.")
     }
 
     var encoderPathSystemImage: String {
@@ -212,9 +212,9 @@ extension HomeViewModel {
     var saveActionTitle: String {
         if case .completed = state,
            !pendingSaveQueue.isEmpty {
-            return "Save Next"
+            return String(localized: "Save Next")
         }
-        return "Save"
+        return String(localized: "Save")
     }
 
     var bannerAdUnitID: String {

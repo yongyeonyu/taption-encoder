@@ -7,7 +7,7 @@ struct PendingSaveRecoveryView: View {
 
     var body: some View {
         StatusBanner(
-            title: "Pending save",
+            title: String(localized: "Pending save"),
             message: message,
             systemImage: "arrow.down.doc"
         ) {

@@ -867,7 +867,7 @@ struct HomeView: View {
                 return
             }
             guard let importedVideo else {
-                failPhotosImport(message: "The selected Photos video could not be imported.")
+                failPhotosImport(message: String(localized: "The selected Photos video could not be imported."))
                 return
             }
             completePhotosImport(importedVideo)
@@ -916,8 +916,8 @@ struct HomeView: View {
         )
         viewModel.fail(
             error: error,
-            summary: "The selected Photos video could not be imported.",
-            recovery: "Choose the video again from Photos, then try importing it one more time."
+            summary: String(localized: "The selected Photos video could not be imported."),
+            recovery: String(localized: "Choose the video again from Photos, then try importing it one more time.")
         )
         selectedPhotoItem = nil
     }
@@ -1277,7 +1277,7 @@ struct HomeView: View {
                             .font(.headline)
                         HStack(spacing: 10) {
                             outputMenu(
-                                title: "Format", value: viewModel.selectedOutput.container.rawValue.uppercased(),
+                                title: String(localized: "Format"), value: viewModel.selectedOutput.container.rawValue.uppercased(),
                                 systemImage: "film", isEnabled: viewModel.canChangeOutputSelection,
                                 metrics: metrics
                             ) {
@@ -1286,7 +1286,7 @@ struct HomeView: View {
                                 }
                             }
                             outputMenu(
-                                title: "Audio", value: viewModel.selectedOutput.audioCodec.displayName,
+                                title: String(localized: "Audio"), value: viewModel.selectedOutput.audioCodec.displayName,
                                 systemImage: "waveform", isEnabled: viewModel.canChangeOutputSelection,
                                 metrics: metrics
                             ) {
@@ -1324,7 +1324,7 @@ struct HomeView: View {
     private func outputSelector(metrics: HomeLayoutMetrics) -> some View {
         HStack(spacing: 8 * metrics.contentScale) {
             outputMenu(
-                title: "Resolution",
+                title: String(localized: "Resolution"),
                 value: viewModel.selectedOutput.resolutionPreset.menuTitle,
                 secondaryValue: viewModel.selectedResolutionAspectRatioText,
                 systemImage: "rectangle.compress.vertical",
@@ -1407,7 +1407,7 @@ struct HomeView: View {
             isOutputSizePopoverPresented = true
         } label: {
             outputControlLabel(
-                title: "Size",
+                title: String(localized: "Size"),
                 value: viewModel.outputSizeDisplayText,
                 secondaryValue: viewModel.outputSizeSecondaryText,
                 systemImage: "internaldrive",

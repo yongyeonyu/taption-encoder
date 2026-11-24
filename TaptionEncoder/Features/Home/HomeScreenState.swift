@@ -998,23 +998,23 @@ struct EncodingProgressSnapshot: Equatable {
     var stageTitle: String {
         switch stage {
         case .queued:
-            return "Queued"
+            return String(localized: "Queued")
         case .inspecting:
-            return "Inspecting"
+            return String(localized: "Inspecting")
         case .preparing:
-            return "Preparing"
+            return String(localized: "Preparing")
         case .encoding:
-            return "Encoding"
+            return String(localized: "Encoding")
         case .waitingForSaveGate:
-            return "Waiting to save"
+            return String(localized: "Waiting to save")
         case .saving:
-            return "Saving"
+            return String(localized: "Saving")
         case .completed:
-            return "Complete"
+            return String(localized: "Complete")
         case .cancelled:
-            return "Cancelled"
+            return String(localized: "Cancelled")
         case .failed:
-            return "Failed"
+            return String(localized: "Failed")
         }
     }
 
@@ -1068,36 +1068,36 @@ enum HomeImportBrowserMode: String, Identifiable, Equatable {
     var title: String {
         switch self {
         case .files:
-            return "Files"
+            return String(localized: "Files")
         case .folder:
-            return "Folder"
+            return String(localized: "Folder")
         }
     }
 
     var emptyTitle: String {
         switch self {
         case .files:
-            return "On My iPhone"
+            return String(localized: "On My iPhone")
         case .folder:
-            return "On My iPhone"
+            return String(localized: "On My iPhone")
         }
     }
 
     var emptySubtitle: String {
         switch self {
         case .files:
-            return "In-app locations"
+            return String(localized: "In-app locations")
         case .folder:
-            return "In-app locations"
+            return String(localized: "In-app locations")
         }
     }
 
     var importTitle: String {
         switch self {
         case .files:
-            return "Import Selected"
+            return String(localized: "Import Selected")
         case .folder:
-            return "Import Selected"
+            return String(localized: "Import Selected")
         }
     }
 }
@@ -1123,21 +1123,21 @@ struct HomeImportBrowserContext: Identifiable, Equatable {
             return mode.emptySubtitle
         }
 
-        let folderText = folderCount == 1 ? "1 folder" : "\(folderCount) folders"
-        let videoText = fileCount == 1 ? "1 video" : "\(fileCount) videos"
+        let folderText = folderCount == 1 ? String(localized: "1 folder") : String(localized: "\(folderCount) folders")
+        let videoText = fileCount == 1 ? String(localized: "1 video") : String(localized: "\(fileCount) videos")
         if selectedFileCount > 0 {
-            let selectedText = selectedFileCount == 1 ? "1 selected" : "\(selectedFileCount) selected"
+            let selectedText = selectedFileCount == 1 ? String(localized: "1 selected") : String(localized: "\(selectedFileCount) selected")
             return "\(folderText), \(videoText), \(selectedText)"
         }
         return "\(folderText), \(videoText)"
     }
 
     var emptyStateTitle: String {
-        hasLocation ? "No Videos" : "No Locations"
+        hasLocation ? String(localized: "No Videos") : String(localized: "No Locations")
     }
 
     var emptyStateDetail: String {
-        hasLocation ? "Empty folder" : "Empty"
+        hasLocation ? String(localized: "Empty folder") : String(localized: "Empty")
     }
 }
 
@@ -1162,7 +1162,7 @@ struct FolderPreviewContext: Identifiable, Equatable {
     var selectsSingleFile = false
 
     var countText: String {
-        fileCount == 1 ? "1 video" : "\(fileCount) videos"
+        fileCount == 1 ? String(localized: "1 video") : String(localized: "\(fileCount) videos")
     }
 }
 
@@ -1171,11 +1171,11 @@ struct MultiFileEncodingPrompt: Identifiable, Equatable {
     var fileCount: Int
 
     var title: String {
-        "Encode Multiple Files"
+        String(localized: "Encode Multiple Files")
     }
 
     var message: String {
-        "Encode \(fileCount) selected videos separately, or merge them into one output video?"
+        String(localized: "Encode \(fileCount) selected videos separately, or merge them into one output video?")
     }
 }
 
@@ -1188,12 +1188,12 @@ struct StarLimitedSelectionPrompt: Identifiable, Equatable {
     var balance: Int
 
     var title: String {
-        "Not Enough Stars"
+        String(localized: "Not Enough Stars")
     }
 
     var message: String {
-        let stars = balance == 1 ? "1 Star" : "\(balance) Stars"
-        return "You have \(stars), so \"\(fileName)\" cannot be included yet. Watch a short ad to earn 1 Star and add it?"
+        let stars = balance == 1 ? String(localized: "1 Star") : String(localized: "\(balance) Stars")
+        return String(localized: "You have \(stars), so \"\(fileName)\" cannot be included yet. Watch a short ad to earn 1 Star and add it?")
     }
 }
 
@@ -1205,11 +1205,11 @@ struct PendingSaveDestinationPrompt: Identifiable, Equatable {
     var job: PendingSaveJob
 
     var title: String {
-        "Save To"
+        String(localized: "Save To")
     }
 
     var message: String {
-        "Choose where to save \(job.sourceName)."
+        String(localized: "Choose where to save \(job.sourceName).")
     }
 }
 
@@ -1219,11 +1219,11 @@ struct SavedFolderPrompt: Identifiable, Equatable {
     var folderURL: URL
 
     var title: String {
-        "Open Saved Folder?"
+        String(localized: "Open Saved Folder?")
     }
 
     var message: String {
-        "Open the folder containing \(fileName)?"
+        String(localized: "Open the folder containing \(fileName)?")
     }
 }
 
@@ -1259,11 +1259,11 @@ enum HomeBackgroundReliabilityPresenter {
     ) -> String {
         if currentOSMajorVersion >= backgroundEncodingMinimumMajorVersion {
             if liveActivitiesEnabled {
-                return "Background encoding can continue after lock. Progress appears on the Lock Screen and Dynamic Island."
+                return String(localized: "Background encoding can continue after lock. Progress appears on the Lock Screen and Dynamic Island.")
             }
-            return "Background encoding can continue after lock. Turn on Live Activities in iOS settings to show Lock Screen progress."
+            return String(localized: "Background encoding can continue after lock. Turn on Live Activities in iOS settings to show Lock Screen progress.")
         }
-        return "Keep BOKKI Encoder open while encoding on iOS/iPadOS 18-25. Locking the screen or leaving the app can pause the job."
+        return String(localized: "Keep BOKKI Encoder open while encoding on iOS/iPadOS 18-25. Locking the screen or leaving the app can pause the job.")
     }
 }
 
@@ -1276,9 +1276,9 @@ enum HomeErrorPresenter {
     ) -> HomeEncodingError {
         if let downloadError = error as? VideoSourceDownloadError {
             return HomeEncodingError(
-                title: "iCloud download failed",
+                title: String(localized: "iCloud download failed"),
                 message: message(
-                    summary: "The video is not available locally yet.",
+                    summary: String(localized: "The video is not available locally yet."),
                     cause: downloadError.localizedDescription,
                     recovery: downloadError.recoverySuggestion ?? recovery,
                     diagnostic: diagnosticDescription(for: error)
@@ -1306,7 +1306,7 @@ enum HomeErrorPresenter {
             title: title,
             message: message(
                 summary: summary,
-                cause: "The selected source could not be imported by iOS.",
+                cause: String(localized: "The selected source could not be imported by iOS."),
                 recovery: recovery,
                 diagnostic: normalizedDiagnostic(diagnostic)
             )
@@ -1340,20 +1340,20 @@ enum HomeErrorPresenter {
     ) -> String {
         [
             summary,
-            "Cause: \(cause)",
-            "Fix: \(recovery)",
-            "Log: \(diagnostic)"
+            String(localized: "Cause: \(cause)"),
+            String(localized: "Fix: \(recovery)"),
+            String(localized: "Log: \(diagnostic)")
         ].joined(separator: "\n")
     }
 
     private static func causeDescription(for error: Error) -> String {
         switch error {
         case is TaptionVideoCoreError:
-            return "The selected route, source, or output path is not executable in this build."
+            return String(localized: "The selected route, source, or output path is not executable in this build.")
         case is StarWalletError:
-            return "The Star balance could not be updated before encoding started."
+            return String(localized: "The Star balance could not be updated before encoding started.")
         default:
-            return "iOS or the selected provider returned an error."
+            return String(localized: "iOS or the selected provider returned an error.")
         }
     }
 
@@ -1366,7 +1366,7 @@ enum HomeErrorPresenter {
 
     private static func normalizedDiagnostic(_ diagnostic: String) -> String {
         let trimmed = diagnostic.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "No technical detail was provided." : trimmed
+        return trimmed.isEmpty ? String(localized: "No technical detail was provided.") : trimmed
     }
 }
 
@@ -1389,81 +1389,81 @@ enum HomeScreenState: Equatable {
     var title: String {
         switch self {
         case .idle:
-            return "Ready"
+            return String(localized: "Ready")
         case .importing:
-            return "Importing"
+            return String(localized: "Importing")
         case .inspecting:
-            return "Inspecting"
+            return String(localized: "Inspecting")
         case .storageChecking:
-            return "Checking storage"
+            return String(localized: "Checking storage")
         case .storageBlocked:
-            return "Storage needed"
+            return String(localized: "Storage needed")
         case .readyToStart:
-            return "Ready to encode"
+            return String(localized: "Ready to encode")
         case .encoding(let progress):
             return progress.stageTitle
         case .cancelling:
-            return "Cancelling"
+            return String(localized: "Cancelling")
         case .waitingForReward:
-            return "Ready to save"
+            return String(localized: "Ready to save")
         case .pendingSave(let job):
-            return job.state.requiresRewardedAd ? "Ready to save" : "Pending save"
+            return job.state.requiresRewardedAd ? String(localized: "Ready to save") : String(localized: "Pending save")
         case .saving:
-            return "Saving"
+            return String(localized: "Saving")
         case .completed:
-            return "Save Complete"
+            return String(localized: "Save Complete")
         case .failed(let error):
             return error.title
         case .cancelled:
-            return "Cancelled"
+            return String(localized: "Cancelled")
         }
     }
 
     var detail: String {
         switch self {
         case .idle:
-            return "Choose a video to begin."
+            return String(localized: "Choose a video to begin.")
         case .importing(let source):
-            return "Importing \(source.displayName)."
+            return String(localized: "Importing \(source.displayName).")
         case .inspecting(let source):
-            return "Reading codec and track details for \(source.displayName)."
+            return String(localized: "Reading codec and track details for \(source.displayName).")
         case .storageChecking:
-            return "Checking temporary and final output space."
+            return String(localized: "Checking temporary and final output space.")
         case .storageBlocked(let issue):
             return issue.message
         case .readyToStart(let review):
             if !review.videoInfo.isRouteEncodable {
                 return review.videoInfo.readinessDetailText
             }
-            return "Save Path: \(saveDestinationPath(for: review.job.plan.savePolicy.destination, finalOutputURL: review.job.plan.finalOutputURL))"
+            return String(localized: "Save Path: \(saveDestinationPath(for: review.job.plan.savePolicy.destination, finalOutputURL: review.job.plan.finalOutputURL))")
         case .encoding(let progress):
             if let outputSummary = progress.outputSummary {
-                return "\(progress.backendLabel) is converting the source to \(outputSummary)."
+                return String(localized: "\(progress.backendLabel) is converting the source to \(outputSummary).")
             }
-            return "\(progress.backendLabel) is converting the source to the selected output."
+            return String(localized: "\(progress.backendLabel) is converting the source to the selected output.")
         case .cancelling:
-            return "Stopping the current job."
+            return String(localized: "Stopping the current job.")
         case .waitingForReward(let output):
-            return "Save Path: \(saveDestinationPath(for: output.pendingSaveState))"
+            return String(localized: "Save Path: \(saveDestinationPath(for: output.pendingSaveState))")
         case .pendingSave(let job):
             if let message = job.saveGateMessage {
                 return message
             }
-            return "Save Path: \(saveDestinationPath(for: job.state))"
+            return String(localized: "Save Path: \(saveDestinationPath(for: job.state))")
         case .saving(let job):
             if job.state.requiresRewardedAd {
-                return "Saving \(job.sourceName)."
+                return String(localized: "Saving \(job.sourceName).")
             }
-            return "Saving \(job.sourceName)."
+            return String(localized: "Saving \(job.sourceName).")
         case .completed(let output):
             if let detailOverride = output.detailOverride {
                 return detailOverride
             }
-            return "Save completed successfully. Path: \(output.destinationDescription)"
+            return String(localized: "Save completed successfully. Path: \(output.destinationDescription)")
         case .failed(let error):
             return error.message
         case .cancelled:
-            return "The encoding job was cancelled."
+            return String(localized: "The encoding job was cancelled.")
         }
     }
 

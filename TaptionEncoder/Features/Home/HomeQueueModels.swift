@@ -65,30 +65,30 @@ enum BatteryEncodingBlockReason: Equatable {
     case powerDisconnected(isPowerStateKnown: Bool)
 
     var alertTitle: String {
-        "Connect Power"
+        String(localized: "Connect Power")
     }
 
     var alertMessage: String {
         switch self {
         case .batteryLimitReached(let batteryPercent, let limitPercent):
-            return "Battery is at \(batteryPercent)%. Battery Limit is \(limitPercent)%. Connect power before starting encoding."
+            return String(localized: "Battery is at \(batteryPercent)%. Battery Limit is \(limitPercent)%. Connect power before starting encoding.")
         case .powerDisconnected(let isPowerStateKnown):
             if isPowerStateKnown {
-                return "Power Connected Only is enabled. Connect power before starting encoding."
+                return String(localized: "Power Connected Only is enabled. Connect power before starting encoding.")
             }
-            return "Power Connected Only is enabled, but power status is unavailable. Connect power before starting encoding."
+            return String(localized: "Power Connected Only is enabled, but power status is unavailable. Connect power before starting encoding.")
         }
     }
 
     var batchStopMessage: String {
         switch self {
         case .batteryLimitReached(let batteryPercent, let limitPercent):
-            return "Stopped after the current video. Battery reached \(batteryPercent)%, at or below the \(limitPercent)% Battery Limit. Connect power to continue encoding."
+            return String(localized: "Stopped after the current video. Battery reached \(batteryPercent)%, at or below the \(limitPercent)% Battery Limit. Connect power to continue encoding.")
         case .powerDisconnected(let isPowerStateKnown):
             if isPowerStateKnown {
-                return "Stopped after the current video. Power was disconnected while Power Connected Only was enabled. Connect power to continue encoding."
+                return String(localized: "Stopped after the current video. Power was disconnected while Power Connected Only was enabled. Connect power to continue encoding.")
             }
-            return "Stopped after the current video. Power status became unavailable while Power Connected Only was enabled. Connect power to continue encoding."
+            return String(localized: "Stopped after the current video. Power status became unavailable while Power Connected Only was enabled. Connect power to continue encoding.")
         }
     }
 }
@@ -134,7 +134,7 @@ struct BatchItemRuntime {
         asset: nil,
         videoInfo: nil,
         progress: nil,
-        statusText: "Queued",
+        statusText: String(localized: "Queued"),
         detailText: nil,
         isActive: false,
         isEnabled: true,

@@ -303,7 +303,7 @@ private enum DebugLiveActivityProbe {
         didStart = true
         let snapshot = TaptionEncodingActivitySnapshot(
             sessionID: "debug-live-activity-\(UUID().uuidString)",
-            statusText: "Encoding",
+            statusText: String(localized: "Encoding"),
             sourceName: "iPad Lock Screen Preview.mov",
             mode: .folder,
             currentIndex: 2,

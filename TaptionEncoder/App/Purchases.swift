@@ -136,9 +136,9 @@ enum PurchaseError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .productUnavailable:
-            return "This purchase is not available right now."
+            return String(localized: "This purchase is not available right now.")
         case .unverified:
-            return "The purchase could not be verified."
+            return String(localized: "The purchase could not be verified.")
         }
     }
 }

@@ -133,10 +133,10 @@ struct TrimEditorView: View {
                 stepButton(model.isPlaying ? "pause.fill" : "play.fill", label: model.isPlaying ? "Pause" : "Play", id: "trimEditor.play") {
                     model.togglePlayback()
                 }
-                stepButton("backward.frame.fill", label: "Previous frame", id: "trimEditor.framePrev") { model.stepFrames(-1) }
-                stepButton("forward.frame.fill", label: "Next frame", id: "trimEditor.frameNext") { model.stepFrames(1) }
+                stepButton("backward.frame.fill", label: String(localized: "Previous frame"), id: "trimEditor.framePrev") { model.stepFrames(-1) }
+                stepButton("forward.frame.fill", label: String(localized: "Next frame"), id: "trimEditor.frameNext") { model.stepFrames(1) }
                 Spacer()
-                stepButton("minus.magnifyingglass", label: "Zoom out", id: "trimEditor.zoomOut") {
+                stepButton("minus.magnifyingglass", label: String(localized: "Zoom out"), id: "trimEditor.zoomOut") {
                     model.setZoom(model.zoom / 2)
                 }
                 .disabled(model.zoom <= 1)
@@ -145,7 +145,7 @@ struct TrimEditorView: View {
                     .foregroundStyle(TaptionTheme.mutedText)
                     .frame(width: 48)
                     .accessibilityIdentifier("trimEditor.zoomLevel")
-                stepButton("plus.magnifyingglass", label: "Zoom in", id: "trimEditor.zoomIn") {
+                stepButton("plus.magnifyingglass", label: String(localized: "Zoom in"), id: "trimEditor.zoomIn") {
                     model.setZoom(model.zoom * 2)
                 }
                 .disabled(model.zoom >= model.maxZoom)
@@ -194,7 +194,7 @@ struct TrimEditorView: View {
     private var cutTools: some View {
         HStack(spacing: 12) {
             toolButton(
-                title: "Split",
+                title: String(localized: "Split"),
                 systemImage: "scissors",
                 identifier: "trimEditor.split",
                 isEnabled: !isProUnlocked || model.canSplitAtPlayhead

@@ -6,7 +6,7 @@ enum TaptionFinalSaveConflictError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .destinationAlreadyExists(let url):
-            return "A file named \(url.lastPathComponent) already exists at the save destination."
+            return String(localized: "A file named \(url.lastPathComponent) already exists at the save destination.")
         }
     }
 
@@ -46,17 +46,17 @@ struct SaveFailurePresentation {
     var displayMessage: String {
         [
             summary,
-            "Cause: \(cause)",
-            "Fix: \(action)",
-            "Log: \(diagnostic)"
+            String(localized: "Cause: \(cause)"),
+            String(localized: "Fix: \(action)"),
+            String(localized: "Log: \(diagnostic)")
         ].joined(separator: "\n")
     }
 
     var cardMessage: String {
         [
-            "Cause: \(cause)",
-            "Fix: \(action)",
-            "Log: \(diagnostic)"
+            String(localized: "Cause: \(cause)"),
+            String(localized: "Fix: \(action)"),
+            String(localized: "Log: \(diagnostic)")
         ].joined(separator: "\n")
     }
 }
@@ -75,23 +75,23 @@ enum TaptionSaveFailurePresenter {
             guard !requiresRewardedAd else {
                 return action
             }
-            return action + " Retry will save without another ad."
+            return action + String(localized: " Retry will save without another ad.")
         }
 
         if case .destinationAlreadyExists(let url)? = error as? TaptionFinalSaveConflictError {
             return SaveFailurePresentation(
-                summary: "Could not save the encoded video.",
-                cause: "A file named \(url.lastPathComponent) already exists.",
-                action: actionWithRewardNote("Choose where to save the encoded video, then the export will continue."),
+                summary: String(localized: "Could not save the encoded video."),
+                cause: String(localized: "A file named \(url.lastPathComponent) already exists."),
+                action: actionWithRewardNote(String(localized: "Choose where to save the encoded video, then the export will continue.")),
                 diagnostic: diagnostic
             )
         }
 
         if TaptionFinalSaveConflictError.isDestinationAlreadyExistsError(error) {
             return SaveFailurePresentation(
-                summary: "Could not save the encoded video.",
-                cause: "A file already exists at the save destination.",
-                action: actionWithRewardNote("Choose where to save the encoded video, then the export will continue."),
+                summary: String(localized: "Could not save the encoded video."),
+                cause: String(localized: "A file already exists at the save destination."),
+                action: actionWithRewardNote(String(localized: "Choose where to save the encoded video, then the export will continue.")),
                 diagnostic: diagnostic
             )
         }
@@ -103,9 +103,9 @@ enum TaptionSaveFailurePresenter {
                 ["temporary", "missing", "not found"]
             ):
                 return SaveFailurePresentation(
-                    summary: "Could not save the encoded video.",
-                    cause: "The completed H.265 temporary file is missing.",
-                    action: actionWithRewardNote("Encode this video again. If this happened after reinstalling the app, the old temporary file was removed by iOS."),
+                    summary: String(localized: "Could not save the encoded video."),
+                    cause: String(localized: "The completed H.265 temporary file is missing."),
+                    action: actionWithRewardNote(String(localized: "Encode this video again. If this happened after reinstalling the app, the old temporary file was removed by iOS.")),
                     diagnostic: diagnostic
                 )
             case .finalSaveFailed(let detail) where containsAny(
@@ -113,16 +113,16 @@ enum TaptionSaveFailurePresenter {
                 ["photos", "permission", "authorization", "not granted"]
             ):
                 return SaveFailurePresentation(
-                    summary: "Could not save the encoded video.",
-                    cause: "Photos permission was not available for the final save.",
-                    action: actionWithRewardNote("Allow Photos access in Settings, then retry the pending save."),
+                    summary: String(localized: "Could not save the encoded video."),
+                    cause: String(localized: "Photos permission was not available for the final save."),
+                    action: actionWithRewardNote(String(localized: "Allow Photos access in Settings, then retry the pending save.")),
                     diagnostic: diagnostic
                 )
             case .insufficientStorage:
                 return SaveFailurePresentation(
-                    summary: "Could not save the encoded video.",
-                    cause: "The device does not have enough free storage.",
-                    action: actionWithRewardNote("Free up storage, then retry the pending save."),
+                    summary: String(localized: "Could not save the encoded video."),
+                    cause: String(localized: "The device does not have enough free storage."),
+                    action: actionWithRewardNote(String(localized: "Free up storage, then retry the pending save.")),
                     diagnostic: diagnostic
                 )
             default:
@@ -135,9 +135,9 @@ enum TaptionSaveFailurePresenter {
         if nsError.domain == NSCocoaErrorDomain,
            cocoaCode == .fileWriteOutOfSpace || containsAny(lowercasedMessage, ["no space", "not enough space"]) {
             return SaveFailurePresentation(
-                summary: "Could not save the encoded video.",
-                cause: "The final copy failed because the device storage is full.",
-                action: actionWithRewardNote("Free up storage, then retry the pending save."),
+                summary: String(localized: "Could not save the encoded video."),
+                cause: String(localized: "The final copy failed because the device storage is full."),
+                action: actionWithRewardNote(String(localized: "Free up storage, then retry the pending save.")),
                 diagnostic: diagnostic
             )
         }
@@ -145,9 +145,9 @@ enum TaptionSaveFailurePresenter {
         if nsError.domain == NSCocoaErrorDomain,
            cocoaCode == .fileNoSuchFile || containsAny(lowercasedMessage, ["no such file", "missing", "not found"]) {
             return SaveFailurePresentation(
-                summary: "Could not save the encoded video.",
-                cause: "The app could not find the temporary encoded file or the destination folder.",
-                action: actionWithRewardNote("Keep the pending item if it is shown. Reopen the original file or folder, then retry; if the temporary file is gone, encode again."),
+                summary: String(localized: "Could not save the encoded video."),
+                cause: String(localized: "The app could not find the temporary encoded file or the destination folder."),
+                action: actionWithRewardNote(String(localized: "Keep the pending item if it is shown. Reopen the original file or folder, then retry; if the temporary file is gone, encode again.")),
                 diagnostic: diagnostic
             )
         }
@@ -158,9 +158,9 @@ enum TaptionSaveFailurePresenter {
             ["permission", "not permitted", "operation not permitted", "access"]
         ) {
             return SaveFailurePresentation(
-                summary: "Could not save the encoded video.",
-                cause: "The app no longer has permission to write to the original folder.",
-                action: actionWithRewardNote("Open the same file or folder again so iOS grants access, then retry the pending save."),
+                summary: String(localized: "Could not save the encoded video."),
+                cause: String(localized: "The app no longer has permission to write to the original folder."),
+                action: actionWithRewardNote(String(localized: "Open the same file or folder again so iOS grants access, then retry the pending save.")),
                 diagnostic: diagnostic
             )
         }
@@ -168,17 +168,17 @@ enum TaptionSaveFailurePresenter {
         if saveDestination == .photosLibrary,
            containsAny(lowercasedMessage, ["photos", "album", "library"]) {
             return SaveFailurePresentation(
-                summary: "Could not save the encoded video.",
-                cause: "The Photos library rejected the saved video.",
-                action: actionWithRewardNote("Check Photos permission and available storage, then retry the pending save."),
+                summary: String(localized: "Could not save the encoded video."),
+                cause: String(localized: "The Photos library rejected the saved video."),
+                action: actionWithRewardNote(String(localized: "Check Photos permission and available storage, then retry the pending save.")),
                 diagnostic: diagnostic
             )
         }
 
         return SaveFailurePresentation(
-            summary: "Could not save the encoded video.",
-            cause: "The final save failed before the output copy completed.",
-            action: actionWithRewardNote("Review the log below, fix the listed condition, then retry the pending save."),
+            summary: String(localized: "Could not save the encoded video."),
+            cause: String(localized: "The final save failed before the output copy completed."),
+            action: actionWithRewardNote(String(localized: "Review the log below, fix the listed condition, then retry the pending save.")),
             diagnostic: diagnostic
         )
     }

@@ -323,29 +323,29 @@ final class HomeViewModel: ObservableObject {
 
     var watchAdButtonTitle: String {
         if LifetimeUnlock.isActive {
-            return "Unlimited"
+            return String(localized: "Unlimited")
         }
         if isWatchingStarAd {
-            return "Watching Ad..."
+            return String(localized: "Watching Ad...")
         }
         if let pendingSaveJob = state.pendingSaveJob,
            pendingSaveJob.state.requiresRewardedAd {
             switch rewardedAdState {
             case .ready:
-                return "Watch Ad to Save"
+                return String(localized: "Watch Ad to Save")
             case .loading, .idle:
-                return "Ad Loading"
+                return String(localized: "Ad Loading")
             case .unavailable:
-                return "Find Ad"
+                return String(localized: "Find Ad")
             }
         }
         switch rewardedAdState {
         case .ready:
-            return "Watch Ad (+1 Star)"
+            return String(localized: "Watch Ad (+1 Star)")
         case .loading, .idle:
-            return "Ad Loading"
+            return String(localized: "Ad Loading")
         case .unavailable:
-            return "Find Ad"
+            return String(localized: "Find Ad")
         }
     }
 
@@ -521,8 +521,8 @@ final class HomeViewModel: ObservableObject {
                 remainingStarSlots -= 1
                 item.isEnabled = true
                 item.isStarLimited = false
-                if item.statusText == "Need Stars" {
-                    item.statusText = item.isActive ? (item.videoInfo?.readinessStatusText ?? "Ready") : "Queued"
+                if item.statusText == String(localized: "Need Stars") {
+                    item.statusText = item.isActive ? (item.videoInfo?.readinessStatusText ?? String(localized: "Ready")) : String(localized: "Queued")
                     item.detailText = item.isActive
                         ? item.videoInfo?.readinessDetailText
                         : folderQueuedDetailText(for: item)
@@ -532,8 +532,8 @@ final class HomeViewModel: ObservableObject {
                 item.isActive = false
                 item.isEnabled = false
                 item.isStarLimited = true
-                item.statusText = "Need Stars"
-                item.detailText = "Move this video higher in the queue or add Stars to include it."
+                item.statusText = String(localized: "Need Stars")
+                item.detailText = String(localized: "Move this video higher in the queue or add Stars to include it.")
             }
             updatedBatch.itemStates[url] = item
         }
@@ -816,8 +816,8 @@ final class HomeViewModel: ObservableObject {
         case .importing(let source):
             return [fileCard(
                 source: source,
-                statusText: "Importing",
-                detailText: "Opening the selected video.",
+                statusText: String(localized: "Importing"),
+                detailText: String(localized: "Opening the selected video."),
                 progress: nil,
                 isActive: true,
                 isSelected: true,
@@ -826,8 +826,8 @@ final class HomeViewModel: ObservableObject {
         case .inspecting(let source):
             return [fileCard(
                 source: source,
-                statusText: "Inspecting",
-                detailText: "Reading codec and track details.",
+                statusText: String(localized: "Inspecting"),
+                detailText: String(localized: "Reading codec and track details."),
                 progress: nil,
                 isActive: true,
                 isSelected: true,
@@ -836,8 +836,8 @@ final class HomeViewModel: ObservableObject {
         case .storageChecking(let source):
             return [fileCard(
                 source: source,
-                statusText: "Checking Storage",
-                detailText: "Confirming temporary and final output space.",
+                statusText: String(localized: "Checking Storage"),
+                detailText: String(localized: "Confirming temporary and final output space."),
                 progress: nil,
                 isActive: true,
                 isSelected: true,
@@ -876,8 +876,8 @@ final class HomeViewModel: ObservableObject {
                 sourceKind: currentReview?.source.kind ?? .files,
                 thumbnailSourceURL: currentReview?.source.url,
                 videoInfo: currentReview?.videoInfo,
-                statusText: "Waiting to Save",
-                detailText: "Ready to save the encoded video.",
+                statusText: String(localized: "Waiting to Save"),
+                detailText: String(localized: "Ready to save the encoded video."),
                 progress: completedProgressSnapshot(label: codecPathTitle(mode: output.usedEncoderMode)),
                 isActive: true,
                 isSelected: true,
@@ -890,9 +890,9 @@ final class HomeViewModel: ObservableObject {
                 sourceKind: currentReview?.source.kind ?? .files,
                 thumbnailSourceURL: currentReview?.source.url,
                 videoInfo: currentReview?.videoInfo,
-                statusText: "Saving",
-                detailText: "Writing the completed H.265 output.",
-                progress: completedProgressSnapshot(label: "Saving"),
+                statusText: String(localized: "Saving"),
+                detailText: String(localized: "Writing the completed H.265 output."),
+                progress: completedProgressSnapshot(label: String(localized: "Saving")),
                 isActive: true,
                 isSelected: true,
                 isEnabled: true,
@@ -905,13 +905,13 @@ final class HomeViewModel: ObservableObject {
                 sourceKind: currentReview?.source.kind ?? .files,
                 thumbnailSourceURL: currentReview?.source.url,
                 videoInfo: currentReview?.videoInfo,
-                statusText: requiresRewardedAd ? "Watch Ad to Save" : "Pending Save",
+                statusText: requiresRewardedAd ? String(localized: "Watch Ad to Save") : String(localized: "Pending Save"),
                 detailText: job.saveGateMessage ?? (
                     requiresRewardedAd
-                        ? "Watch a rewarded ad to save this completed video."
-                        : "This output can be saved without re-encoding."
+                        ? String(localized: "Watch a rewarded ad to save this completed video.")
+                        : String(localized: "This output can be saved without re-encoding.")
                 ),
-                progress: completedProgressSnapshot(label: requiresRewardedAd ? "Ready to Save" : "Pending Save"),
+                progress: completedProgressSnapshot(label: requiresRewardedAd ? String(localized: "Ready to Save") : String(localized: "Pending Save")),
                 isActive: true,
                 isSelected: true,
                 isEnabled: true,
@@ -922,9 +922,9 @@ final class HomeViewModel: ObservableObject {
                 sourceName: output.displayName,
                 sourceKind: .files,
                 videoInfo: nil,
-                statusText: "Save Complete",
+                statusText: String(localized: "Save Complete"),
                 detailText: nil,
-                progress: completedProgressSnapshot(label: "Save Complete"),
+                progress: completedProgressSnapshot(label: String(localized: "Save Complete")),
                 isActive: false,
                 isSelected: true,
                 isMultiSelected: standaloneSelectedQueueIDs.contains(output.displayName),
@@ -935,7 +935,7 @@ final class HomeViewModel: ObservableObject {
                 sourceName: "Import",
                 sourceKind: .files,
                 videoInfo: nil,
-                statusText: "Failed",
+                statusText: String(localized: "Failed"),
                 detailText: error.message,
                 progress: nil,
                 isActive: false,
@@ -944,11 +944,11 @@ final class HomeViewModel: ObservableObject {
             )]
         case .cancelled:
             return [fileCard(
-                sourceName: "Encoding",
+                sourceName: String(localized: "Encoding"),
                 sourceKind: .files,
                 videoInfo: nil,
-                statusText: "Cancelled",
-                detailText: "The encoding job was cancelled.",
+                statusText: String(localized: "Cancelled"),
+                detailText: String(localized: "The encoding job was cancelled."),
                 progress: nil,
                 isActive: false,
                 isSelected: true,
@@ -1001,9 +1001,9 @@ final class HomeViewModel: ObservableObject {
                 metadata: ["error": error.localizedDescription]
             )
             state = .failed(HomeErrorPresenter.error(
-                title: "Restore failed",
-                summary: "The app could not restore pending save jobs.",
-                recovery: "Open the completed output again or retry the save from the pending queue.",
+                title: String(localized: "Restore failed"),
+                summary: String(localized: "The app could not restore pending save jobs."),
+                recovery: String(localized: "Open the completed output again or retry the save from the pending queue."),
                 error: error
             ))
         }
@@ -1672,9 +1672,9 @@ final class HomeViewModel: ObservableObject {
             )
             stopSecurityScopedAccess()
             state = .failed(HomeErrorPresenter.error(
-                title: "Folder failed",
-                summary: "The selected folder could not be opened.",
-                recovery: "Choose the folder again from Files and keep BOKKI Encoder open until the queue appears.",
+                title: String(localized: "Folder failed"),
+                summary: String(localized: "The selected folder could not be opened."),
+                recovery: String(localized: "Choose the folder again from Files and keep BOKKI Encoder open until the queue appears."),
                 error: error
             ))
             requestSessionEndAd(reason: .failedEncoding)
@@ -1715,9 +1715,9 @@ final class HomeViewModel: ObservableObject {
                 metadata: ["error": error.localizedDescription]
             )
             state = .failed(HomeErrorPresenter.error(
-                title: "Samples failed",
-                summary: "The sample library could not be prepared.",
-                recovery: "Reset the samples and try opening the sample library again.",
+                title: String(localized: "Samples failed"),
+                summary: String(localized: "The sample library could not be prepared."),
+                recovery: String(localized: "Reset the samples and try opening the sample library again."),
                 error: error
             ))
             requestSessionEndAd(reason: .failedEncoding)
@@ -2097,8 +2097,8 @@ final class HomeViewModel: ObservableObject {
                 AppLogger.error("Cut cards failed", category: .ui, metadata: ["error": error.localizedDescription])
                 self.cutPreparation = nil
                 self.batteryEncodingAlert = BatteryEncodingAlert(
-                    title: "Couldn't cut the video",
-                    message: "The cuts could not be made, so the video was left as it was. \(error.localizedDescription)"
+                    title: String(localized: "Couldn't cut the video"),
+                    message: String(localized: "The cuts could not be made, so the video was left as it was. \(error.localizedDescription)")
                 )
                 return
             }
@@ -3395,9 +3395,9 @@ final class HomeViewModel: ObservableObject {
         }
         fail(
             with: HomeErrorPresenter.messageError(
-                title: "Merge failed",
-                summary: "The selected videos could not be merged into one.",
-                recovery: "Merge only MP4 or MOV videos, or encode the videos separately.",
+                title: String(localized: "Merge failed"),
+                summary: String(localized: "The selected videos could not be merged into one."),
+                recovery: String(localized: "Merge only MP4 or MOV videos, or encode the videos separately."),
                 diagnostic: error.localizedDescription
             ),
             logMessage: "Merge failed: \(error.localizedDescription)"
@@ -3601,7 +3601,7 @@ final class HomeViewModel: ObservableObject {
         state = .cancelling
         stopResourceMonitoring()
         endEncodingActivity(
-            statusText: "Cancelling",
+            statusText: String(localized: "Cancelling"),
             fractionCompleted: lastEncodingActivitySnapshot?.fractionCompleted ?? 0
         )
         activeTask?.cancel()
@@ -3627,9 +3627,9 @@ final class HomeViewModel: ObservableObject {
     func fail(message: String) {
         fail(
             with: HomeErrorPresenter.messageError(
-                title: "Import failed",
-                summary: "The app could not import the selected video.",
-                recovery: "Open the source again from Files or Photos.",
+                title: String(localized: "Import failed"),
+                summary: String(localized: "The app could not import the selected video."),
+                recovery: String(localized: "Open the source again from Files or Photos."),
                 diagnostic: message
             ),
             logMessage: message
@@ -3643,7 +3643,7 @@ final class HomeViewModel: ObservableObject {
     ) {
         fail(
             with: HomeErrorPresenter.error(
-                title: "Import failed",
+                title: String(localized: "Import failed"),
                 summary: summary,
                 recovery: recovery,
                 error: error
@@ -3672,7 +3672,7 @@ final class HomeViewModel: ObservableObject {
         shouldAutoResumeBatchAfterStarEarn = false
         resetMultiFileEncodingDecision()
         endEncodingActivity(
-            statusText: "Failed",
+            statusText: String(localized: "Failed"),
             fractionCompleted: lastEncodingActivitySnapshot?.fractionCompleted ?? 0
         )
         lastBatchFileCards = []
@@ -3904,8 +3904,8 @@ final class HomeViewModel: ObservableObject {
         activeTask?.cancel()
         markBatchItem(
             source.url,
-            statusText: "Importing",
-            detailText: "Opening the selected video.",
+            statusText: String(localized: "Importing"),
+            detailText: String(localized: "Opening the selected video."),
             progress: nil,
             isActive: true
         )
@@ -3925,8 +3925,8 @@ final class HomeViewModel: ObservableObject {
         try checkPreparationOperation(preparationID)
         markBatchItem(
             source.url,
-            statusText: "Inspecting",
-            detailText: "Reading codec and track details.",
+            statusText: String(localized: "Inspecting"),
+            detailText: String(localized: "Reading codec and track details."),
             progress: nil,
             isActive: true
         )
@@ -4039,8 +4039,8 @@ final class HomeViewModel: ObservableObject {
         if !isPlaybackOnlyPreparation {
             markBatchItem(
                 source.url,
-                statusText: "Checking Storage",
-                detailText: "Confirming temporary and final output space.",
+                statusText: String(localized: "Checking Storage"),
+                detailText: String(localized: "Confirming temporary and final output space."),
                 progress: nil,
                 isActive: true
             )
@@ -4073,7 +4073,7 @@ final class HomeViewModel: ObservableObject {
             )
             markBatchItem(
                 source.url,
-                statusText: "Blocked",
+                statusText: String(localized: "Blocked"),
                 detailText: detail,
                 progress: nil,
                 isActive: false
@@ -4086,7 +4086,7 @@ final class HomeViewModel: ObservableObject {
                 return .stopped
             }
             state = .failed(HomeEncodingError(
-                title: "Encoding blocked",
+                title: String(localized: "Encoding blocked"),
                 message: detail
             ))
             trace.finish("blocked", metadata: ["reason": detail])
@@ -4112,7 +4112,7 @@ final class HomeViewModel: ObservableObject {
             )
             markBatchItem(
                 source.url,
-                statusText: "Blocked",
+                statusText: String(localized: "Blocked"),
                 detailText: storageMessage,
                 progress: nil,
                 isActive: false
@@ -4210,8 +4210,8 @@ final class HomeViewModel: ObservableObject {
         )
         markBatchItem(
             source.url,
-            statusText: "Cancelled",
-            detailText: "The encoding job was cancelled.",
+            statusText: String(localized: "Cancelled"),
+            detailText: String(localized: "The encoding job was cancelled."),
             progress: nil,
             isActive: false
         )
@@ -4255,7 +4255,7 @@ final class HomeViewModel: ObservableObject {
         )
         markBatchItem(
             source.url,
-            statusText: "Blocked",
+            statusText: String(localized: "Blocked"),
             detailText: storageMessage,
             progress: nil,
             isActive: false
@@ -4299,19 +4299,19 @@ final class HomeViewModel: ObservableObject {
             ]
         )
         let failure = HomeErrorPresenter.error(
-            title: "Encoding failed",
-            summary: "The app could not prepare this video for encoding.",
-            recovery: "Choose another source or output setting, then try again.",
+            title: String(localized: "Encoding failed"),
+            summary: String(localized: "The app could not prepare this video for encoding."),
+            recovery: String(localized: "Choose another source or output setting, then try again."),
             error: error
         )
         let cardDetail = HomeErrorPresenter.cardDetail(
-            summary: "The app could not prepare this video for encoding.",
-            recovery: "Choose another source or output setting, then try again.",
+            summary: String(localized: "The app could not prepare this video for encoding."),
+            recovery: String(localized: "Choose another source or output setting, then try again."),
             error: error
         )
         markBatchItem(
             source.url,
-            statusText: "Failed",
+            statusText: String(localized: "Failed"),
             detailText: cardDetail,
             progress: nil,
             isActive: false
@@ -4600,7 +4600,7 @@ final class HomeViewModel: ObservableObject {
         markBatchItem(
             review.source.url,
             videoInfo: review.videoInfo,
-            statusText: "Saving",
+            statusText: String(localized: "Saving"),
             detailText: codecPathDetail(mode: result.usedMode, backend: result.usedBackend),
             progress: completedProgress,
             isActive: true
@@ -4611,7 +4611,7 @@ final class HomeViewModel: ObservableObject {
             statusText: restorablePendingState.requiresRewardedAd ? "Ready to save" : "Saving"
         )
         if restorablePendingState.requiresRewardedAd && folderBatch == nil {
-            endEncodingActivity(statusText: "Ready to save", fractionCompleted: 1)
+            endEncodingActivity(statusText: String(localized: "Ready to save"), fractionCompleted: 1)
         }
         activeTask = nil
         state = .pendingSave(pendingJob)
@@ -4656,13 +4656,13 @@ final class HomeViewModel: ObservableObject {
         markBatchItem(
             review.source.url,
             videoInfo: review.videoInfo,
-            statusText: "Cancelled",
-            detailText: "The encoding job was cancelled.",
+            statusText: String(localized: "Cancelled"),
+            detailText: String(localized: "The encoding job was cancelled."),
             progress: nil,
             isActive: false
         )
         state = .cancelled
-        endEncodingActivity(statusText: "Cancelled", fractionCompleted: lastEncodingActivitySnapshot?.fractionCompleted ?? 0)
+        endEncodingActivity(statusText: String(localized: "Cancelled"), fractionCompleted: lastEncodingActivitySnapshot?.fractionCompleted ?? 0)
         activeTask = nil
         currentReview = nil
         folderBatch = nil
@@ -4699,20 +4699,20 @@ final class HomeViewModel: ObservableObject {
         endEncodingAdSuppressionIfNeeded()
         refundActiveStarChargeIfNeeded(for: review.source)
         let failure = HomeErrorPresenter.error(
-            title: "Encoding failed",
-            summary: "The app could not finish encoding this video.",
-            recovery: "Keep the app open and try again. If it repeats, choose another source or output setting.",
+            title: String(localized: "Encoding failed"),
+            summary: String(localized: "The app could not finish encoding this video."),
+            recovery: String(localized: "Keep the app open and try again. If it repeats, choose another source or output setting."),
             error: error
         )
         let cardDetail = HomeErrorPresenter.cardDetail(
-            summary: "The app could not finish encoding this video.",
-            recovery: "Keep the app open and try again. If it repeats, choose another source or output setting.",
+            summary: String(localized: "The app could not finish encoding this video."),
+            recovery: String(localized: "Keep the app open and try again. If it repeats, choose another source or output setting."),
             error: error
         )
         markBatchItem(
             review.source.url,
             videoInfo: review.videoInfo,
-            statusText: "Failed",
+            statusText: String(localized: "Failed"),
             detailText: cardDetail,
             progress: nil,
             isActive: false
@@ -4722,7 +4722,7 @@ final class HomeViewModel: ObservableObject {
             return
         }
         state = .failed(failure)
-        endEncodingActivity(statusText: "Failed", fractionCompleted: lastEncodingActivitySnapshot?.fractionCompleted ?? 0)
+        endEncodingActivity(statusText: String(localized: "Failed"), fractionCompleted: lastEncodingActivitySnapshot?.fractionCompleted ?? 0)
         activeTask = nil
         stopSecurityScopedAccess()
         requestSessionEndAd(reason: .failedEncoding)
@@ -4770,9 +4770,9 @@ final class HomeViewModel: ObservableObject {
 
         activeTask?.cancel()
         markCurrentSaveItem(
-            statusText: "Saving",
-            detailText: "Writing the output.",
-            progress: completedProgressSnapshot(label: "Saving"),
+            statusText: String(localized: "Saving"),
+            detailText: String(localized: "Writing the output."),
+            progress: completedProgressSnapshot(label: String(localized: "Saving")),
             isActive: true
         )
         state = .saving(job)
@@ -4786,9 +4786,9 @@ final class HomeViewModel: ObservableObject {
             do {
                 try await Task.sleep(nanoseconds: 300_000_000)
                 markCurrentSaveItem(
-                    statusText: "Saving",
-                    detailText: "Writing the output.",
-                    progress: completedProgressSnapshot(label: "Saving"),
+                    statusText: String(localized: "Saving"),
+                    detailText: String(localized: "Writing the output."),
+                    progress: completedProgressSnapshot(label: String(localized: "Saving")),
                     isActive: true
                 )
                 state = .saving(workingJob)
@@ -4821,9 +4821,9 @@ final class HomeViewModel: ObservableObject {
                     ]
                 )
                 markCurrentSaveItem(
-                    statusText: "Pending Save",
-                    detailText: "Save can be retried without another ad.",
-                    progress: completedProgressSnapshot(label: "Pending Save"),
+                    statusText: String(localized: "Pending Save"),
+                    detailText: String(localized: "Save can be retried without another ad."),
+                    progress: completedProgressSnapshot(label: String(localized: "Pending Save")),
                     isActive: true
                 )
                 state = .pendingSave(workingJob)
@@ -4859,9 +4859,9 @@ final class HomeViewModel: ObservableObject {
                         ]
                     )
                     markCurrentSaveItem(
-                        statusText: "Saving",
+                        statusText: String(localized: "Saving"),
                         detailText: routedJob.saveGateMessage,
-                        progress: completedProgressSnapshot(label: "Saving"),
+                        progress: completedProgressSnapshot(label: String(localized: "Saving")),
                         isActive: true
                     )
                     state = .pendingSave(routedJob)
@@ -4893,17 +4893,17 @@ final class HomeViewModel: ObservableObject {
                     ]
                 )
                 markCurrentSaveItem(
-                    statusText: "Failed",
+                    statusText: String(localized: "Failed"),
                     detailText: failure.cardMessage,
                     progress: nil,
                     isActive: false
                 )
                 state = .failed(HomeEncodingError(
-                    title: "Save failed",
+                    title: String(localized: "Save failed"),
                     message: failure.displayMessage
                 ))
                 // Without this the Lock Screen keeps showing "Saving" until Reset.
-                endEncodingActivity(statusText: "Save failed", fractionCompleted: 1)
+                endEncodingActivity(statusText: String(localized: "Save failed"), fractionCompleted: 1)
                 if folderBatch != nil {
                     // The output stays in the pending queue for a retry, so the batch can't
                     // continue past it. Say so instead of stopping silently.
@@ -4922,9 +4922,9 @@ final class HomeViewModel: ObservableObject {
         updatePendingSaveJob(waitingJob)
         persistPendingSaveState(waitingJob.state)
         markCurrentSaveItem(
-            statusText: "Watch Ad to Save",
+            statusText: String(localized: "Watch Ad to Save"),
             detailText: waitingJob.saveGateMessage,
-            progress: completedProgressSnapshot(label: "Ready to Save"),
+            progress: completedProgressSnapshot(label: String(localized: "Ready to Save")),
             isActive: true
         )
         state = .pendingSave(waitingJob)
@@ -5012,9 +5012,9 @@ final class HomeViewModel: ObservableObject {
         pendingSaveDestinationPrompt = PendingSaveDestinationPrompt(job: routedJob)
         updatePendingSaveJob(routedJob)
         markCurrentSaveItem(
-            statusText: "Choose Save Location",
-            detailText: "Choose Album or Folder before saving.",
-            progress: completedProgressSnapshot(label: "Ready to Save"),
+            statusText: String(localized: "Choose Save Location"),
+            detailText: String(localized: "Choose Album or Folder before saving."),
+            progress: completedProgressSnapshot(label: String(localized: "Ready to Save")),
             isActive: true
         )
         state = .pendingSave(routedJob)
@@ -5075,9 +5075,9 @@ final class HomeViewModel: ObservableObject {
             outputURL: completedOutputURL
         )
         markCurrentSaveItem(
-            statusText: "Save Complete",
+            statusText: String(localized: "Save Complete"),
             detailText: nil,
-            progress: completedProgressSnapshot(label: "Save Complete"),
+            progress: completedProgressSnapshot(label: String(localized: "Save Complete")),
             isActive: false
         )
         await completeBackgroundSaveLease(planID: job.state.planID)
@@ -5102,7 +5102,7 @@ final class HomeViewModel: ObservableObject {
             savedURL: completedOutputURL,
             saveDestination: job.state.saveDestination
         )
-        endEncodingActivity(statusText: "Save Complete", fractionCompleted: 1)
+        endEncodingActivity(statusText: String(localized: "Save Complete"), fractionCompleted: 1)
         stopSecurityScopedAccess()
         activeTask = nil
         // A save the user just watched a rewarded ad for is not followed by another full-screen ad.
@@ -5124,9 +5124,9 @@ final class HomeViewModel: ObservableObject {
             sourceKind: review.source.kind,
             thumbnailSourceURL: url,
             videoInfo: review.videoInfo,
-            statusText: "Save Complete",
+            statusText: String(localized: "Save Complete"),
             detailText: nil,
-            progress: completedProgressSnapshot(label: "Save Complete"),
+            progress: completedProgressSnapshot(label: String(localized: "Save Complete")),
             isActive: false,
             isSelected: true,
             isEnabled: true,
@@ -5204,8 +5204,8 @@ final class HomeViewModel: ObservableObject {
                     )
                     activeTask = nil
                     state = .failed(HomeEncodingError(
-                        title: "No encodable videos",
-                        message: "This folder does not contain videos that can be encoded to \(selectedOutput.summary) in this build."
+                        title: String(localized: "No encodable videos"),
+                        message: String(localized: "This folder does not contain videos that can be encoded to \(selectedOutput.summary) in this build.")
                     ))
                     requestSessionEndAd(reason: .failedEncoding)
                     return
@@ -5229,9 +5229,9 @@ final class HomeViewModel: ObservableObject {
                 )
                 activeTask = nil
                 state = .failed(HomeErrorPresenter.error(
-                    title: "Folder failed",
-                    summary: "The app could not prepare this folder queue.",
-                    recovery: "Choose the folder again from Files, then retry the queue.",
+                    title: String(localized: "Folder failed"),
+                    summary: String(localized: "The app could not prepare this folder queue."),
+                    recovery: String(localized: "Choose the folder again from Files, then retry the queue."),
                     error: error
                 ))
                 requestSessionEndAd(reason: .failedEncoding)
@@ -5248,8 +5248,8 @@ final class HomeViewModel: ObservableObject {
             try Task.checkCancellation()
             markBatchItem(
                 url,
-                statusText: "Inspecting",
-                detailText: "Reading video info.",
+                statusText: String(localized: "Inspecting"),
+                detailText: String(localized: "Reading video info."),
                 progress: nil,
                 isActive: false
             )
@@ -5260,8 +5260,8 @@ final class HomeViewModel: ObservableObject {
     private func inspectSelectedBatchItemInfo(url: URL) async {
         markBatchItem(
             url,
-            statusText: "Inspecting",
-            detailText: "Reading video info.",
+            statusText: String(localized: "Inspecting"),
+            detailText: String(localized: "Reading video info."),
             progress: nil,
             isActive: false
         )
@@ -5309,8 +5309,8 @@ final class HomeViewModel: ObservableObject {
                     url,
                     asset: asset,
                     videoInfo: info,
-                    statusText: "No Video",
-                    detailText: "Not supported yet. No readable video track.",
+                    statusText: String(localized: "No Video"),
+                    detailText: String(localized: "Not supported yet. No readable video track."),
                     progress: nil,
                     isActive: false,
                     isEnabled: false,
@@ -5333,7 +5333,7 @@ final class HomeViewModel: ObservableObject {
                     url,
                     asset: asset,
                     videoInfo: info,
-                    statusText: "Queued",
+                    statusText: String(localized: "Queued"),
                     detailText: "\(routeSelection.displayTitle). Ready to encode.",
                     progress: nil,
                     isActive: false,
@@ -5374,10 +5374,10 @@ final class HomeViewModel: ObservableObject {
             )
             markBatchItem(
                 url,
-                statusText: "Not supported yet",
+                statusText: String(localized: "Not supported yet"),
                 detailText: HomeErrorPresenter.cardDetail(
-                    summary: "This video could not be inspected.",
-                    recovery: "Keep it in the queue for preview if available, or choose another source.",
+                    summary: String(localized: "This video could not be inspected."),
+                    recovery: String(localized: "Keep it in the queue for preview if available, or choose another source."),
                     error: error
                 ),
                 progress: nil,
@@ -5460,13 +5460,13 @@ final class HomeViewModel: ObservableObject {
         batch.markCurrentItemFinished()
         batch.currentIndex += 1
         folderBatch = batch
-        updateEncodingActivityForFolderBatch(statusText: "Saved", batch: batch)
+        updateEncodingActivityForFolderBatch(statusText: String(localized: "Saved"), batch: batch)
 
         if let stopReason = batchStopReasonAfterCurrentItem() {
             batch.stopMessage = stopReason.batchStopMessage
             batch = batchWithRemainingItemsStopped(batch, reason: stopReason)
             folderBatch = batch
-            updateEncodingActivityForFolderBatch(statusText: "Stopped", batch: batch)
+            updateEncodingActivityForFolderBatch(statusText: String(localized: "Stopped"), batch: batch)
             finishFolderBatch()
             return true
         }
@@ -5499,13 +5499,13 @@ final class HomeViewModel: ObservableObject {
         batch.currentIndex += 1
         batch.lastFailureMessage = "\(source.displayName): \(errorMessage)"
         folderBatch = batch
-        updateEncodingActivityForFolderBatch(statusText: "Failed", batch: batch)
+        updateEncodingActivityForFolderBatch(statusText: String(localized: "Failed"), batch: batch)
 
         if let stopReason = batchStopReasonAfterCurrentItem() {
             batch.stopMessage = stopReason.batchStopMessage
             batch = batchWithRemainingItemsStopped(batch, reason: stopReason)
             folderBatch = batch
-            updateEncodingActivityForFolderBatch(statusText: "Stopped", batch: batch)
+            updateEncodingActivityForFolderBatch(statusText: String(localized: "Stopped"), batch: batch)
             finishFolderBatch()
             return true
         }
@@ -5761,9 +5761,9 @@ final class HomeViewModel: ObservableObject {
                 ]
             )
             state = .failed(HomeErrorPresenter.error(
-                title: "Star error",
-                summary: "The app could not reserve a Star before encoding.",
-                recovery: "Refresh Stars or watch an ad, then start again.",
+                title: String(localized: "Star error"),
+                summary: String(localized: "The app could not reserve a Star before encoding."),
+                recovery: String(localized: "Refresh Stars or watch an ad, then start again."),
                 error: error
             ))
         } catch {
@@ -5777,9 +5777,9 @@ final class HomeViewModel: ObservableObject {
                 ]
             )
             state = .failed(HomeErrorPresenter.error(
-                title: "Star error",
-                summary: "The app could not reserve a Star before encoding.",
-                recovery: "Refresh Stars or watch an ad, then start again.",
+                title: String(localized: "Star error"),
+                summary: String(localized: "The app could not reserve a Star before encoding."),
+                recovery: String(localized: "Refresh Stars or watch an ad, then start again."),
                 error: error
             ))
         }
@@ -6849,7 +6849,7 @@ final class HomeViewModel: ObservableObject {
                 HomeImportBrowserFolderSnapshot(
                     id: folderURL.standardizedFileURL.path,
                     folderName: folderURL.lastPathComponent,
-                    detailText: "Folder"
+                    detailText: String(localized: "Folder")
                 )
             }
             importBrowserFiles = files.map { fileURL in
@@ -6926,7 +6926,7 @@ final class HomeViewModel: ObservableObject {
             HomeImportBrowserFolderSnapshot(
                 id: documentsURL.standardizedFileURL.path,
                 folderName: "BOKKI Encoder Files",
-                detailText: "On My iPhone"
+                detailText: String(localized: "On My iPhone")
             )
         ]
 

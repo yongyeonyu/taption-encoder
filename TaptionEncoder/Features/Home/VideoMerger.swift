@@ -17,13 +17,13 @@ enum VideoMerger {
         var errorDescription: String? {
             switch self {
             case .tooFewClips:
-                return "Choose at least two videos to merge."
+                return String(localized: "Choose at least two videos to merge.")
             case .unreadable(let name):
                 return "\(name) has no video track the merger can read."
             case .exportUnavailable:
-                return "This iPhone cannot write the merged video."
+                return String(localized: "This iPhone cannot write the merged video.")
             case .audioUnmergeable(let name):
-                return "The sound of \(name) could not be merged, so the merge was stopped instead of dropping it."
+                return String(localized: "The sound of \(name) could not be merged, so the merge was stopped instead of dropping it.")
             }
         }
     }

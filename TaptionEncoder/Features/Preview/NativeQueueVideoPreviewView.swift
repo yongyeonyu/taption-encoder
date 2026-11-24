@@ -133,7 +133,7 @@ struct NativeQueueVideoPreviewView: View {
             withAnimation(.easeInOut(duration: 0.12)) {
                 gestureFeedback = QueuePreviewGestureFeedback(
                     systemImage: volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                    text: "Volume \(Int((volume * 100).rounded()))%")
+                    text: String(localized: "Volume \(Int((volume * 100).rounded()))%"))
             }
             gestureFeedbackTask = Task { @MainActor in
                 do { try await Task.sleep(for: .milliseconds(850)) } catch { return }
@@ -219,7 +219,7 @@ struct NativeQueueVideoPreviewView: View {
                     let brightness = min(max(gestureStartValue + delta, 0), 1)
                     QueuePreviewScreenBrightness.shared.set(CGFloat(brightness))
                     gestureFeedback = QueuePreviewGestureFeedback(systemImage: "sun.max.fill",
-                        text: "Brightness \(Int((brightness * 100).rounded()))%")
+                        text: String(localized: "Brightness \(Int((brightness * 100).rounded()))%"))
                 case .volume:
                     let volume = QueuePreviewSystemVolumeController.clampedVolume(gestureStartValue + delta)
                     playback.player.isMuted = false
@@ -227,7 +227,7 @@ struct NativeQueueVideoPreviewView: View {
                     systemVolumeController.setVolume(volume)
                     gestureFeedback = QueuePreviewGestureFeedback(
                         systemImage: volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                        text: "Volume \(Int((volume * 100).rounded()))%")
+                        text: String(localized: "Volume \(Int((volume * 100).rounded()))%"))
                 case .close:
                     if value.translation.height > 0 {
                         gestureFeedback = QueuePreviewGestureFeedback(systemImage: "chevron.down",

@@ -350,7 +350,7 @@ private struct EncodingFileCardView: View {
                         .minimumScaleFactor(0.8)
                         .accessibilityIdentifier("queue.trimmed.\(file.fileName)")
                 }
-                if file.statusText != "Ready", file.statusText != "Selected", file.statusText != "Queued" {
+                if file.statusText != String(localized: "Ready"), file.statusText != String(localized: "Selected"), file.statusText != String(localized: "Queued") {
                     Text(file.statusText)
                         .font(.system(size: 11 * contentScale, weight: .medium))
                         .foregroundStyle(statusColor)
@@ -399,8 +399,8 @@ private struct EncodingFileCardView: View {
                 .frame(height: 1),
             alignment: .bottom
         )
-        .accessibilityAction(named: "Delete \(file.fileName)", onDelete)
-        .accessibilityAction(named: "Preview \(file.fileName)", onPlay)
+        .accessibilityAction(named: String(localized: "Delete \(file.fileName)"), onDelete)
+        .accessibilityAction(named: String(localized: "Preview \(file.fileName)"), onPlay)
     }
 
     private var headerRow: some View {
@@ -493,7 +493,7 @@ private struct EncodingFileCardView: View {
     }
 
     private var statusColor: Color {
-        if file.isStarLimited || file.statusText == "Need Stars" {
+        if file.isStarLimited || file.statusText == String(localized: "Need Stars") {
             return starLimitedStatusColor
         }
         if !file.isInteractable {
@@ -538,7 +538,7 @@ private struct EncodingFileCardView: View {
                 Color.clear
             } else if swipeOffset < 0 {
                 Spacer(minLength: 0)
-                swipeActionLabel(icon: "checkmark.circle.fill", text: "Select", color: TaptionTheme.accent)
+                swipeActionLabel(icon: "checkmark.circle.fill", text: String(localized: "Select"), color: TaptionTheme.accent)
             }
         }
         .padding(.horizontal, 14 * contentScale)
@@ -1894,28 +1894,28 @@ private struct VideoInfoSummaryView: View {
                 .minimumScaleFactor(0.85)
 
             HStack(spacing: 8) {
-                infoPill(title: "Input", value: info.inputSummary)
-                infoPill(title: "Size", value: info.resolution)
+                infoPill(title: String(localized: "Input"), value: info.inputSummary)
+                infoPill(title: String(localized: "Size"), value: info.resolution)
             }
 
             HStack(spacing: 8) {
-                infoPill(title: "FPS", value: info.frameRate)
-                infoPill(title: "Time", value: info.duration)
+                infoPill(title: String(localized: "FPS"), value: info.frameRate)
+                infoPill(title: String(localized: "Time"), value: info.duration)
             }
 
             HStack(spacing: 8) {
-                infoPill(title: "Audio", value: info.audio)
-                infoPill(title: "File", value: info.fileSize)
+                infoPill(title: String(localized: "Audio"), value: info.audio)
+                infoPill(title: String(localized: "File"), value: info.fileSize)
             }
 
             HStack(spacing: 8) {
-                infoPill(title: "Video", value: info.codecPathBadge)
-                infoPill(title: "Audio", value: info.audioPathBadge)
+                infoPill(title: String(localized: "Video"), value: info.codecPathBadge)
+                infoPill(title: String(localized: "Audio"), value: info.audioPathBadge)
             }
 
             HStack(spacing: 8) {
-                infoPill(title: "Out", value: info.outputSummary)
-                infoPill(title: "Audio Out", value: info.audioOutputSummary)
+                infoPill(title: String(localized: "Out"), value: info.outputSummary)
+                infoPill(title: String(localized: "Audio Out"), value: info.audioOutputSummary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

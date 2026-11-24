@@ -159,7 +159,7 @@ enum StarWalletError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .insufficientStars(let required, let available):
-            return "Not enough stars. Required \(required), available \(available)."
+            return String(localized: "Not enough stars. Required \(required), available \(available).")
         }
     }
 }
@@ -653,7 +653,7 @@ actor StarWalletStore: StarWalletManaging {
             throw NSError(
                 domain: NSCocoaErrorDomain,
                 code: CocoaError.fileWriteUnknown.rawValue,
-                userInfo: [NSLocalizedDescriptionKey: "The stars wallet could not be encrypted."]
+                userInfo: [NSLocalizedDescriptionKey: String(localized: "The stars wallet could not be encrypted.")]
             )
         }
         try encryptedData.write(to: fileURL, options: [.atomic])
@@ -673,7 +673,7 @@ actor StarWalletStore: StarWalletManaging {
             throw NSError(
                 domain: NSCocoaErrorDomain,
                 code: CocoaError.fileReadCorruptFile.rawValue,
-                userInfo: [NSLocalizedDescriptionKey: "The stars wallet appears to have rolled back."]
+                userInfo: [NSLocalizedDescriptionKey: String(localized: "The stars wallet appears to have rolled back.")]
             )
         }
         if snapshot.sequence == metadata.sequence,
@@ -681,7 +681,7 @@ actor StarWalletStore: StarWalletManaging {
             throw NSError(
                 domain: NSCocoaErrorDomain,
                 code: CocoaError.fileReadCorruptFile.rawValue,
-                userInfo: [NSLocalizedDescriptionKey: "The stars wallet digest did not match the protected metadata."]
+                userInfo: [NSLocalizedDescriptionKey: String(localized: "The stars wallet digest did not match the protected metadata.")]
             )
         }
     }
