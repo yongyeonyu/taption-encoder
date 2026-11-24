@@ -2640,16 +2640,16 @@ final class HomeViewModel: ObservableObject {
         do {
             for folder in folders {
                 guard try folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else {
-                    return "Choose folders containing your videos. No new folder access was saved."
+                    return String(localized: "Choose folders containing your videos. No new folder access was saved.")
                 }
                 _ = try videoFileURLs(in: folder)
             }
             guard previewFolderBookmarks.remember(folders) else {
-                return "Folder access could not be saved. Try selecting the folders again."
+                return String(localized: "Folder access could not be saved. Try selecting the folders again.")
             }
             return nil
         } catch {
-            return "A selected folder could not be read. No new folder access was saved. Select your video folders again."
+            return String(localized: "A selected folder could not be read. No new folder access was saved. Select your video folders again.")
         }
     }
 
@@ -2722,7 +2722,7 @@ final class HomeViewModel: ObservableObject {
         guard let context = singleFilePreviewContext, context.needsFolderAccess,
               activePreview?.sourceURL == context.initialURL else { return nil }
         guard previewFolder(folderURL, contains: context.initialURL) else {
-            return "Choose the folder containing this video."
+            return String(localized: "Choose the folder containing this video.")
         }
         securityScopedAccess.acquire(folderURL)
         do {
@@ -2735,7 +2735,7 @@ final class HomeViewModel: ObservableObject {
             if navigationOffset != 0 { openAdjacentPreview(offset: navigationOffset) }
             return nil
         } catch {
-            return "This folder could not be read. Select the video's folder again."
+            return String(localized: "This folder could not be read. Select the video's folder again.")
         }
     }
 
@@ -5155,11 +5155,11 @@ final class HomeViewModel: ObservableObject {
     private func saveGateMessage(for decision: AdGateDecision) -> String {
         switch decision {
         case .allowed:
-            return "Saving can continue."
+            return String(localized: "Saving can continue.")
         case .unavailable:
-            return "The save is temporarily unavailable. Try Save again in a moment."
+            return String(localized: "The save is temporarily unavailable. Try Save again in a moment.")
         case .skipped:
-            return "The save was skipped."
+            return String(localized: "The save was skipped.")
         }
     }
 
@@ -5334,7 +5334,7 @@ final class HomeViewModel: ObservableObject {
                     asset: asset,
                     videoInfo: info,
                     statusText: String(localized: "Queued"),
-                    detailText: "\(routeSelection.displayTitle). Ready to encode.",
+                    detailText: String(localized: "\(routeSelection.displayTitle). Ready to encode."),
                     progress: nil,
                     isActive: false,
                     isEnabled: true,
@@ -6528,7 +6528,7 @@ final class HomeViewModel: ObservableObject {
     private func filesPreviewBrowserTitle(for urls: [URL]) -> String {
         guard urls.count == 1,
               let firstURL = urls.first else {
-            return "Selected files"
+            return String(localized: "Selected files")
         }
         return firstURL.lastPathComponent
     }
@@ -6780,8 +6780,8 @@ final class HomeViewModel: ObservableObject {
         availableBytes: Int64?
     ) -> String {
         let requiredText = formattedByteCount(requiredBytes)
-        let availableText = availableBytes.map(formattedByteCount) ?? "unknown"
-        return "Low space. Need \(requiredText) free. Available \(availableText)."
+        let availableText = availableBytes.map(formattedByteCount) ?? String(localized: "unknown")
+        return String(localized: "Low space. Need \(requiredText) free. Available \(availableText).")
     }
 
     private func folderContents(in folderURL: URL) throws -> FolderContentsScanResult {
@@ -7279,26 +7279,26 @@ final class HomeViewModel: ObservableObject {
     func codecPathTitle(mode: TaptionEncoderMode) -> String {
         switch mode {
         case .hardware:
-            return "Codec Path: Hardware"
+            return String(localized: "Codec Path: Hardware")
         case .software:
-            return "Codec Path: Software"
+            return String(localized: "Codec Path: Software")
         case .automatic:
-            return "Codec Path: Automatic"
+            return String(localized: "Codec Path: Automatic")
         }
     }
 
     func codecPathDetail(mode: TaptionEncoderMode, backend: TaptionEncodingBackend) -> String {
         switch (mode, backend) {
         case (.hardware, .appleVideoToolbox):
-            return "This file was converted with the device H.265 hardware encoder."
+            return String(localized: "This file was converted with the device H.265 hardware encoder.")
         case (.software, .softwareVLCDecoder):
-            return "Native conversion was unavailable, so the app used the VLC-based software decode path automatically."
+            return String(localized: "Native conversion was unavailable, so the app used the VLC-based software decode path automatically.")
         case (.software, _):
-            return "Hardware conversion was unavailable, so the app used the software fallback automatically."
+            return String(localized: "Hardware conversion was unavailable, so the app used the software fallback automatically.")
         case (.automatic, _):
-            return "The app selected the available codec path automatically."
+            return String(localized: "The app selected the available codec path automatically.")
         case (.hardware, _):
-            return "The app selected the available hardware codec path automatically."
+            return String(localized: "The app selected the available hardware codec path automatically.")
         }
     }
 
@@ -7335,11 +7335,11 @@ final class HomeViewModel: ObservableObject {
     private func destinationDescription(for state: TaptionPendingSaveState) -> String {
         switch state.saveDestination {
         case .sourceFolder:
-            return "source folder"
+            return String(localized: "source folder")
         case .photosLibrary:
-            return "Photos"
+            return String(localized: "Photos")
         case .temporaryOnly:
-            return "temporary storage"
+            return String(localized: "temporary storage")
         }
     }
 }

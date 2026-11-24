@@ -186,7 +186,7 @@ struct StoreSheetView: View {
                 Button {
                     Task { await model.restore() }
                 } label: {
-                    Text(model.isRestoring ? "Restoring..." : "Restore Purchases")
+                    Text(model.isRestoring ? String(localized: "Restoring...") : String(localized: "Restore Purchases"))
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)

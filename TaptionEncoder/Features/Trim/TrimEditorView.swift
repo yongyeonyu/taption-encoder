@@ -63,7 +63,7 @@ struct TrimEditorView: View {
             Button("Cancel", action: onCancel)
                 .accessibilityIdentifier("trimEditor.cancel")
             Spacer()
-            Text(isProUnlocked ? "Cut" : "Trim")
+            Text(isProUnlocked ? String(localized: "Cut") : String(localized: "Trim"))
                 .font(.headline)
                 .foregroundStyle(TaptionTheme.primaryText)
             Spacer()
@@ -130,7 +130,7 @@ struct TrimEditorView: View {
     private var zoomControls: some View {
         VStack(spacing: 6) {
             HStack(spacing: 10) {
-                stepButton(model.isPlaying ? "pause.fill" : "play.fill", label: model.isPlaying ? "Pause" : "Play", id: "trimEditor.play") {
+                stepButton(model.isPlaying ? "pause.fill" : "play.fill", label: model.isPlaying ? String(localized: "Pause") : String(localized: "Play"), id: "trimEditor.play") {
                     model.togglePlayback()
                 }
                 stepButton("backward.frame.fill", label: String(localized: "Previous frame"), id: "trimEditor.framePrev") { model.stepFrames(-1) }
@@ -789,7 +789,7 @@ private struct TrimTimelineView: View {
                     .onEnded { _ in dragOrigin = nil }
             )
             .accessibilityElement()
-            .accessibilityLabel(isStart ? "Start" : "End")
+            .accessibilityLabel(isStart ? String(localized: "Start") : String(localized: "End"))
             .accessibilityValue(TrimTimeText.string(value, total: model.duration))
             .accessibilityAdjustableAction { direction in
                 let step = max(0.1, model.duration / 100)

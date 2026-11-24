@@ -15,17 +15,17 @@ enum HomeMenuSheet: String, Identifiable {
     var title: String {
         switch self {
         case .store:
-            return "Store"
+            return String(localized: "Store")
         case .starPromotion:
-            return "Get Stars"
+            return String(localized: "Get Stars")
         case .help:
-            return "Help"
+            return String(localized: "Help")
         case .openSourceLicenses:
-            return "Open Source Licenses"
+            return String(localized: "Open Source Licenses")
         case .batterySettings:
-            return "Battery Settings"
+            return String(localized: "Battery Settings")
         case .folderAccess:
-            return "Folder Access"
+            return String(localized: "Folder Access")
         }
     }
 }
@@ -34,7 +34,7 @@ struct HomeMenuSheetView: View {
     var sheet: HomeMenuSheet
     var onOptimizationProfileChanged: (TaptionEncodingOptimizationProfile) -> Void = { _ in }
     var loadVideoFolders: () -> [URL] = { [] }
-    var onConnectVideoFolders: ([URL]) -> String? = { _ in "Folder access is unavailable." }
+    var onConnectVideoFolders: ([URL]) -> String? = { _ in String(localized: "Folder access is unavailable.") }
     var purchaseService: PurchaseServing?
     var isFirstStarPurchase = true
     var onWalletChanged: () -> Void = {}
@@ -114,7 +114,7 @@ struct VideoFolderAccessSettingsView: View {
                 Button {
                     showsPicker = true
                 } label: {
-                    Label(folders.isEmpty ? "Allow Folder Access" : "Add Folders", systemImage: "folder.badge.plus")
+                    Label(folders.isEmpty ? String(localized: "Allow Folder Access") : String(localized: "Add Folders"), systemImage: "folder.badge.plus")
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 48)
                 }

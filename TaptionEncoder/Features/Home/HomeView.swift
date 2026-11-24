@@ -510,7 +510,7 @@ struct HomeView: View {
 
     private func queueHeadingRow(count: Int, metrics: HomeLayoutMetrics) -> some View {
         HStack {
-            Text(count == 1 ? "1 video" : "\(count) videos")
+            Text(count == 1 ? String(localized: "1 video") : String(localized: "\(count) videos"))
                 .font(.system(size: 20 * metrics.contentScale, weight: .semibold))
                 .foregroundStyle(TaptionTheme.primaryText)
             Spacer()
@@ -1203,7 +1203,7 @@ struct HomeView: View {
         .background(TaptionTheme.elevatedSurface)
         .clipShape(Capsule())
         .overlay(Capsule().stroke(TaptionTheme.focusBorder, lineWidth: 1))
-        .accessibilityLabel(isProUnlocked ? "Unlimited Stars" : "Get Stars. Balance \(viewModel.starBalanceDisplayText)")
+        .accessibilityLabel(isProUnlocked ? String(localized: "Unlimited Stars") : String(localized: "Get Stars. Balance \(viewModel.starBalanceDisplayText)"))
         .accessibilityIdentifier("home.starBadge")
     }
 

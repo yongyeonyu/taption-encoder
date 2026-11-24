@@ -1603,11 +1603,11 @@ private func saveDestinationPath(
 ) -> String {
     switch destination {
     case .sourceFolder:
-        return finalOutputURL?.path ?? "source folder"
+        return finalOutputURL?.path ?? String(localized: "source folder")
     case .photosLibrary:
-        return "Photos"
+        return String(localized: "Photos")
     case .temporaryOnly:
-        return "temporary storage"
+        return String(localized: "temporary storage")
     }
 }
 

@@ -368,7 +368,7 @@ private struct EncodingFileCardView: View {
             }
             .buttonStyle(.plain)
             .disabled(!file.isEnabled && !file.isStarLimited)
-            .accessibilityLabel(file.isMultiSelected ? "Deselect \(file.fileName)" : "Select \(file.fileName)")
+            .accessibilityLabel(file.isMultiSelected ? String(localized: "Deselect \(file.fileName)") : String(localized: "Select \(file.fileName)"))
             .accessibilityHint("Select videos to move or remove them together.")
             .accessibilityIdentifier("queue.selection.\(file.fileName)")
             if file.canTrim || file.trimmedDuration != nil {
@@ -1146,7 +1146,7 @@ struct HomeImportBrowserView: View {
 
     private var backTitle: String {
         guard context?.hasLocation == true else {
-            return "Back"
+            return String(localized: "Back")
         }
 
         let parts = (context?.pathText ?? "")
@@ -1564,7 +1564,7 @@ private struct QueueFileThumbnailView: View {
             onPlay()
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(canAttemptThumbnail && onPlay != nil ? (usesListLayout ? "Play preview" : "Double tap to play preview") : "Video thumbnail")
+        .accessibilityLabel(canAttemptThumbnail && onPlay != nil ? (usesListLayout ? String(localized: "Play preview") : String(localized: "Double tap to play preview")) : String(localized: "Video thumbnail"))
         .accessibilityAddTraits(canAttemptThumbnail && onPlay != nil ? .isButton : [])
         .accessibilityAction {
             guard canStartPlayback, let onPlay else { return }

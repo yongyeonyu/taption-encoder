@@ -133,8 +133,8 @@ private struct VideoFolderAccessRequestModifier: ViewModifier {
     }
 
     private var title: String {
-        if case .failure = prompt { return "Folder access" }
-        return isInitialRequest ? "Allow folder access" : "Connect this folder?"
+        if case .failure = prompt { return String(localized: "Folder access") }
+        return isInitialRequest ? String(localized: "Allow folder access") : String(localized: "Connect this folder?")
     }
 
     func body(content: Content) -> some View {
@@ -174,7 +174,7 @@ struct QueuePreviewAddListButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label(isAdded ? "Added" : "Add", systemImage: isAdded ? "checkmark" : "plus")
+            Label(isAdded ? String(localized: "Added") : String(localized: "Add"), systemImage: isAdded ? "checkmark" : "plus")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(isAdded ? TaptionTheme.accent : .white)
                 .fixedSize(horizontal: true, vertical: false)
@@ -189,7 +189,7 @@ struct QueuePreviewAddListButton: View {
         .accessibilityIdentifier("preview.queue")
         .accessibilityLabel("Add List")
         .accessibilityValue(isAdded ? "Added" : "Not added")
-        .accessibilityHint(isAdded ? "This video is in the conversion list." : "Add this video without leaving playback.")
+        .accessibilityHint(isAdded ? String(localized: "This video is in the conversion list.") : String(localized: "Add this video without leaving playback."))
     }
 }
 
@@ -245,7 +245,7 @@ struct QueuePreviewActionBar: View {
     @State private var showsInformation = false
     @State private var isSharing = false
     @State private var shareError: String?
-    @State private var errorTitle = "Unable to share"
+    @State private var errorTitle = String(localized: "Unable to share")
     @State private var showsFolderAccess = false
     @State private var connectsFolderAfterInformation = false
     @State private var showsFolderHint = false
@@ -260,7 +260,7 @@ struct QueuePreviewActionBar: View {
             }
             .background {
                 QueuePreviewSharePresenter(sourceURL: preview.sourceURL, isPresented: $isSharing) {
-                    errorTitle = "Unable to share"
+                    errorTitle = String(localized: "Unable to share")
                     shareError = $0
                 }
                 .allowsHitTesting(false)
@@ -333,7 +333,7 @@ struct QueuePreviewActionBar: View {
         .sheet(isPresented: $showsFolderAccess) {
             QueuePreviewFolderAccessPresenter(directoryURL: preview.folderAccessURL, isPresented: $showsFolderAccess) { url in
                 if let url {
-                    errorTitle = "Folder access"
+                    errorTitle = String(localized: "Folder access")
                     shareError = onAuthorizeFolder(url, 0)
                 }
             }
@@ -431,7 +431,7 @@ struct QueuePreviewCenterControls: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isPlaying ? "Pause" : "Play")
+            .accessibilityLabel(isPlaying ? String(localized: "Pause") : String(localized: "Play"))
             .accessibilityIdentifier("preview.playback")
             skipButton("goforward.10", label: String(localized: "Forward 10 seconds"), identifier: "preview.forward", action: onForward)
         }
@@ -1746,7 +1746,7 @@ private struct VLCQueueMiniPlayerView: View {
                     }
                     .disabled(!canTogglePictureInPicture)
                     .opacity(canTogglePictureInPicture ? 1 : 0.38)
-                    .accessibilityLabel(isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture")
+                    .accessibilityLabel(isPictureInPictureActive ? String(localized: "Exit Picture in Picture") : String(localized: "Picture in Picture"))
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.white)
@@ -1763,7 +1763,7 @@ private struct VLCQueueMiniPlayerView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.white)
-                .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+                .accessibilityLabel(player.isPlaying ? String(localized: "Pause") : String(localized: "Play"))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(preview.displayName)

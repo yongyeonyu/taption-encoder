@@ -114,7 +114,7 @@ struct PhotoLibraryBrowserView: View {
                     Button {
                         addChecked()
                     } label: {
-                        Text(checkedVideos.isEmpty ? "Select videos" : "Add \(checkedVideos.count) video\(checkedVideos.count == 1 ? "" : "s")")
+                        Text(checkedVideos.isEmpty ? String(localized: "Select videos") : (checkedVideos.count == 1 ? String(localized: "Add 1 video") : String(localized: "Add \(checkedVideos.count) videos")))
                             .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 12)
                     }
                     .buttonStyle(.borderedProminent)
@@ -128,7 +128,7 @@ struct PhotoLibraryBrowserView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.accessibilityIdentifier("album.close") }
                 if status == .authorized || status == .limited, !videos.isEmpty {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(isSelecting ? "Done" : "Select") {
+                        Button(isSelecting ? String(localized: "Done") : String(localized: "Select")) {
                             isSelecting.toggle()
                             checkedIDs.removeAll()
                         }
