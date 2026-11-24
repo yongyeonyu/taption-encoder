@@ -43,11 +43,6 @@ final class StoreViewModel: ObservableObject {
         !isLoading && products.isEmpty
     }
 
-    /// Product ids without the bundle prefix, e.g. `stars.30`.
-    static func analyticsTag(_ product: StoreProduct) -> String {
-        product.rawValue.replacingOccurrences(of: "com.taption.encoder.", with: "")
-    }
-
     static func displayOrder(_ product: StoreProduct) -> Int {
         product == .lifetimeUnlock ? -1 : product.baseStarCount
     }
@@ -60,22 +55,18 @@ final class StoreViewModel: ObservableObject {
         isLoading = true
         products = await service.loadProducts()
         isLoading = false
-        ProductAnalytics.purchaseEvent("store_opened", attributes: [
-            "products_loaded": products.count,
-            "unlimited_cached": LifetimeUnlock.isActive
-        ])
     }
 
     func buy(_ product: StoreProduct) async {
         guard let service, busyProduct == nil else { return }
         busyProduct = product
         defer { busyProduct = nil }
-        let productTag = Self.analyticsTag(product)
-        ProductAnalytics.purchaseEvent("started", attributes: ["product": productTag])
+        let packTier = product.analyticsPackTier
+        ProductAnalytics.purchaseEvent("started", attributes: ["pack_tier": packTier])
         var outcomeTag = "failed"
         defer {
             ProductAnalytics.purchaseEvent("finished", attributes: [
-                "product": productTag,
+                "pack_tier": packTier,
                 "outcome": outcomeTag,
                 "unlimited_cached": LifetimeUnlock.isActive
             ])

@@ -69,7 +69,7 @@ enum ProductAnalytics {
         )
     }
 
-    /// Purchase-flow events ride the log channel with this body prefix. They carry a product id suffix,
+    /// Purchase-flow events ride the log channel with this body prefix. They carry a size bucket (`pack_tier`),
     /// an outcome and yes/no flags, never an Apple ID, a transaction id or a price.
     static let purchaseEventPrefix = "purchase: "
 

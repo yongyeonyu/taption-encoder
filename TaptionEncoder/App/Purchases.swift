@@ -19,6 +19,16 @@ enum StoreProduct: String, CaseIterable, Sendable {
         }
     }
 
+    /// What analytics may say about a purchase: a size bucket, never the product id.
+    var analyticsPackTier: String {
+        switch self {
+        case .stars30: return "small"
+        case .stars120: return "medium"
+        case .stars300: return "large"
+        case .lifetimeUnlock: return "unlimited"
+        }
+    }
+
     static let starPacks: [StoreProduct] = allCases.filter { $0.baseStarCount > 0 }
 }
 
@@ -40,6 +50,7 @@ protocol LifetimeUnlockStoring: Sendable {
     func setUnlocked(_ unlocked: Bool)
 }
 
+/// `@unchecked` because `UserDefaults` is documented thread-safe and the struct holds nothing else mutable.
 struct UserDefaultsLifetimeUnlockStore: LifetimeUnlockStoring, @unchecked Sendable {
     static let shared = UserDefaultsLifetimeUnlockStore()
     static let key = "com.taption.encoder.lifetimeUnlock.cached"
@@ -62,6 +73,8 @@ struct UserDefaultsLifetimeUnlockStore: LifetimeUnlockStoring, @unchecked Sendab
 /// The single place the app asks whether the lifetime unlock is owned.
 /// Ads and the Star charge read it synchronously; tests swap `store`.
 enum LifetimeUnlock {
+    // Set once at startup by the app and swapped only by tests (and a debug override) before any
+    // concurrent reader exists; the stored value itself is Sendable and UserDefaults is thread-safe.
     nonisolated(unsafe) static var store: LifetimeUnlockStoring = UserDefaultsLifetimeUnlockStore.shared
 
     static var isActive: Bool {
@@ -331,7 +344,7 @@ actor StoreKitPurchaseService: PurchaseServing {
             lifetimeChangeCount += 1
         }
         ProductAnalytics.purchaseEvent("transaction_received", attributes: [
-            "product": product.rawValue.replacingOccurrences(of: "com.taption.encoder.", with: ""),
+            "pack_tier": product.analyticsPackTier,
             "revoked": transaction.revocationDate != nil
         ])
         // Finish only after the grant is persisted; an unfinished transaction is redelivered.

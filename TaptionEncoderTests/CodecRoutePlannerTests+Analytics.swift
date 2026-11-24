@@ -59,7 +59,7 @@ extension CodecRoutePlannerTests {
         let recorder = RecordingAnalyticsSink()
         try withAnalyticsSink(recorder) {
             ProductAnalytics.purchaseEvent("finished", attributes: [
-                "product": "stars.30",
+                "pack_tier": StoreProduct.stars30.analyticsPackTier,
                 "outcome": "stars_granted",
                 "unlimited_cached": false,
                 "user_email": "owner@example.com"
@@ -67,14 +67,22 @@ extension CodecRoutePlannerTests {
         }
         let log = try XCTUnwrap(recorder.logs.first)
         XCTAssertEqual(log.body, "purchase: finished")
-        XCTAssertEqual(log.attributes["product"] as? String, "stars.30")
+        XCTAssertEqual(log.attributes["pack_tier"] as? String, "small")
+        XCTAssertNil(log.attributes["product"])
         XCTAssertEqual(log.attributes["outcome"] as? String, "stars_granted")
         XCTAssertEqual(log.attributes["unlimited_cached"] as? Bool, false)
         XCTAssertNil(log.attributes["user_email"])
     }
 
+    func testPackTiersNeverContainTheProductId() {
+        for product in StoreProduct.allCases {
+            XCTAssertFalse(product.analyticsPackTier.contains("stars"))
+            XCTAssertFalse(product.analyticsPackTier.contains("com.taption"))
+        }
+    }
+
     func testPurchaseEventKeysAreNotBlockedByTheRedactor() {
-        for key in ["product", "outcome", "products_loaded", "unlimited_cached", "store_owned",
+        for key in ["pack_tier", "outcome", "products_loaded", "unlimited_cached", "store_owned",
                     "cached_before", "cached_after", "applied", "revoked", "unlimited_owned"] {
             XCTAssertFalse(DiagnosticsRedactor.isBlockedKey(key), key)
         }
