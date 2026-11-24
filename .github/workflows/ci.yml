@@ -88,13 +88,14 @@ jobs:
           export TAPTION_RESULT_BUNDLE="$RUNNER_TEMP/TestResults.xcresult"
           ./scripts/verify.sh
 
-      - name: Upload results
-        if: always()
+      # Only the text log, and only when the run failed. The .xcresult bundle is about 65 MB per run and
+      # filled the free 0.5 GB Actions storage (24 artifacts, 1.5 GB). Do not upload it or any other large
+      # file. The same bundle is easy to rebuild by running scripts/verify.sh locally.
+      - name: Upload failure log
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-results
-          path: |
-            ${{ runner.temp }}/TestResults.xcresult
-            ${{ runner.temp }}/verify.log
-          retention-days: 7
-          if-no-files-found: warn
+          name: verify-log
+          path: ${{ runner.temp }}/verify.log
+          retention-days: 3
+          if-no-files-found: ignore
