@@ -2225,7 +2225,7 @@ extension CodecRoutePlannerTests {
         )
     }
 
-    func testMergedIntermediateIsDeletedOnlyAfterItsVideoIsSaved() throws {
+    func testMergedIntermediateIsDeletedOnlyAfterItsSavedRowIsGone() throws {
         let rootURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -2236,11 +2236,15 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(text.contains("private var mergedInputSaveJobID: UUID?"))
         // The save job is tied to the merged file when its encode finishes ...
         XCTAssertTrue(text.contains("mergedInputSaveJobID = pendingJob.id"))
-        // ... and only that job's completed save removes the file.
-        XCTAssertTrue(text.contains("guard let mergedSource, mergedInputSaveJobID == job.id else { return }"))
-        XCTAssertTrue(text.contains("try? FileManager.default.removeItem(at: mergedSource.mergedURL)"))
+        // ... saving only marks it, because the finished row still plays from the merged file ...
+        XCTAssertTrue(text.contains("guard mergedSource != nil, mergedInputSaveJobID == job.id else { return }"))
         let finishStart = try XCTUnwrap(text.range(of: "private func finishPendingSaveJob("))
-        XCTAssertTrue(text[finishStart.lowerBound...].contains("removeMergedInputIfSaved(job: job)"))
+        XCTAssertTrue(text[finishStart.lowerBound...].contains("markMergedInputSaved(job: job)"))
+        XCTAssertFalse(text.contains("removeMergedInputIfSaved"))
+        // ... and the file goes when no finished row is left.
+        XCTAssertTrue(text.contains("if lastBatchFileCards.isEmpty { removeSavedMergedInput() }"))
+        XCTAssertTrue(text.contains("guard isMergedInputSaved, let mergedSource else { return }"))
+        XCTAssertTrue(text.contains("try? FileManager.default.removeItem(at: mergedSource.mergedURL)"))
     }
 
     func testQueueCardGestureControlsAreWiredForSelectionDeleteAndDrag() throws {

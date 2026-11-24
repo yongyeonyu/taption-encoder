@@ -104,9 +104,11 @@ final class HomeViewModel: ObservableObject {
     /// While a merged file is being converted: the merged temp file and the first clip's folder, where the
     /// result is saved instead of next to the temp file.
     private var mergedSource: (mergedURL: URL, outputFolderURL: URL)?
-    /// The save job that came from encoding `mergedSource`. When that job is saved the merged file is
-    /// no longer needed and is deleted, so a multi-GB intermediate does not stay in tmp.
+    /// The save job that came from encoding `mergedSource`.
     private var mergedInputSaveJobID: UUID?
+    /// Set once that job is saved. The finished row still plays and shows a thumbnail from the merged
+    /// file, so the file is deleted only when that row is gone (see `removeSavedMergedInput`).
+    private var isMergedInputSaved = false
     private var encodingStartTask: Task<Void, Never>?
     private var encodingStartOperationID: UUID?
     private var preparationOperationID: UUID?
@@ -116,7 +118,11 @@ final class HomeViewModel: ObservableObject {
     private var currentReview: PreparedEncodingReview?
     private var standaloneSelectedQueueIDs: Set<String> = []
     private(set) var pendingSaveQueue: [PendingSaveJob] = []
-    private var lastBatchFileCards: [EncodingFileCardSnapshot] = []
+    private var lastBatchFileCards: [EncodingFileCardSnapshot] = [] {
+        didSet {
+            if lastBatchFileCards.isEmpty { removeSavedMergedInput() }
+        }
+    }
     /// What a finished list needs to play its rows again: finishing a batch drops the queue and releases
     /// file access, so both are kept here and used only while the finished list is on screen.
     private var finishedBatchPreview: (context: SingleFilePreviewContext, scopeURLs: [URL])?
@@ -3386,6 +3392,7 @@ final class HomeViewModel: ObservableObject {
         state = .idle
         mergedSource = (outputURL, outputFolderURL)
         mergedInputSaveJobID = nil
+        isMergedInputSaved = false
         startFilesFlow(url: outputURL, autoStartAfterPrepare: true, securityScopedRootURL: outputFolderURL)
     }
 
@@ -5038,12 +5045,20 @@ final class HomeViewModel: ObservableObject {
         return false
     }
 
-    /// Deletes the merged intermediate once the video converted from it has been saved.
-    private func removeMergedInputIfSaved(job: PendingSaveJob) {
-        guard let mergedSource, mergedInputSaveJobID == job.id else { return }
+    /// Notes that the video converted from the merged file is saved. The file itself stays until the
+    /// finished row that plays from it is gone.
+    private func markMergedInputSaved(job: PendingSaveJob) {
+        guard mergedSource != nil, mergedInputSaveJobID == job.id else { return }
+        isMergedInputSaved = true
+    }
+
+    /// Deletes the merged intermediate once its video is saved and no finished row needs it any more.
+    private func removeSavedMergedInput() {
+        guard isMergedInputSaved, let mergedSource else { return }
         try? FileManager.default.removeItem(at: mergedSource.mergedURL)
         self.mergedSource = nil
         mergedInputSaveJobID = nil
+        isMergedInputSaved = false
         AppLogger.info("Merged intermediate removed after save", category: .saving)
     }
 
@@ -5077,7 +5092,7 @@ final class HomeViewModel: ObservableObject {
             )
         }
         try? removeTemporaryOutput(for: job.state)
-        removeMergedInputIfSaved(job: job)
+        markMergedInputSaved(job: job)
         removePendingSaveJob(id: job.id)
         AppLogger.info(
             "Final save completed",
@@ -5109,6 +5124,8 @@ final class HomeViewModel: ObservableObject {
         let displayName = completedOutputURL.lastPathComponent
         let destination = destinationDescription(for: job.state)
         keepFinishedSingleVideoRow(savedName: displayName)
+        // With no finished row to play from the merged file, it can go now.
+        if lastBatchFileCards.isEmpty { removeSavedMergedInput() }
         state = .completed(SavedOutput(
             displayName: displayName,
             destinationDescription: destination,
