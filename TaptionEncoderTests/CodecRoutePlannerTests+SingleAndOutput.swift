@@ -363,11 +363,16 @@ extension CodecRoutePlannerTests {
         info.audioPathTitle = "Audio Copy"
         XCTAssertEqual(info.codecPathBadge, "SW Plan")
         XCTAssertEqual(info.audioPathBadge, "Copy")
+        // The tests run in English, so the display text equals the logic value; the logic value is unchanged.
+        XCTAssertEqual(info.codecPathBadgeDisplay, "SW Plan")
+        XCTAssertEqual(info.audioPathBadgeDisplay, "Copy")
 
         info.codecPathTitle = "Path Unsupported"
         info.audioPathTitle = "No Audio"
         XCTAssertEqual(info.codecPathBadge, "Unsupported")
         XCTAssertEqual(info.audioPathBadge, "None")
+        XCTAssertEqual(info.codecPathBadgeDisplay, "Unsupported")
+        XCTAssertEqual(info.audioPathBadgeDisplay, "None")
     }
 
     func testLoadedVideoInfoExposesCurrentBuildSupportFlags() {

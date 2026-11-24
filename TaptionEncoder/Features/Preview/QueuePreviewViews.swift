@@ -386,9 +386,9 @@ struct QueuePreviewInformationSheet: View {
                     info("Format", preview.videoInfo.audio)
                 }
                 Section("Conversion") {
-                    info("Video processing", preview.pathBadge)
+                    info("Video processing", preview.videoInfo.codecPathBadgeDisplay)
                     Text(preview.videoInfo.codecPathDetail).font(.footnote).foregroundStyle(.secondary)
-                    info("Audio processing", preview.videoInfo.audioPathBadge)
+                    info("Audio processing", preview.videoInfo.audioPathBadgeDisplay)
                     Text(preview.videoInfo.audioPathDetail).font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -406,8 +406,8 @@ struct QueuePreviewInformationSheet: View {
         .presentationDragIndicator(.visible)
     }
 
-    private func info(_ name: String, _ value: String) -> some View {
-        LabeledContent(name, value: value.isEmpty ? "Not available" : value)
+    private func info(_ name: LocalizedStringKey, _ value: String) -> some View {
+        LabeledContent(name, value: value.isEmpty ? String(localized: "Not available") : value)
     }
 }
 

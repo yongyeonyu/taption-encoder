@@ -1909,8 +1909,8 @@ private struct VideoInfoSummaryView: View {
             }
 
             HStack(spacing: 8) {
-                infoPill(title: String(localized: "Video"), value: info.codecPathBadge)
-                infoPill(title: String(localized: "Audio"), value: info.audioPathBadge)
+                infoPill(title: String(localized: "Video"), value: info.codecPathBadgeDisplay)
+                infoPill(title: String(localized: "Audio"), value: info.audioPathBadgeDisplay)
             }
 
             HStack(spacing: 8) {

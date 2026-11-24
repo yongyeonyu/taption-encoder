@@ -108,6 +108,28 @@ struct LoadedVideoInfo: Equatable {
         }
     }
 
+    /// What the screen shows. `codecPathBadge` stays the English value the support checks switch on;
+    /// "HW" and "SW" stay as they are because they are the names of the paths.
+    var codecPathBadgeDisplay: String {
+        switch codecPathBadge {
+        case "SW Plan": return String(localized: "SW Plan")
+        case "SW Blocked": return String(localized: "SW Blocked")
+        case "Planned": return String(localized: "Planned")
+        case "Unsupported": return String(localized: "Unsupported")
+        default: return codecPathBadge
+        }
+    }
+
+    var audioPathBadgeDisplay: String {
+        switch audioPathBadge {
+        case "Copy": return String(localized: "Copy")
+        case "Blocked": return String(localized: "Blocked")
+        case "Unsupported": return String(localized: "Unsupported")
+        case "None": return String(localized: "None")
+        default: return audioPathBadge
+        }
+    }
+
     var isInputSupportedForCurrentBuild: Bool {
         isInputSupportedNow
     }
