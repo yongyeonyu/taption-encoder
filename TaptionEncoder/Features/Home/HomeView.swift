@@ -1250,11 +1250,14 @@ struct HomeView: View {
                 Text("Cutting \(min(preparation.done + 1, preparation.total)) of \(preparation.total)")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(TaptionTheme.primaryText)
+                Button("Cancel") { viewModel.cancelCutPreparation() }
+                    .font(.subheadline)
+                    .accessibilityIdentifier("button.cancelCutPreparation")
             }
             .padding(24)
             .background(TaptionTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("cutPreparation")
     }
 
@@ -1316,33 +1319,6 @@ struct HomeView: View {
         .preferredColorScheme(.dark)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-    }
-
-    private func exitButton(metrics: HomeLayoutMetrics) -> some View {
-        Button {
-            AppLogger.info("Exit button tapped", category: .ui)
-            EncoderAppExitController.requestExit()
-        } label: {
-            HStack(spacing: 8 * metrics.contentScale) {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 15 * metrics.contentScale, weight: .semibold))
-                Text("Exit")
-                    .font(metrics.buttonFont.weight(.semibold))
-            }
-            .foregroundStyle(TaptionTheme.accentButtonText)
-            .frame(maxWidth: .infinity)
-            .frame(height: metrics.footerExitButtonHeight)
-            .background(TaptionTheme.coral)
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(Color.white.opacity(0.18), lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, TaptionTheme.cardContentPadding)
-        .accessibilityLabel("Exit")
-        .accessibilityIdentifier("button.exit")
     }
 
     private func outputSelector(metrics: HomeLayoutMetrics) -> some View {
@@ -1779,28 +1755,4 @@ private extension View {
 
 #Preview {
     HomeView()
-}
-
-private enum EncoderAppExitController {
-    @MainActor
-    static func requestExit() {
-        let application = UIApplication.shared
-        let foregroundScene = application.connectedScenes.first { scene in
-            scene.activationState == .foregroundActive || scene.activationState == .foregroundInactive
-        }
-
-        if let sceneSession = foregroundScene?.session {
-            application.requestSceneSessionDestruction(sceneSession, options: nil) { _ in
-                terminateProcess()
-            }
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            terminateProcess()
-        }
-    }
-
-    private static func terminateProcess() {
-        Darwin.exit(EXIT_SUCCESS)
-    }
 }

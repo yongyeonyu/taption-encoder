@@ -429,7 +429,6 @@ extension CodecRoutePlannerTests {
             )
         }
 
-        func cancelEncoding(planID: UUID) async {}
     }
 
     internal final class MutableBatteryPowerMonitor: BatteryPowerMonitoring {
@@ -481,7 +480,6 @@ extension CodecRoutePlannerTests {
             )
         }
 
-        func cancelEncoding(planID: UUID) async {}
     }
 
     internal struct BatteryDroppingEncoderService: EncoderServicing {
@@ -521,7 +519,6 @@ extension CodecRoutePlannerTests {
             )
         }
 
-        func cancelEncoding(planID: UUID) async {}
     }
 
     internal struct FailingEncoderService: EncoderServicing {
@@ -533,7 +530,6 @@ extension CodecRoutePlannerTests {
             throw TaptionVideoCoreError.exportFailed("Synthetic encoding failure.")
         }
 
-        func cancelEncoding(planID: UUID) async {}
     }
 
     internal struct CancellableEncoderService: EncoderServicing {
@@ -548,7 +544,6 @@ extension CodecRoutePlannerTests {
             }
         }
 
-        func cancelEncoding(planID: UUID) async {}
     }
 
     internal struct FixedStorageChecker: StorageChecking {
@@ -700,7 +695,6 @@ extension CodecRoutePlannerTests {
         )
         return AppEnvironment(
             configuration: configuration,
-            featureFlags: .phase0,
             mediaInspector: mediaInspector,
             encoderService: encoderService,
             storageChecker: storageChecker,

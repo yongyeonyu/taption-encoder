@@ -242,7 +242,6 @@ extension CodecRoutePlannerTests {
             sources.append(sourceURL)
             return try await ImmediateEncoderService(outputData: Data("encoded".utf8)).encode(plan: plan, progress: progress)
         }
-        func cancelEncoding(planID: UUID) async {}
         func callCount() -> Int { sources.count }
         func sourceURLs() -> [URL] { sources }
     }

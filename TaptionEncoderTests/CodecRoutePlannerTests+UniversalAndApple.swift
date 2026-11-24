@@ -302,7 +302,6 @@ extension CodecRoutePlannerTests {
         XCTAssertFalse(cardText.contains("cornerRadius: 8"))
         XCTAssertTrue(primaryButtonText.contains("TaptionTheme.accentButtonText"))
         XCTAssertTrue(homeText.contains(".foregroundStyle(TaptionTheme.reward)"))
-        XCTAssertTrue(homeText.contains(".background(TaptionTheme.coral)"))
         // The import browser used to keep a private alias palette of its own; it now names the
         // semantic roles directly, so a second vocabulary cannot drift from the theme.
         XCTAssertFalse(loadedFilesText.contains("ImportBrowserExplorerStyle"))

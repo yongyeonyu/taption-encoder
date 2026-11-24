@@ -2,7 +2,6 @@ import Foundation
 
 struct AppEnvironment {
     var configuration: AppConfiguration
-    var featureFlags: FeatureFlags
     var mediaInspector: MediaInspecting
     var encoderService: EncoderServicing
     var storageChecker: StorageChecking
@@ -25,7 +24,6 @@ struct AppEnvironment {
 
     init(
         configuration: AppConfiguration,
-        featureFlags: FeatureFlags,
         mediaInspector: MediaInspecting,
         encoderService: EncoderServicing,
         storageChecker: StorageChecking,
@@ -46,7 +44,6 @@ struct AppEnvironment {
         purchaseService: PurchaseServing? = nil
     ) {
         self.configuration = configuration
-        self.featureFlags = featureFlags
         self.mediaInspector = mediaInspector
         self.encoderService = encoderService
         self.storageChecker = storageChecker
@@ -81,7 +78,6 @@ struct AppEnvironment {
         let starWalletStore = StarWalletStore()
         return AppEnvironment(
             configuration: configuration,
-            featureFlags: .phase0,
             mediaInspector: AVFoundationMediaInspector(),
             encoderService: AVFoundationHEVCEncoderService(),
             storageChecker: FileSystemStorageChecker(),

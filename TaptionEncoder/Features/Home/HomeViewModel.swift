@@ -86,6 +86,9 @@ final class HomeViewModel: ObservableObject {
     @Published private(set) var trimEditorTarget: TrimEditorTarget?
     /// Set while "each cut as its own file" is cutting the copies that become the new cards.
     @Published private(set) var cutPreparation: CutPreparationProgress?
+    private var cutPreparationTask: Task<Void, Never>?
+    private var cancelWatchdogTask: Task<Void, Never>?
+    private var cutPreparationDirectory: URL?
     /// Folders holding the cut copies, so they can be removed with their cards.
     private var cutCopyDirectories: Set<URL> = []
 
@@ -2073,18 +2076,24 @@ final class HomeViewModel: ObservableObject {
             .appendingPathComponent("taption-cuts", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         AppLogger.info("Cut cards requested", category: .ui, metadata: ["name": target.displayName, "cuts": "\(ranges.count)"])
-        Task { @MainActor [weak self] in
+        cutPreparationDirectory = directory
+        cutPreparationTask = Task { @MainActor [weak self] in
             var urls: [URL] = []
             do {
                 for (index, range) in ranges.enumerated() {
+                    try Task.checkCancellation()
                     let url = directory.appendingPathComponent("\(baseName) \(index + 1).mov")
                     try await exporter.exportTrimmedSource(from: target.sourceURL, ranges: [range], to: url, progress: { _ in })
                     urls.append(url)
                     self?.cutPreparation = CutPreparationProgress(done: index + 1, total: ranges.count)
                 }
+            } catch is CancellationError {
+                // cancelCutPreparation() already cleared the progress; only the copies are left to remove.
+                try? FileManager.default.removeItem(at: directory)
+                return
             } catch {
                 try? FileManager.default.removeItem(at: directory)
-                guard let self else { return }
+                guard !Task.isCancelled, let self else { return }
                 AppLogger.error("Cut cards failed", category: .ui, metadata: ["error": error.localizedDescription])
                 self.cutPreparation = nil
                 self.batteryEncodingAlert = BatteryEncodingAlert(
@@ -2097,7 +2106,22 @@ final class HomeViewModel: ObservableObject {
         }
     }
 
+    /// Stops copying the cuts out and removes what was copied. The queue is left as it was.
+    func cancelCutPreparation() {
+        guard cutPreparation != nil else { return }
+        cutPreparationTask?.cancel()
+        cutPreparationTask = nil
+        if let directory = cutPreparationDirectory {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        cutPreparationDirectory = nil
+        cutPreparation = nil
+        AppLogger.info("Cut cards cancelled", category: .ui)
+    }
+
     private func applyCutCards(replacing sourceURL: URL, with cutURLs: [URL], directory: URL) {
+        cutPreparationTask = nil
+        cutPreparationDirectory = nil
         cutPreparation = nil
         // The queue may have changed while the copies were cut.
         guard !state.isBusy, cutCardSourceStillQueued(sourceURL) else {
@@ -3522,6 +3546,7 @@ final class HomeViewModel: ObservableObject {
             return
         }
         AppLogger.info("Reset requested", category: .ui)
+        cancelCutPreparation()
         invalidateEncodingStart()
         preparationOperationID = nil
         let pendingStatesToReset = resetPendingStates()
@@ -3580,6 +3605,23 @@ final class HomeViewModel: ObservableObject {
             fractionCompleted: lastEncodingActivitySnapshot?.fractionCompleted ?? 0
         )
         activeTask?.cancel()
+        armCancelWatchdog()
+    }
+
+    /// How long `.cancelling` may last before the screen is released. An encoder that never reports back
+    /// (a writer stuck in finishWriting) must not leave the app with no way out.
+    static let cancelWatchdogSeconds: Double = 30
+
+    private func armCancelWatchdog() {
+        cancelWatchdogTask?.cancel()
+        let seconds = Self.cancelWatchdogSeconds
+        cancelWatchdogTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+            guard let self, case .cancelling = self.state else { return }
+            AppLogger.error("Cancel watchdog fired; forcing the cancelled state", category: .encoding)
+            self.activeTask = nil
+            self.state = .cancelled
+        }
     }
 
     func fail(message: String) {
@@ -5347,33 +5389,33 @@ final class HomeViewModel: ObservableObject {
     }
 
     private func prepareCurrentFolderItem(autoStartAfterPrepare: Bool, allowsBusyState: Bool = false) {
-        guard let batch = folderBatch,
-              let url = batch.currentFileURL else {
+        guard var batch = folderBatch else {
             AppLogger.info("No current batch item remains; finishing batch", category: .folderImport)
             finishFolderBatch()
             return
         }
 
         // A finished item can sit after the current one once the queue was reordered. Preparing it
-        // again would encode the file twice and charge a second Star.
-        if batch.itemStates[url]?.isEnabled == false || batch.itemStates[url]?.isFinished == true
-            || !batch.isInRunScope(url) {
+        // again would encode the file twice and charge a second Star. Skipping is a loop, not a
+        // recursive call: a large folder of unsupported files must not grow the stack.
+        while let skipped = batch.currentFileURL,
+              batch.itemStates[skipped]?.isEnabled == false || batch.itemStates[skipped]?.isFinished == true
+                || !batch.isInRunScope(skipped) {
             AppLogger.info(
                 "Skipping disabled, finished or unchecked batch item",
                 category: .folderImport,
                 metadata: [
-                    "name": url.lastPathComponent,
+                    "name": skipped.lastPathComponent,
                     "index": "\(batch.currentIndex + 1)",
                     "total": "\(batch.totalCount)"
                 ]
             )
-            var nextBatch = batch
-            nextBatch.currentIndex += 1
-            folderBatch = nextBatch
-            prepareCurrentFolderItem(
-                autoStartAfterPrepare: autoStartAfterPrepare,
-                allowsBusyState: allowsBusyState
-            )
+            batch.currentIndex += 1
+            folderBatch = batch
+        }
+        guard let url = batch.currentFileURL else {
+            AppLogger.info("No current batch item remains; finishing batch", category: .folderImport)
+            finishFolderBatch()
             return
         }
 

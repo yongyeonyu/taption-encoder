@@ -45,7 +45,6 @@ struct HomeLayoutMetrics {
     var controlHeight: CGFloat
     var filePanelHeight: CGFloat
     var footerAdSeparationHeight: CGFloat
-    var footerExitButtonHeight: CGFloat
     var headerIconSize: CGFloat
     var headerFont: Font
     var buttonFont: Font
@@ -103,7 +102,6 @@ struct HomeLayoutMetrics {
         horizontalPadding = usesWideLayout ? max(28, 40 * widthScale) : max(12, 20 * widthScale)
         verticalPadding = compactHeightPressure ? max(4, 8 * contentScale) : max(5, 10 * contentScale)
         controlHeight = max(44, 42 * contentScale)
-        footerExitButtonHeight = max(32, 40 * contentScale)
         headerIconSize = max(17, 23 * contentScale)
         headerFont = contentScale < 0.84 ? .subheadline : .title3
         buttonFont = contentScale < 0.84 ? .caption.weight(.semibold) : .body

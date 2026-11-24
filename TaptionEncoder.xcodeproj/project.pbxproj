@@ -19,7 +19,6 @@
 		2A2B3C4D5E6F701000000004 /* TaptionVideoCoreProtocols.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A2B3C4D5E6F701000000104 /* TaptionVideoCoreProtocols.swift */; };
 		2A2B3C4D5E6F701000000005 /* TaptionVideoCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A2B3C4D5E6F701000000105 /* TaptionVideoCore.swift */; };
 		3A2B3C4D5E6F701000000001 /* AppConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000101 /* AppConfiguration.swift */; };
-		3A2B3C4D5E6F701000000002 /* FeatureFlags.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000102 /* FeatureFlags.swift */; };
 		3A2B3C4D5E6F701000000003 /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000103 /* AppEnvironment.swift */; };
 		3A2B3C4D5E6F701000000004 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000201 /* HomeView.swift */; };
 		3A2B3C4D5E6F701000000005 /* HomeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000202 /* HomeViewModel.swift */; };
@@ -200,7 +199,6 @@
 		2A2B3C4D5E6F701000000104 /* TaptionVideoCoreProtocols.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionVideoCoreProtocols.swift; sourceTree = "<group>"; };
 		2A2B3C4D5E6F701000000105 /* TaptionVideoCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionVideoCore.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000101 /* AppConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfiguration.swift; sourceTree = "<group>"; };
-		3A2B3C4D5E6F701000000102 /* FeatureFlags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureFlags.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000103 /* AppEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEnvironment.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000104 /* Stars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stars.swift; sourceTree = "<group>"; };
 		1AB0CC1EC0DE000000000202 /* Purchases.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Purchases.swift; sourceTree = "<group>"; };
@@ -464,7 +462,6 @@
 			isa = PBXGroup;
 			children = (
 				3A2B3C4D5E6F701000000101 /* AppConfiguration.swift */,
-				3A2B3C4D5E6F701000000102 /* FeatureFlags.swift */,
 				3A2B3C4D5E6F701000000103 /* AppEnvironment.swift */,
 				3A2B3C4D5E6F701000000104 /* Stars.swift */,
 				1AB0CC1EC0DE000000000202 /* Purchases.swift */,
@@ -987,7 +984,6 @@
 				2A2B3C4D5E6F701000000004 /* TaptionVideoCoreProtocols.swift in Sources */,
 				2A2B3C4D5E6F701000000005 /* TaptionVideoCore.swift in Sources */,
 				3A2B3C4D5E6F701000000001 /* AppConfiguration.swift in Sources */,
-				3A2B3C4D5E6F701000000002 /* FeatureFlags.swift in Sources */,
 				3A2B3C4D5E6F701000000003 /* AppEnvironment.swift in Sources */,
 				3A2B3C4D5E6F701000000021 /* Stars.swift in Sources */,
 				1AB0CC1EC0DE000000000201 /* Purchases.swift in Sources */,

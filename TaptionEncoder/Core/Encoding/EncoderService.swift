@@ -402,8 +402,6 @@ struct FakeEncoderService: EncoderServicing {
             usedMode: plan.encoderSelection.requestedMode
         )
     }
-
-    func cancelEncoding(planID: UUID) async {}
 }
 
 final class AVFoundationHEVCEncoderService: EncoderServicing {
@@ -622,14 +620,6 @@ final class AVFoundationHEVCEncoderService: EncoderServicing {
             try? FileManager.default.removeItem(at: temporaryOutputURL)
             throw error
         }
-    }
-
-    func cancelEncoding(planID: UUID) async {
-        AppLogger.warning(
-            "Cancel encoding requested in AVFoundationHEVCEncoderService",
-            category: .encoding,
-            metadata: ["plan": planID.uuidString]
-        )
     }
 
     private func shouldUseSoftwareCommandPlan(for plan: TaptionEncodingPlan) -> Bool {

@@ -400,5 +400,4 @@ private final class SourceTrimRecordingEncoder: TaptionVideoEncoding, @unchecked
         )
     }
 
-    func cancelEncoding(planID: UUID) async {}
 }

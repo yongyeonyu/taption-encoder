@@ -59,7 +59,6 @@ final class HomeScreenReviewTests: XCTestCase {
         let starWalletStore = FakeStarWalletStore()
         return AppEnvironment(
             configuration: configuration,
-            featureFlags: .phase0,
             mediaInspector: FakeMediaInspector(),
             encoderService: FakeEncoderService(),
             storageChecker: FakeStorageChecker(),
@@ -186,7 +185,7 @@ final class HomeScreenReviewTests: XCTestCase {
 
     func testFolderBatchNeverPreparesAFinishedItemAgain() throws {
         let text = try sourceText("TaptionEncoder/Features/Home/HomeViewModel.swift")
-        XCTAssertTrue(text.contains("batch.itemStates[url]?.isEnabled == false || batch.itemStates[url]?.isFinished == true"))
+        XCTAssertTrue(text.contains("batch.itemStates[skipped]?.isEnabled == false || batch.itemStates[skipped]?.isFinished == true"))
         XCTAssertTrue(text.contains("                  !item.isFinished,\n                  let asset = item.asset else {"))
     }
 

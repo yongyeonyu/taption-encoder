@@ -9,8 +9,6 @@ protocol TaptionVideoEncoding {
         plan: TaptionEncodingPlan,
         progress: @escaping (TaptionEncodingProgress) -> Void
     ) async throws -> TaptionEncodingResult
-
-    func cancelEncoding(planID: UUID) async
 }
 
 protocol TaptionVideoStorageChecking {

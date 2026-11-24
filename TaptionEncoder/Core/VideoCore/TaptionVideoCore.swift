@@ -282,11 +282,6 @@ struct TaptionVideoCore {
         return trimmedPlan
     }
 
-    func cancelEncoding(planID: UUID) async {
-        await services.encoder.cancelEncoding(planID: planID)
-        await services.backgroundCoordinator?.endBackgroundEncoding(planID: planID)
-    }
-
     func completeBackgroundEncoding(planID: UUID) async {
         await services.backgroundCoordinator?.endBackgroundEncoding(planID: planID)
     }
