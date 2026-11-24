@@ -414,6 +414,11 @@ to every step including `uses:` actions.
   maintainer to run `./svc.sh start`.
 - **`~/actions-runner/.path`** must be **one line, colon-separated**. A multi-line file makes
   `runsvc.sh` export a broken `PATH` and the service dies within seconds.
+- **Runner node missing:** `actions/checkout` fails with "No such file or directory" for
+  `~/actions-runner/externals/node24/bin/node`, and the `Check runner node` step names the missing file.
+  On 2026-11-22 only `node` was gone from `externals/node20` and `node24`. Download the official runner
+  tarball of the installed version, verify its SHA-256 against the release notes, copy those two `node`
+  files back, and run `./svc.sh stop` / `./svc.sh start` around it.
 - **`xcodebuild exited 143`** with no failed test and no `verify.sh` timeout message is an external
   SIGTERM. Run `CI=true ./scripts/verify.sh` locally with DerivedData on the work volume; if it passes, re-run CI.
 - **`cancel-in-progress`** with one shared work directory means two pushes close together kill the first
