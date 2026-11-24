@@ -87,9 +87,9 @@ final class StoreViewModel: ObservableObject {
             case .starsRevoked:
                 message = nil
             case .lifetimeUnlocked:
-                message = "Unlimited is active. Ads are off and Stars are unlimited."
+                message = String(localized: "Unlimited is active. Ads are off and Stars are unlimited.")
             case .pending:
-                message = "Purchase is waiting for approval."
+                message = String(localized: "Purchase is waiting for approval.")
             case .cancelled:
                 message = nil
             }
@@ -107,7 +107,7 @@ final class StoreViewModel: ObservableObject {
         do {
             let owned = try await service.restorePurchases()
             ProductAnalytics.purchaseEvent("restore_finished", attributes: ["unlimited_owned": owned])
-            message = owned ? "Unlimited restored." : "No previous Unlimited purchase was found."
+            message = owned ? String(localized: "Unlimited restored.") : String(localized: "No previous Unlimited purchase was found.")
         } catch {
             message = error.localizedDescription
         }
@@ -272,13 +272,13 @@ struct StoreSheetView: View {
     /// saving at all). Nothing is claimed unless it rounds to at least 5%.
     static func detail(for product: StoreProduct, in products: [StoreProductInfo]) -> String {
         switch product {
-        case .lifetimeUnlock: return "Best value: no ads, unlimited Stars, one payment"
-        case .stars30: return "Try it out"
+        case .lifetimeUnlock: return String(localized: "Best value: no ads, unlimited Stars, one payment")
+        case .stars30: return String(localized: "Try it out")
         case .stars120, .stars300:
             if let percent = savingPercent(for: product, in: products), percent >= 5 {
-                return "Save \(percent)%"
+                return String(localized: "Save \(percent)%")
             }
-            return "\(product.baseStarCount) Stars in one go"
+            return String(localized: "\(product.baseStarCount) Stars in one go")
         }
     }
 

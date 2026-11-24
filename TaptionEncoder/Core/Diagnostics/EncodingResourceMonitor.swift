@@ -122,7 +122,7 @@ struct EncodingResourceUsageSnapshot: Equatable {
 
     var memoryUsageText: String {
         guard let appMemoryBytes else {
-            return "Memory unavailable"
+            return String(localized: "Memory unavailable")
         }
         let denominator = memoryLimitBytes ?? totalPhysicalMemoryBytes
         return "\(Self.formattedBytes(appMemoryBytes)) / \(Self.formattedBytes(denominator))"
@@ -175,22 +175,22 @@ enum EncodingRuntimeWarningEvaluator {
             warnings.append(EncodingRuntimeWarning(
                 kind: .thermal,
                 severity: .critical,
-                title: "Thermal Pressure Critical",
-                message: "The device is too hot. Pause encoding, cool the device, or switch to Battery Saver before continuing."
+                title: String(localized: "Thermal Pressure Critical"),
+                message: String(localized: "The device is too hot. Pause encoding, cool the device, or switch to Battery Saver before continuing.")
             ))
         case .serious:
             warnings.append(EncodingRuntimeWarning(
                 kind: .thermal,
                 severity: .warning,
-                title: "Device Getting Hot",
-                message: "iOS reports serious thermal pressure. Long encodes may slow down, especially on older devices."
+                title: String(localized: "Device Getting Hot"),
+                message: String(localized: "iOS reports serious thermal pressure. Long encodes may slow down, especially on older devices.")
             ))
         case .fair where optimizationProfile == .performance:
             warnings.append(EncodingRuntimeWarning(
                 kind: .thermal,
                 severity: .notice,
-                title: "Device Warming Up",
-                message: "Max Performance can raise heat during long encodes. Battery Saver lowers the load if the device keeps warming."
+                title: String(localized: "Device Warming Up"),
+                message: String(localized: "Max Performance can raise heat during long encodes. Battery Saver lowers the load if the device keeps warming.")
             ))
         default:
             break
@@ -208,15 +208,15 @@ enum EncodingRuntimeWarningEvaluator {
             warnings.append(EncodingRuntimeWarning(
                 kind: .memory,
                 severity: .critical,
-                title: "App Memory Very High",
-                message: "BOKKI Encoder is using most available memory. Close other apps or reduce the batch before starting another long encode."
+                title: String(localized: "App Memory Very High"),
+                message: String(localized: "BOKKI Encoder is using most available memory. Close other apps or reduce the batch before starting another long encode.")
             ))
         } else if memoryPercent >= 75 {
             warnings.append(EncodingRuntimeWarning(
                 kind: .memory,
                 severity: .warning,
-                title: "App Memory High",
-                message: "Memory use is high. Older devices may pause or terminate long encodes if memory keeps rising."
+                title: String(localized: "App Memory High"),
+                message: String(localized: "Memory use is high. Older devices may pause or terminate long encodes if memory keeps rising.")
             ))
         }
     }
@@ -238,8 +238,8 @@ enum EncodingRuntimeWarningEvaluator {
             warnings.append(EncodingRuntimeWarning(
                 kind: .battery,
                 severity: .critical,
-                title: "Battery Limit Reached",
-                message: "Battery is at \(batteryPercent)%. Connect power so the next encode can continue safely."
+                title: String(localized: "Battery Limit Reached"),
+                message: String(localized: "Battery is at \(batteryPercent)%. Connect power so the next encode can continue safely.")
             ))
             return
         }
@@ -249,8 +249,8 @@ enum EncodingRuntimeWarningEvaluator {
             warnings.append(EncodingRuntimeWarning(
                 kind: .battery,
                 severity: .warning,
-                title: "Battery Near Limit",
-                message: "Battery is at \(batteryPercent)%. Connect power before starting another encode."
+                title: String(localized: "Battery Near Limit"),
+                message: String(localized: "Battery is at \(batteryPercent)%. Connect power before starting another encode.")
             ))
         } else if let estimatedRemainingTime,
                   estimatedRemainingTime >= 20 * 60,
@@ -258,8 +258,8 @@ enum EncodingRuntimeWarningEvaluator {
             warnings.append(EncodingRuntimeWarning(
                 kind: .battery,
                 severity: .warning,
-                title: "Battery May Not Last",
-                message: "This encode has about \(formattedDuration(estimatedRemainingTime)) remaining on \(batteryPercent)% battery."
+                title: String(localized: "Battery May Not Last"),
+                message: String(localized: "This encode has about \(formattedDuration(estimatedRemainingTime)) remaining on \(batteryPercent)% battery.")
             ))
         }
     }
@@ -276,13 +276,13 @@ enum EncodingRuntimeWarningEvaluator {
         }
         let connected = powerSnapshot?.isPowerConnected == true
         let profileHint = optimizationProfile == .batterySaver
-            ? "Keep the app open and plugged in for best reliability."
-            : "Battery Saver can reduce heat and battery drain for this kind of encode."
+            ? String(localized: "Keep the app open and plugged in for best reliability.")
+            : String(localized: "Battery Saver can reduce heat and battery drain for this kind of encode.")
         warnings.append(EncodingRuntimeWarning(
             kind: .runtime,
             severity: connected ? .notice : .warning,
-            title: "Long Runtime Estimate",
-            message: "About \(formattedDuration(estimatedRemainingTime)) remaining. \(profileHint)"
+            title: String(localized: "Long Runtime Estimate"),
+            message: String(localized: "About \(formattedDuration(estimatedRemainingTime)) remaining. \(profileHint)")
         ))
     }
 

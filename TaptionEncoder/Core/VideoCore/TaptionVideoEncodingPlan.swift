@@ -36,22 +36,22 @@ enum TaptionEncodingOptimizationProfile: String, Codable, Equatable, CaseIterabl
     var menuTitle: String {
         switch self {
         case .batterySaver:
-            return "Battery Saver"
+            return String(localized: "Battery Saver")
         case .balanced:
-            return "Balanced"
+            return String(localized: "Balanced")
         case .performance:
-            return "Max Performance"
+            return String(localized: "Max Performance")
         }
     }
 
     var detailText: String {
         switch self {
         case .batterySaver:
-            return "Caps automatic source output at 1080p and 30 fps, lowers bitrate, and samples device usage less often."
+            return String(localized: "Caps automatic source output at 1080p and 30 fps, lowers bitrate, and samples device usage less often.")
         case .balanced:
-            return "Preserves source resolution, frame rate, and the normal automatic bitrate target."
+            return String(localized: "Preserves source resolution, frame rate, and the normal automatic bitrate target.")
         case .performance:
-            return "Prioritizes the fastest path, raises the automatic bitrate budget, overlaps decode and encode work, and samples usage more often."
+            return String(localized: "Prioritizes the fastest path, raises the automatic bitrate budget, overlaps decode and encode work, and samples usage more often.")
         }
     }
 
@@ -205,22 +205,22 @@ enum TaptionVideoScaleMode: String, Codable, Equatable, CaseIterable {
     var menuTitle: String {
         switch self {
         case .fit:
-            return "Fit"
+            return String(localized: "Fit")
         case .fill:
-            return "Fill"
+            return String(localized: "Fill")
         case .stretch:
-            return "Stretch"
+            return String(localized: "Stretch")
         }
     }
 
     var detailText: String {
         switch self {
         case .fit:
-            return "Keeps the whole picture and adds black bars where the shapes differ."
+            return String(localized: "Keeps the whole picture and adds black bars where the shapes differ.")
         case .fill:
-            return "Fills the frame and crops the parts that overflow."
+            return String(localized: "Fills the frame and crops the parts that overflow.")
         case .stretch:
-            return "Stretches the picture to the frame. The shape changes."
+            return String(localized: "Stretches the picture to the frame. The shape changes.")
         }
     }
 

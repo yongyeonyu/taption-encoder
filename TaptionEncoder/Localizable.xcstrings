@@ -18,6 +18,23 @@
         }
       }
     },
+    "%@ Stars": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Stars"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "별 %@개"
+          }
+        }
+      }
+    },
     "%@ is converting the source to %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -48,6 +65,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@이(가) 원본을 선택한 출력으로 변환하는 중입니다."
+          }
+        }
+      }
+    },
+    "%@ videos": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ videos"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "영상 %@개"
           }
         }
       }
@@ -99,6 +133,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "별 %lld개"
+          }
+        }
+      }
+    },
+    "%lld Stars in one go": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Stars in one go"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "별 %lld개를 한 번에"
+          }
+        }
+      }
+    },
+    "%lld cuts · %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld cuts · %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컷 %lld개 · %lld"
+          }
+        }
+      }
+    },
+    "%lld encoded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld encoded"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개 인코딩됨"
+          }
+        }
+      }
+    },
+    "%lld failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld failed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개 실패"
           }
         }
       }
@@ -286,6 +388,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 파일이 이미 있습니다."
+          }
+        }
+      }
+    },
+    "About %@ remaining. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About %@ remaining. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "약 %@ 남았습니다. %@"
           }
         }
       }
@@ -494,6 +613,40 @@
         }
       }
     },
+    "App Memory High": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Memory High"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앱 메모리 높음"
+          }
+        }
+      }
+    },
+    "App Memory Very High": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Memory Very High"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앱 메모리 매우 높음"
+          }
+        }
+      }
+    },
     "Audio": {
       "extractionState": "manual",
       "localizations": {
@@ -541,6 +694,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "오디오: %@"
+          }
+        }
+      }
+    },
+    "Auto": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자동"
+          }
+        }
+      }
+    },
+    "BOKKI Encoder is using most available memory. Close other apps or reduce the batch before starting another long encode.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BOKKI Encoder is using most available memory. Close other apps or reduce the batch before starting another long encode."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BOKKI Encoder가 사용 가능한 메모리 대부분을 쓰고 있습니다. 다른 긴 인코딩을 시작하기 전에 다른 앱을 닫거나 일괄 작업량을 줄이세요."
           }
         }
       }
@@ -613,6 +800,23 @@
         }
       }
     },
+    "Balanced": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Balanced"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "균형"
+          }
+        }
+      }
+    },
     "Battery Limit": {
       "extractionState": "manual",
       "localizations": {
@@ -626,6 +830,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "배터리 제한"
+          }
+        }
+      }
+    },
+    "Battery Limit Reached": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery Limit Reached"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "배터리 제한 도달"
+          }
+        }
+      }
+    },
+    "Battery May Not Last": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery May Not Last"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "배터리가 부족할 수 있음"
+          }
+        }
+      }
+    },
+    "Battery Near Limit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery Near Limit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "배터리 제한에 근접"
+          }
+        }
+      }
+    },
+    "Battery Saver": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery Saver"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "배터리 절약"
+          }
+        }
+      }
+    },
+    "Battery Saver can reduce heat and battery drain for this kind of encode.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery Saver can reduce heat and battery drain for this kind of encode."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "배터리 절약은 이런 인코딩의 발열과 배터리 소모를 줄여 줍니다."
           }
         }
       }
@@ -664,6 +953,40 @@
         }
       }
     },
+    "Battery is at %lld%%. Connect power before starting another encode.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery is at %lld%%. Connect power before starting another encode."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "배터리가 %lld%%입니다. 다른 인코딩을 시작하기 전에 전원을 연결하세요."
+          }
+        }
+      }
+    },
+    "Battery is at %lld%%. Connect power so the next encode can continue safely.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery is at %lld%%. Connect power so the next encode can continue safely."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "배터리가 %lld%%입니다. 다음 인코딩을 안전하게 이어 가려면 전원을 연결하세요."
+          }
+        }
+      }
+    },
     "Battery limit": {
       "extractionState": "manual",
       "localizations": {
@@ -677,6 +1000,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "배터리 제한"
+          }
+        }
+      }
+    },
+    "Best value: no ads, unlimited Stars, one payment": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Best value: no ads, unlimited Stars, one payment"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가장 알뜰: 광고 없음, 별 무제한, 한 번만 결제"
           }
         }
       }
@@ -800,6 +1140,23 @@
         }
       }
     },
+    "Caps automatic source output at 1080p and 30 fps, lowers bitrate, and samples device usage less often.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caps automatic source output at 1080p and 30 fps, lowers bitrate, and samples device usage less often."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자동 출력을 1080p, 30fps로 제한하고 비트레이트를 낮추며 기기 사용량을 덜 자주 확인합니다."
+          }
+        }
+      }
+    },
     "Cause: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -830,6 +1187,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "사진 권한과 남은 저장 공간을 확인한 뒤 대기 중인 저장을 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "Check your connection, open Files, download the video, then try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check your connection, open Files, download the video, then try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결 상태를 확인하고, 파일 앱에서 영상을 내려받은 뒤 다시 시도하세요."
           }
         }
       }
@@ -1259,6 +1633,40 @@
         }
       }
     },
+    "Convert": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convert"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변환"
+          }
+        }
+      }
+    },
+    "Convert %@ · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convert %@ · %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 변환 · %@"
+          }
+        }
+      }
+    },
     "Could not save the encoded video.": {
       "extractionState": "manual",
       "localizations": {
@@ -1289,6 +1697,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "영상을 자르지 못했습니다"
+          }
+        }
+      }
+    },
+    "Custom": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접"
           }
         }
       }
@@ -1357,6 +1782,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "기기 CPU"
+          }
+        }
+      }
+    },
+    "Device Getting Hot": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device Getting Hot"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기가 뜨거워지고 있음"
+          }
+        }
+      }
+    },
+    "Device Warming Up": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device Warming Up"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기 온도 상승 중"
           }
         }
       }
@@ -1752,6 +2211,40 @@
         }
       }
     },
+    "Fill": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fill"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "채움"
+          }
+        }
+      }
+    },
+    "Fills the frame and crops the parts that overflow.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fills the frame and crops the parts that overflow."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프레임을 가득 채우고 넘치는 부분은 잘라 냅니다."
+          }
+        }
+      }
+    },
     "Find Ad": {
       "extractionState": "manual",
       "localizations": {
@@ -1786,6 +2279,23 @@
         }
       }
     },
+    "Fit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맞춤"
+          }
+        }
+      }
+    },
     "Fix: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -1816,6 +2326,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "폴더"
+          }
+        }
+      }
+    },
+    "Folder %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더 %@"
           }
         }
       }
@@ -1969,6 +2496,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "도움말"
+          }
+        }
+      }
+    },
+    "High": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "높음"
           }
         }
       }
@@ -2211,6 +2755,23 @@
         }
       }
     },
+    "Keep the app open and plugged in for best reliability.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep the app open and plugged in for best reliability."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가장 안정적으로 쓰려면 앱을 열어 두고 전원을 연결하세요."
+          }
+        }
+      }
+    },
     "Keep the app open and try again. If it repeats, choose another source or output setting.": {
       "extractionState": "manual",
       "localizations": {
@@ -2262,6 +2823,23 @@
         }
       }
     },
+    "Keeps the whole picture and adds black bars where the shapes differ.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps the whole picture and adds black bars where the shapes differ."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 전체를 유지하고 비율이 다른 곳에 검은 띠를 넣습니다."
+          }
+        }
+      }
+    },
     "Loading": {
       "extractionState": "manual",
       "localizations": {
@@ -2296,6 +2874,23 @@
         }
       }
     },
+    "Loading videos…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading videos…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "영상 불러오는 중…"
+          }
+        }
+      }
+    },
     "Log: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -2309,6 +2904,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "로그: %@"
+          }
+        }
+      }
+    },
+    "Long Runtime Estimate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Long Runtime Estimate"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "긴 소요 시간 예상"
+          }
+        }
+      }
+    },
+    "Low": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "낮음"
           }
         }
       }
@@ -2343,6 +2972,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "직접 지정한 크기는 영상 길이를 알아야 합니다. 원본 화질이 유지됩니다."
+          }
+        }
+      }
+    },
+    "Max Performance": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Max Performance"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최고 성능"
+          }
+        }
+      }
+    },
+    "Max Performance can raise heat during long encodes. Battery Saver lowers the load if the device keeps warming.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Max Performance can raise heat during long encodes. Battery Saver lowers the load if the device keeps warming."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최고 성능은 긴 인코딩 중 발열을 높일 수 있습니다. 기기가 계속 뜨거워지면 배터리 절약으로 부하를 낮추세요."
+          }
+        }
+      }
+    },
+    "Memory unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory unavailable"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리 정보 없음"
+          }
+        }
+      }
+    },
+    "Memory use is high. Older devices may pause or terminate long encodes if memory keeps rising.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory use is high. Older devices may pause or terminate long encodes if memory keeps rising."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리 사용량이 높습니다. 계속 늘어나면 오래된 기기에서는 긴 인코딩이 멈추거나 종료될 수 있습니다."
           }
         }
       }
@@ -2415,6 +3112,23 @@
         }
       }
     },
+    "Mid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mid"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "중간"
+          }
+        }
+      }
+    },
     "Move this video higher in the queue or add Stars to include it.": {
       "extractionState": "manual",
       "localizations": {
@@ -2479,6 +3193,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "다음 프레임"
+          }
+        }
+      }
+    },
+    "No Items": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Items"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "항목 없음"
           }
         }
       }
@@ -2568,6 +3299,23 @@
         }
       }
     },
+    "No previous Unlimited purchase was found.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No previous Unlimited purchase was found."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 무제한 구매 내역을 찾지 못했습니다."
+          }
+        }
+      }
+    },
     "No technical detail was provided.": {
       "extractionState": "manual",
       "localizations": {
@@ -2581,6 +3329,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "기술적 상세 정보가 없습니다."
+          }
+        }
+      }
+    },
+    "No videos": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No videos"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "영상 없음"
           }
         }
       }
@@ -2666,6 +3431,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "아직 지원되지 않음"
+          }
+        }
+      }
+    },
+    "Not supported yet. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not supported yet. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 지원되지 않습니다. %@"
           }
         }
       }
@@ -3129,6 +3911,23 @@
         }
       }
     },
+    "Preserves source resolution, frame rate, and the normal automatic bitrate target.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preserves source resolution, frame rate, and the normal automatic bitrate target."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원본 해상도와 프레임 레이트, 일반 자동 비트레이트 목표를 유지합니다."
+          }
+        }
+      }
+    },
     "Preview %@": {
       "extractionState": "manual",
       "localizations": {
@@ -3159,6 +3958,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "이전 프레임"
+          }
+        }
+      }
+    },
+    "Prioritizes the fastest path, raises the automatic bitrate budget, overlaps decode and encode work, and samples usage more often.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prioritizes the fastest path, raises the automatic bitrate budget, overlaps decode and encode work, and samples usage more often."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가장 빠른 경로를 우선하고 자동 비트레이트 한도를 높이며 디코드와 인코드를 겹쳐 처리하고 사용량을 더 자주 확인합니다."
+          }
+        }
+      }
+    },
+    "Purchase is waiting for approval.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purchase is waiting for approval."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구매 승인을 기다리는 중입니다."
           }
         }
       }
@@ -3278,6 +4111,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "인코딩 준비됨"
+          }
+        }
+      }
+    },
+    "Ready to encode.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready to encode."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "인코딩할 준비가 되었습니다."
           }
         }
       }
@@ -3516,6 +4366,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "저장"
+          }
+        }
+      }
+    },
+    "Save %lld%%": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save %lld%%"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld%% 절약"
           }
         }
       }
@@ -3792,6 +4659,23 @@
         }
       }
     },
+    "Showing the first of %lld audio tracks.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing the first of %lld audio tracks."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오디오 트랙 %lld개 중 첫 번째를 표시합니다."
+          }
+        }
+      }
+    },
     "Showing videos you allowed in Photos.": {
       "extractionState": "manual",
       "localizations": {
@@ -3826,6 +4710,23 @@
         }
       }
     },
+    "Source": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원본"
+          }
+        }
+      }
+    },
     "Split": {
       "extractionState": "manual",
       "localizations": {
@@ -3856,6 +4757,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "별 오류"
+          }
+        }
+      }
+    },
+    "Start": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작"
+          }
+        }
+      }
+    },
+    "Start (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start (%@)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작 (%@)"
           }
         }
       }
@@ -3975,6 +4910,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "스토어"
+          }
+        }
+      }
+    },
+    "Stretch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stretch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "늘림"
+          }
+        }
+      }
+    },
+    "Stretches the picture to the frame. The shape changes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stretches the picture to the frame. The shape changes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면을 프레임에 맞춰 늘립니다. 모양이 달라집니다."
           }
         }
       }
@@ -4302,6 +5271,23 @@
         }
       }
     },
+    "The device is too hot. Pause encoding, cool the device, or switch to Battery Saver before continuing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The device is too hot. Pause encoding, cool the device, or switch to Battery Saver before continuing."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기가 너무 뜨겁습니다. 인코딩을 멈추고 기기를 식히거나, 계속하기 전에 배터리 절약으로 바꾸세요."
+          }
+        }
+      }
+    },
     "The encoding job was cancelled.": {
       "extractionState": "manual",
       "localizations": {
@@ -4349,6 +5335,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "출력 복사가 끝나기 전에 최종 저장이 실패했습니다."
+          }
+        }
+      }
+    },
+    "The iCloud video could not be downloaded. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The iCloud video could not be downloaded. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 영상을 다운로드하지 못했습니다. %@"
+          }
+        }
+      }
+    },
+    "The iCloud video has not finished downloading.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The iCloud video has not finished downloading."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 영상 다운로드가 끝나지 않았습니다."
           }
         }
       }
@@ -4574,6 +5594,23 @@
         }
       }
     },
+    "Thermal Pressure Critical": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thermal Pressure Critical"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "온도 위험 수준"
+          }
+        }
+      }
+    },
     "This app includes the open-source software below. Tap a name to read its license.": {
       "extractionState": "manual",
       "localizations": {
@@ -4587,6 +5624,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 앱은 아래의 오픈소스 소프트웨어를 포함합니다. 이름을 누르면 라이선스를 볼 수 있습니다."
+          }
+        }
+      }
+    },
+    "This encode has about %@ remaining on %lld%% battery.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This encode has about %@ remaining on %lld%% battery."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "배터리 %lld%%로 이 인코딩은 약 %@ 남았습니다."
+          }
+        }
+      }
+    },
+    "This exact output selection can run in the current build.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This exact output selection can run in the current build."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 출력 설정은 현재 빌드에서 실행할 수 있습니다."
           }
         }
       }
@@ -4659,6 +5730,23 @@
         }
       }
     },
+    "This video changed in Photos. Open Album again to refresh it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This video changed in Photos. Open Album again to refresh it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 영상이 사진에서 변경되었습니다. 앨범을 다시 열어 새로고침하세요."
+          }
+        }
+      }
+    },
     "This video could not be inspected.": {
       "extractionState": "manual",
       "localizations": {
@@ -4672,6 +5760,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 영상을 분석하지 못했습니다."
+          }
+        }
+      }
+    },
+    "This video is no longer available in Photos. Open Album and choose another video.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This video is no longer available in Photos. Open Album and choose another video."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 영상은 사진에서 더 이상 사용할 수 없습니다. 앨범을 열어 다른 영상을 선택하세요."
           }
         }
       }
@@ -4710,6 +5815,23 @@
         }
       }
     },
+    "Trimmed to %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trimmed to %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld로 다듬음"
+          }
+        }
+      }
+    },
     "Try Again": {
       "extractionState": "manual",
       "localizations": {
@@ -4723,6 +5845,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "다시 시도"
+          }
+        }
+      }
+    },
+    "Try it out": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try it out"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "체험해 보기"
           }
         }
       }
@@ -4757,6 +5896,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "무제한이 켜져 있습니다. 광고가 꺼지고 별이 무제한입니다."
+          }
+        }
+      }
+    },
+    "Unlimited restored.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlimited restored."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "무제한이 복원되었습니다."
           }
         }
       }
@@ -5131,6 +6287,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "iOS 또는 선택한 제공자에서 오류가 발생했습니다."
+          }
+        }
+      }
+    },
+    "iOS reports serious thermal pressure. Long encodes may slow down, especially on older devices.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS reports serious thermal pressure. Long encodes may slow down, especially on older devices."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS가 심한 발열을 알리고 있습니다. 긴 인코딩은 특히 오래된 기기에서 느려질 수 있습니다."
           }
         }
       }

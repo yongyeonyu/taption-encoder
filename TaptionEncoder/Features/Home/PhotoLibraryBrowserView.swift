@@ -50,7 +50,7 @@ struct PhotoLibraryBrowserView: View {
     @State private var isSelecting = false
     @State private var checkedIDs: Set<String> = []
 
-    private var albumName: String { albums.first { $0.id == albumID }?.title ?? "Videos" }
+    private var albumName: String { albums.first { $0.id == albumID }?.title ?? String(localized: "Videos") }
 
     /// Checked videos in album order, so the queue keeps the order the user sees.
     private var checkedVideos: [PhotoLibraryVideo] { videos.filter { checkedIDs.contains($0.id) } }

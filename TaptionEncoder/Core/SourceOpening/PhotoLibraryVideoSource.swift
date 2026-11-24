@@ -24,8 +24,8 @@ enum PhotoLibraryVideoError: LocalizedError {
     case unavailable, changed
     var errorDescription: String? {
         switch self {
-        case .unavailable: return "This video is no longer available in Photos. Open Album and choose another video."
-        case .changed: return "This video changed in Photos. Open Album again to refresh it."
+        case .unavailable: return String(localized: "This video is no longer available in Photos. Open Album and choose another video.")
+        case .changed: return String(localized: "This video changed in Photos. Open Album again to refresh it.")
         }
     }
 }

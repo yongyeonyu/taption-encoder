@@ -53,19 +53,19 @@ struct LoadedVideoInfo: Equatable {
 
     var readinessStatusText: String {
         if isRouteEncodable {
-            return "Ready"
+            return String(localized: "Ready")
         }
-        return "Not supported yet"
+        return String(localized: "Not supported yet")
     }
 
     var readinessDetailText: String {
         if isRouteEncodable {
-            return "Ready to encode."
+            return String(localized: "Ready to encode.")
         }
         if !isInputSupportedNow {
-            return "Not supported yet. \(inputSupportDetail)"
+            return String(localized: "Not supported yet. \(inputSupportDetail)")
         }
-        return "Not supported yet. \(codecPathDetail)"
+        return String(localized: "Not supported yet. \(codecPathDetail)")
     }
 
     var codecPathBadge: String {
@@ -227,7 +227,7 @@ struct LoadedAudioPathInfo: Equatable {
             readiness.blockingReason ?? selection.reason
         ]
         if trackCount > 1 {
-            parts.append("Showing the first of \(trackCount) audio tracks.")
+            parts.append(String(localized: "Showing the first of \(trackCount) audio tracks."))
         }
         return parts.joined(separator: " ")
     }
@@ -244,7 +244,7 @@ enum TaptionOutputResolutionPreset: String, Codable, Equatable, CaseIterable {
     var menuTitle: String {
         switch self {
         case .source:
-            return "Source"
+            return String(localized: "Source")
         case .uhd4k:
             return "4K"
         case .qhd1440:
@@ -336,15 +336,15 @@ enum TaptionOutputSizePreset: String, Codable, Equatable, CaseIterable {
     var menuTitle: String {
         switch self {
         case .auto:
-            return "Auto"
+            return String(localized: "Auto")
         case .low:
-            return "Low"
+            return String(localized: "Low")
         case .medium:
-            return "Mid"
+            return String(localized: "Mid")
         case .high:
-            return "High"
+            return String(localized: "High")
         case .manual:
-            return "Custom"
+            return String(localized: "Custom")
         }
     }
 
@@ -470,7 +470,7 @@ struct TaptionOutputSelection: Identifiable, Equatable {
         if let combinedDetailText {
             return combinedDetailText
         }
-        return "This exact output selection can run in the current build."
+        return String(localized: "This exact output selection can run in the current build.")
     }
 
     var videoImplementationState: TaptionOutputImplementationState {
@@ -932,10 +932,10 @@ struct FolderQueueSnapshot: Equatable {
     }
 
     var statusText: String {
-        var parts = ["Folder \(positionText)"]
-        parts.append("\(completedCount) encoded")
+        var parts = [String(localized: "Folder \(positionText)")]
+        parts.append(String(localized: "\(completedCount) encoded"))
         if failedCount > 0 {
-            parts.append("\(failedCount) failed")
+            parts.append(String(localized: "\(failedCount) failed"))
         }
         return parts.joined(separator: " · ")
     }

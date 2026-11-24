@@ -41,14 +41,14 @@ enum VideoSourceDownloadError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .timedOut:
-            return "The iCloud video has not finished downloading."
+            return String(localized: "The iCloud video has not finished downloading.")
         case .unavailable(let error):
-            return "The iCloud video could not be downloaded. \(error.localizedDescription)"
+            return String(localized: "The iCloud video could not be downloaded. \(error.localizedDescription)")
         }
     }
 
     var recoverySuggestion: String? {
-        "Check your connection, open Files, download the video, then try again."
+        String(localized: "Check your connection, open Files, download the video, then try again.")
     }
 }
 

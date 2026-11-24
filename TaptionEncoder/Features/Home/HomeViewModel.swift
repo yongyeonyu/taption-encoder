@@ -308,17 +308,17 @@ final class HomeViewModel: ObservableObject {
     var startActionTitle: String {
         let starCost = estimatedStartStarCost
         guard starCost > 0 else {
-            return "Start"
+            return String(localized: "Start")
         }
-        return "Start (\(formattedStarDelta(-starCost)))"
+        return String(localized: "Start (\(formattedStarDelta(-starCost)))")
     }
 
     var convertActionTitle: String {
         let cost = estimatedStartStarCost
-        guard cost > 0 else { return "Convert" }
-        let videos = cost == 1 ? "1 video" : "\(cost) videos"
-        let stars = cost == 1 ? "1 Star" : "\(cost) Stars"
-        return "Convert \(videos) · \(stars)"
+        guard cost > 0 else { return String(localized: "Convert") }
+        let videos = cost == 1 ? String(localized: "1 video") : String(localized: "\(cost) videos")
+        let stars = cost == 1 ? String(localized: "1 Star") : String(localized: "\(cost) Stars")
+        return String(localized: "Convert \(videos) · \(stars)")
     }
 
     var watchAdButtonTitle: String {

@@ -340,8 +340,8 @@ private struct EncodingFileCardView: View {
                 if let trimmedDuration = file.trimmedDuration {
                     Label(
                         file.keptCutCount > 1
-                            ? "\(file.keptCutCount) cuts · \(TrimTimeText.string(trimmedDuration, total: trimmedDuration))"
-                            : "Trimmed to \(TrimTimeText.string(trimmedDuration, total: trimmedDuration))",
+                            ? String(localized: "\(file.keptCutCount) cuts · \(TrimTimeText.string(trimmedDuration, total: trimmedDuration))")
+                            : String(localized: "Trimmed to \(TrimTimeText.string(trimmedDuration, total: trimmedDuration))"),
                         systemImage: "scissors"
                     )
                         .font(.system(size: 11 * contentScale, weight: .semibold))
@@ -1038,7 +1038,7 @@ struct HomeImportBrowserView: View {
                 LazyVGrid(columns: columns, spacing: 28) {
                     if folders.isEmpty, files.isEmpty, context?.hasLocation == true {
                         HomeImportBrowserEmptyTileView(
-                            title: context?.emptyStateTitle ?? "No Items",
+                            title: context?.emptyStateTitle ?? String(localized: "No Items"),
                             statusText: context?.emptyStateDetail ?? "Empty"
                         )
                     } else {
@@ -1153,7 +1153,7 @@ struct HomeImportBrowserView: View {
             .split(separator: "/")
             .map(String.init)
         guard parts.count > 1 else {
-            return "On My iPhone"
+            return String(localized: "On My iPhone")
         }
         return parts[parts.count - 2]
     }
