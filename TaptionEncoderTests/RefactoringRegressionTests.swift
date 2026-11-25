@@ -460,6 +460,33 @@ final class RefactoringRegressionTests: XCTestCase {
         XCTAssertEqual(received.last ?? 0, 0.99, accuracy: 0.011)
     }
 
+    /// An AVI over 1 GB is split into several RIFF segments (OpenDML): the main header counts only the first one and
+    /// `dmlh` holds the real total. Reading the first count cut the end off the converted video.
+    func testOpenDMLAVIDurationComesFromTheTotalFrameCount() async throws {
+        let fixture = try XCTUnwrap(Bundle(for: type(of: self)).url(forResource: "Y41P", withExtension: "avi"))
+        var data = try Data(contentsOf: fixture)
+        // The 25-frame fixture, made to look like a split file: its reserved odml block is switched on with the
+        // real total, and the main header is left counting 10 frames.
+        let odml = try XCTUnwrap(data.range(of: Data("odmldmlh".utf8))).lowerBound
+        let mainHeader = try XCTUnwrap(data.range(of: Data("avih".utf8))).lowerBound
+        XCTAssertEqual(data.subdata(in: (odml - 8)..<(odml - 4)), Data("JUNK".utf8))
+        data.replaceSubrange((odml - 8)..<(odml - 4), with: Data("LIST".utf8))
+        data.replaceSubrange((odml + 12)..<(odml + 16), with: withUnsafeBytes(of: UInt32(25).littleEndian) { Data($0) })
+        data.replaceSubrange(
+            (mainHeader + 24)..<(mainHeader + 28),
+            with: withUnsafeBytes(of: UInt32(10).littleEndian) { Data($0) }
+        )
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("opendml-\(UUID().uuidString).avi")
+        try data.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let split = try await AVFoundationMediaInspector().inspectVideo(at: url)
+        let plain = try await AVFoundationMediaInspector().inspectVideo(at: fixture)
+
+        XCTAssertEqual(split.duration ?? 0, 1.0, accuracy: 0.05)
+        XCTAssertEqual(plain.duration ?? 0, 1.0, accuracy: 0.05)
+    }
+
     func testBridgeProgressGateOnlyMovesForward() {
         let gate = SW_MonotonicFractionGate()
         XCTAssertEqual(gate.advance(to: 0.2), 0.2)

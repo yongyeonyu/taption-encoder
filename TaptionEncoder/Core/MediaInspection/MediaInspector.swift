@@ -29,6 +29,13 @@ struct FakeMediaInspector: MediaInspecting {
 
 struct AVFoundationMediaInspector: MediaInspecting {
     func inspectVideo(at url: URL) async throws -> TaptionVideoAsset {
+        // Applied last: both AVFoundation and the software inspector read the short count from a split AVI.
+        var asset = try await inspectContainer(at: url)
+        asset.duration = AVIOpenDMLHeader.correctedDuration(asset.duration, sourceURL: url)
+        return asset
+    }
+
+    private func inspectContainer(at url: URL) async throws -> TaptionVideoAsset {
         do {
             let asset = AVURLAsset(url: url)
             let duration = try await asset.load(.duration).seconds
@@ -407,6 +414,106 @@ struct AVFoundationMediaInspector: MediaInspecting {
         default:
             return false
         }
+    }
+}
+
+/// An AVI over 1 GB is split into several RIFF segments (OpenDML). The main header's frame count covers only the
+/// first segment, and the parsed duration follows it; the whole file's count is in the `odml` list's `dmlh` chunk.
+/// A duration that is too short cuts the end off the converted video, so the larger value wins.
+enum AVIOpenDMLHeader {
+    /// Real header lists are a few kilobytes; the cap keeps a damaged size field from reading the whole file.
+    private static let maximumHeaderListBytes = 4 * 1_024 * 1_024
+
+    static func correctedDuration(_ parsedDuration: TimeInterval?, sourceURL: URL) -> TimeInterval? {
+        guard sourceURL.pathExtension.lowercased() == "avi",
+              let totalDuration = totalDuration(of: sourceURL),
+              totalDuration > (parsedDuration ?? 0) else {
+            return parsedDuration
+        }
+        return totalDuration
+    }
+
+    /// `nil` for anything that is not an OpenDML AVI with a readable video frame rate.
+    private static func totalDuration(of url: URL) -> TimeInterval? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else {
+            return nil
+        }
+        defer { try? handle.close() }
+
+        guard let fileHeader = try? handle.read(upToCount: 12),
+              fileHeader.count == 12,
+              fourCC(fileHeader, at: 0) == "RIFF",
+              fourCC(fileHeader, at: 8) == "AVI " else {
+            return nil
+        }
+        var offset: UInt64 = 12
+        // The header list comes first; a few leading chunks are tolerated.
+        for _ in 0..<8 {
+            guard (try? handle.seek(toOffset: offset)) != nil,
+                  let chunk = try? handle.read(upToCount: 12),
+                  chunk.count == 12,
+                  let size = uint32(chunk, at: 4) else {
+                return nil
+            }
+            if fourCC(chunk, at: 0) == "LIST", fourCC(chunk, at: 8) == "hdrl" {
+                guard size > 4, size <= maximumHeaderListBytes,
+                      let body = try? handle.read(upToCount: size - 4) else {
+                    return nil
+                }
+                var header = Header()
+                parse(body, depth: 0, into: &header)
+                guard let totalFrames = header.totalFrames, totalFrames > 0,
+                      let secondsPerFrame = header.secondsPerFrame, secondsPerFrame > 0 else {
+                    return nil
+                }
+                return Double(totalFrames) * secondsPerFrame
+            }
+            offset += 8 + UInt64(size) + UInt64(size & 1)
+        }
+        return nil
+    }
+
+    private struct Header {
+        var totalFrames: Int?
+        var secondsPerFrame: Double?
+    }
+
+    private static func parse(_ data: Data, depth: Int, into header: inout Header) {
+        var offset = 0
+        while offset + 8 <= data.count {
+            guard let size = uint32(data, at: offset + 4) else {
+                return
+            }
+            let id = fourCC(data, at: offset)
+            let start = offset + 8
+            let length = min(size, data.count - start)
+            let body = data.subdata(in: (data.startIndex + start)..<(data.startIndex + start + length))
+            if id == "LIST", depth < 3, body.count >= 4 {
+                parse(body.subdata(in: 4..<body.count), depth: depth + 1, into: &header)
+            } else if id == "strh", header.secondsPerFrame == nil, fourCC(body, at: 0) == "vids",
+                      let scale = uint32(body, at: 20), let rate = uint32(body, at: 24), rate > 0 {
+                header.secondsPerFrame = Double(scale) / Double(rate)
+            } else if id == "dmlh" {
+                header.totalFrames = uint32(body, at: 0)
+            }
+            offset = start + size + (size & 1)
+        }
+    }
+
+    private static func fourCC(_ data: Data, at offset: Int) -> String? {
+        guard offset >= 0, offset + 4 <= data.count else {
+            return nil
+        }
+        let start = data.startIndex + offset
+        return String(data: data.subdata(in: start..<(start + 4)), encoding: .isoLatin1)
+    }
+
+    private static func uint32(_ data: Data, at offset: Int) -> Int? {
+        guard offset >= 0, offset + 4 <= data.count else {
+            return nil
+        }
+        let start = data.startIndex + offset
+        return (0..<4).reduce(0) { $0 | Int(data[start + $1]) << (8 * $1) }
     }
 }
 
