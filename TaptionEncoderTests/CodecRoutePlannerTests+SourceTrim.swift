@@ -332,6 +332,23 @@ extension CodecRoutePlannerTests {
         XCTAssertFalse(FileManager.default.fileExists(atPath: firstCutURL.path), "A deleted cut card removes its copy")
     }
 
+    /// AVFoundation's export state sequence can stop the app when a short export finishes while it is being read,
+    /// which no test can trigger reliably, so the source is checked instead.
+    func testAppNeverReadsTheExportStateSequence() throws {
+        let appURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("TaptionEncoder")
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: appURL, includingPropertiesForKeys: nil))
+        var checked = 0
+        for case let url as URL in files where url.pathExtension == "swift" {
+            let text = try String(contentsOf: url, encoding: .utf8)
+            XCTAssertFalse(text.contains(".states(updateInterval"), url.lastPathComponent)
+            checked += 1
+        }
+        XCTAssertGreaterThan(checked, 0)
+    }
+
     private func decodedVideoFrameCount(at url: URL) async throws -> Int {
         let asset = AVURLAsset(url: url)
         let tracks = try await asset.loadTracks(withMediaType: .video)

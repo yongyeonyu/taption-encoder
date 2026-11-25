@@ -289,13 +289,7 @@ struct AVFoundationSourceTrimExporter: TaptionSourceTrimExporting {
         session.timeRange = CMTimeRange(start: cmTime(range.start), duration: cmTime(range.duration))
         session.shouldOptimizeForNetworkUse = false
 
-        let progressTask = Task {
-            for await state in session.states(updateInterval: 0.25) {
-                if case .exporting(let exportProgress) = state {
-                    progress(exportProgress.fractionCompleted)
-                }
-            }
-        }
+        let progressTask = session.progressPollingTask(progress)
         defer { progressTask.cancel() }
         do {
             try await session.export(to: outputURL, as: .mov)
@@ -497,5 +491,19 @@ private final class SamplePump: @unchecked Sendable {
     func cancel() {
         reader.cancelReading()
         writer.cancelWriting()
+    }
+}
+
+extension AVAssetExportSession {
+    /// Reports `progress` four times a second until the returned task is cancelled. The session's state sequence is
+    /// deliberately unused: AVFoundation reads the status twice while building the first exporting state and stops
+    /// the app (SIGTRAP) when the export finishes between the two reads.
+    func progressPollingTask(_ report: @escaping @Sendable (Double) -> Void) -> Task<Void, Never> {
+        Task {
+            while !Task.isCancelled {
+                report(Double(self.progress))
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
     }
 }

@@ -225,13 +225,7 @@ enum VideoMerger {
             withIntermediateDirectories: true
         )
 
-        let monitor = Task {
-            for await state in session.states(updateInterval: 0.25) {
-                if case .exporting(let exportProgress) = state {
-                    progress(exportProgress.fractionCompleted)
-                }
-            }
-        }
+        let monitor = session.progressPollingTask(progress)
         defer { monitor.cancel() }
         try Task.checkCancellation()
         try await withTaskCancellationHandler {

@@ -174,6 +174,7 @@ final class CodecRoutePlannerTests: XCTestCase {
 
     internal static let hostCheckoutContractTestNames: Set<String> = [
         "testAdMobNativeAndPlacementSurfacesAreWiredWithoutPrivacyMenu",
+        "testAppNeverReadsTheExportStateSequence",
         "testBatterySettingsSheetContainsEncodingOptimizationSlider",
         "testDebugLiveActivityProbeCanStartForLockScreenVerification",
         "testEncodingLiveActivityLockScreenSmallFamilyUsesCondensedLayout",
