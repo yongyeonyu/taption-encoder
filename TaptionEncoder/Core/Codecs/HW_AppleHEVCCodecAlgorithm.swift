@@ -1212,12 +1212,14 @@ enum HW_AppleHEVCCodecAlgorithm {
         writer.add(writerInput)
         writer.shouldOptimizeForNetworkUse = optimizationProfile != .performance
 
-        progress(TaptionEncodingProgress(
+        // One frame per loop pass: unthrottled, this reported hundreds of times a second.
+        let progressEmitter = EncodingProgressEmitter(progress: progress)
+        progressEmitter.submit(TaptionEncodingProgress(
             stage: .preparing,
             fractionCompleted: 0,
             elapsedTime: 0,
             estimatedRemainingTime: nil
-        ))
+        ), force: true)
         guard writer.startWriting() else {
             throw writer.error ?? TaptionVideoCoreError.exportFailed("The H.265 writer could not start.")
         }
@@ -1272,7 +1274,7 @@ enum HW_AppleHEVCCodecAlgorithm {
                         duration: duration,
                         frameCount: frameCount,
                         startedAt: startedAt,
-                        progress: progress
+                        progressEmitter: progressEmitter
                     )
                     guard cursor.stepInDecodeOrder(byCount: 1) == 1 else {
                         break
@@ -1304,7 +1306,7 @@ enum HW_AppleHEVCCodecAlgorithm {
                         duration: duration,
                         frameCount: frameCount,
                         startedAt: startedAt,
-                        progress: progress
+                        progressEmitter: progressEmitter
                     )
                 }
             }
@@ -1321,14 +1323,14 @@ enum HW_AppleHEVCCodecAlgorithm {
             guard writer.status == .completed else {
                 throw writer.error ?? TaptionVideoCoreError.exportFailed("H.265 still-image video writing did not complete.")
             }
-            progress(TaptionEncodingProgress(
+            progressEmitter.submit(TaptionEncodingProgress(
                 stage: .waitingForSaveGate,
                 fractionCompleted: 1,
                 elapsedTime: Date().timeIntervalSince(startedAt),
                 estimatedRemainingTime: 0,
                 currentFrame: Int64(frameCount),
                 totalFrames: Int64(frameCount)
-            ))
+            ), force: true)
         } catch {
             reader?.cancelReading()
             writerInput.markAsFinished()
@@ -1375,13 +1377,13 @@ enum HW_AppleHEVCCodecAlgorithm {
         duration: Double,
         frameCount: Int,
         startedAt: Date,
-        progress: (TaptionEncodingProgress) -> Void
+        progressEmitter: EncodingProgressEmitter
     ) {
         let presentationSeconds = presentationTime.seconds
         let fraction = duration.isFinite && duration > 0
             ? min(max(presentationSeconds / duration, 0.01), 0.99)
             : min(0.99, Double(frameCount) / 100.0)
-        progress(TaptionEncodingProgress(
+        progressEmitter.submit(TaptionEncodingProgress(
             stage: .encoding,
             fractionCompleted: fraction,
             elapsedTime: Date().timeIntervalSince(startedAt),

@@ -202,6 +202,43 @@ extension CodecRoutePlannerTests {
         lhs.rawValue < rhs.rawValue
     }
 
+    /// The still-image path reads one frame per loop pass, so an unthrottled callback arrives hundreds of times a
+    /// second and each one redraws the screen (P2-10).
+    func testStillImageTranscodeThrottlesProgressCallbacks() async throws {
+        let directory = try makeEvidenceDirectory(named: "still-image-progress")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("source.mov")
+        try await writeMotionJPEGEvidenceVideo(
+            size: CGSize(width: 320, height: 240),
+            frameCount: 300,
+            to: sourceURL
+        )
+
+        var received: [TaptionEncodingProgress] = []
+        let startedAt = Date()
+        _ = try await HW_AppleHEVCCodecAlgorithm.transcode(
+            request: TaptionCodecTranscodeRequest(
+                sourceURL: sourceURL,
+                outputURL: directory.appendingPathComponent("out.mp4"),
+                route: TaptionCodecRoute(sourceCodec: .jpeg, outputCodec: .hevc),
+                options: TaptionCodecTranscodeOptions(
+                    outputPolicy: TaptionVideoOutputPolicy(videoCodec: .hevc, container: .mp4),
+                    preserveAudioWhenPossible: false
+                )
+            ),
+            progress: { received.append($0) }
+        )
+
+        // 300 frames. A 1% step allows about 100 updates, plus one per half second of wall time on a slow machine.
+        let allowed = 105 + Int(Date().timeIntervalSince(startedAt) / 0.5)
+        XCTAssertLessThanOrEqual(received.count, allowed)
+        XCTAssertEqual(received.first?.stage, .preparing)
+        XCTAssertEqual(received.last?.stage, .waitingForSaveGate)
+        XCTAssertEqual(received.last?.fractionCompleted, 1)
+        XCTAssertEqual(received.last?.totalFrames, 300)
+        XCTAssertEqual(received.map(\.fractionCompleted), received.map(\.fractionCompleted).sorted())
+    }
+
     // MARK: - Device-only encoder evidence
 
     // These two need a real HEVC encoder, so they are skipped in the simulator and run on a device:
@@ -671,6 +708,90 @@ extension CodecRoutePlannerTests {
                 userInfo: [NSLocalizedDescriptionKey: "The fixture writer did not finish."]
             )
         }
+    }
+
+    /// Writes a 30 fps Motion-JPEG .mov. The simulator has no JPEG video encoder, so one still JPEG is stored
+    /// unchanged as every sample.
+    internal func writeMotionJPEGEvidenceVideo(
+        size: CGSize,
+        frameCount: Int,
+        to url: URL
+    ) async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let jpeg = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.8) { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+        }
+
+        var formatDescription: CMVideoFormatDescription?
+        XCTAssertEqual(CMVideoFormatDescriptionCreate(
+            allocator: kCFAllocatorDefault,
+            codecType: kCMVideoCodecType_JPEG,
+            width: Int32(size.width),
+            height: Int32(size.height),
+            extensions: nil,
+            formatDescriptionOut: &formatDescription
+        ), noErr)
+        let description = try XCTUnwrap(formatDescription)
+
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: description)
+        input.expectsMediaDataInRealTime = false
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+
+        for index in 0..<frameCount {
+            while !input.isReadyForMoreMediaData {
+                try await Task.sleep(nanoseconds: 5_000_000)
+            }
+            var blockBuffer: CMBlockBuffer?
+            XCTAssertEqual(CMBlockBufferCreateWithMemoryBlock(
+                allocator: kCFAllocatorDefault,
+                memoryBlock: nil,
+                blockLength: jpeg.count,
+                blockAllocator: kCFAllocatorDefault,
+                customBlockSource: nil,
+                offsetToData: 0,
+                dataLength: jpeg.count,
+                flags: kCMBlockBufferAssureMemoryNowFlag,
+                blockBufferOut: &blockBuffer
+            ), noErr)
+            let block = try XCTUnwrap(blockBuffer)
+            let copied = jpeg.withUnsafeBytes { bytes in
+                CMBlockBufferReplaceDataBytes(
+                    with: bytes.baseAddress!,
+                    blockBuffer: block,
+                    offsetIntoDestination: 0,
+                    dataLength: jpeg.count
+                )
+            }
+            XCTAssertEqual(copied, noErr)
+            var timing = CMSampleTimingInfo(
+                duration: CMTime(value: 1, timescale: 30),
+                presentationTimeStamp: CMTime(value: CMTimeValue(index), timescale: 30),
+                decodeTimeStamp: .invalid
+            )
+            var sampleSize = jpeg.count
+            var sampleBuffer: CMSampleBuffer?
+            XCTAssertEqual(CMSampleBufferCreateReady(
+                allocator: kCFAllocatorDefault,
+                dataBuffer: block,
+                formatDescription: description,
+                sampleCount: 1,
+                sampleTimingEntryCount: 1,
+                sampleTimingArray: &timing,
+                sampleSizeEntryCount: 1,
+                sampleSizeArray: &sampleSize,
+                sampleBufferOut: &sampleBuffer
+            ), noErr)
+            XCTAssertTrue(input.append(try XCTUnwrap(sampleBuffer)))
+        }
+
+        input.markAsFinished()
+        await writer.finishWriting()
+        XCTAssertEqual(writer.status, .completed, writer.error?.localizedDescription ?? "")
     }
 
     /// Writes a 10-bit BT.2020/HLG fixture, the shape a phone HDR recording has.
