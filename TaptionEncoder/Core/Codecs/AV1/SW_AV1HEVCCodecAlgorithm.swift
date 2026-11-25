@@ -1080,13 +1080,19 @@ extension SW_AV1HEVCTranscoder {
         }
     }
 
+    /// A transcode has to receive every frame, however long the writer takes. VLC plays against a clock and
+    /// drops what arrives late; the video output reads that choice from the instance, not from the media, so the
+    /// two `no-…` flags have to be here.
+    static let decoderInstanceArguments = [
+        "--no-video-title-show",
+        "--no-snapshot-preview",
+        "--avcodec-hw=none",
+        "--no-drop-late-frames",
+        "--no-skip-frames"
+    ]
+
     private static func makeInstance() throws -> OpaquePointer {
-        let arguments = [
-            "--no-video-title-show",
-            "--no-snapshot-preview",
-            "--avcodec-hw=none"
-        ]
-        let cArguments = arguments.map { strdup($0) }
+        let cArguments = decoderInstanceArguments.map { strdup($0) }
         defer {
             for pointer in cArguments {
                 free(pointer)

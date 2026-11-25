@@ -116,6 +116,12 @@ extension CodecRoutePlannerTests {
         )
     }
 
+    func testSoftwareDecoderInstanceKeepsLateFrames() {
+        // Set on the media alone, these do not reach the video output and a slow writer loses frames.
+        XCTAssertTrue(SW_AV1HEVCTranscoder.decoderInstanceArguments.contains("--no-drop-late-frames"))
+        XCTAssertTrue(SW_AV1HEVCTranscoder.decoderInstanceArguments.contains("--no-skip-frames"))
+    }
+
     func testSoftwareDecoderPlaybackRateAcceleratesOnlyVideoOnlyOutputs() {
         XCTAssertEqual(
             SW_AV1HEVCTranscoder.requestedDecoderPlaybackRate(
