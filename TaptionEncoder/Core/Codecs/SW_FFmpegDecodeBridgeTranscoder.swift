@@ -201,6 +201,21 @@ struct SW_FFmpegDecodeBridgeCommandRunner: SW_FFmpegCommandRunning {
 }
 
 enum SW_FFmpegDecodeBridgeFallbackTranscoder {
+    /// Turns the bridge's decode fraction into encoding progress. The bridge reports once per written frame, so
+    /// this throttles like the other paths do.
+    static func makeProgressHandler(
+        progress: @escaping (TaptionEncodingProgress) -> Void
+    ) -> @Sendable (Double) -> Void {
+        let progressEmitter = EncodingProgressEmitter(progress: progress)
+        let progressGate = SW_MonotonicFractionGate()
+        return { fraction in
+            guard let reported = progressGate.advance(to: 0.01 + 0.98 * min(max(fraction, 0), 1)) else {
+                return
+            }
+            progressEmitter.submit(TaptionEncodingProgress(stage: .encoding, fractionCompleted: reported))
+        }
+    }
+
     static func transcode(
         request: TaptionCodecTranscodeRequest,
         progress: @escaping (TaptionEncodingProgress) -> Void
@@ -216,7 +231,6 @@ enum SW_FFmpegDecodeBridgeFallbackTranscoder {
         progress(TaptionEncodingProgress(stage: .preparing, fractionCompleted: 0))
         progress(TaptionEncodingProgress(stage: .encoding, fractionCompleted: 0.01))
         let advancedOptions = request.options.outputPolicy.advancedOptions
-        let progressGate = SW_MonotonicFractionGate()
         let result = try await SW_FFmpegDecodeBridgeCommandRunner(
             targetBitrate: advancedOptions.targetBitrate,
             preserveAudioWhenPossible: request.options.preserveAudioWhenPossible,
@@ -227,12 +241,7 @@ enum SW_FFmpegDecodeBridgeFallbackTranscoder {
             resizeTo: advancedOptions.resizeTo,
             frameRate: advancedOptions.frameRate,
             scaleMode: advancedOptions.resolvedScaleMode,
-            progressHandler: { fraction in
-                guard let reported = progressGate.advance(to: 0.01 + 0.98 * min(max(fraction, 0), 1)) else {
-                    return
-                }
-                progress(TaptionEncodingProgress(stage: .encoding, fractionCompleted: reported))
-            }
+            progressHandler: makeProgressHandler(progress: progress)
         ).run(commandPlan: commandPlan)
         guard result.exitCode == 0 else {
             throw SW_FFmpegCommandExecutionError.commandFailed(

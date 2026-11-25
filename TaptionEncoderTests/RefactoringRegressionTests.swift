@@ -442,6 +442,24 @@ final class RefactoringRegressionTests: XCTestCase {
         XCTAssertEqual(heldTarget, 1_980)
     }
 
+    /// The bridge reports once per written frame; unthrottled that redraws the screen hundreds of times a second (P2-10).
+    func testBridgeProgressHandlerThrottlesPerFrameReports() {
+        var received: [Double] = []
+        let handler = SW_FFmpegDecodeBridgeFallbackTranscoder.makeProgressHandler { received.append($0.fractionCompleted) }
+
+        let startedAt = Date()
+        for frame in 1...3_000 {
+            handler(Double(frame) / 3_000)
+        }
+
+        // A 1% step allows about 100 updates, plus one per half second if the machine is very slow.
+        let allowed = 105 + Int(Date().timeIntervalSince(startedAt) / 0.5)
+        XCTAssertLessThanOrEqual(received.count, allowed)
+        XCTAssertGreaterThan(received.count, 50)
+        XCTAssertEqual(received, received.sorted())
+        XCTAssertEqual(received.last ?? 0, 0.99, accuracy: 0.011)
+    }
+
     func testBridgeProgressGateOnlyMovesForward() {
         let gate = SW_MonotonicFractionGate()
         XCTAssertEqual(gate.advance(to: 0.2), 0.2)
