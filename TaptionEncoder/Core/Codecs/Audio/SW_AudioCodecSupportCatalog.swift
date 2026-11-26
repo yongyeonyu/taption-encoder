@@ -32,14 +32,23 @@ enum SW_AudioCodecSupportCatalog {
         .muLaw
     ]
 
+    /// What the software video path can turn into the output's audio. A source codec missing here gets no audio
+    /// input at all, and the conversion then fails output verification. ADPCM and DTS stay out on
+    /// purpose: this path wrote only part of a generated track (about half of ADPCM, almost none of DTS), and output
+    /// verification does not notice short audio.
     static let currentBuildVLCAudioDecodeCodecs: Set<TaptionAudioCodec> = [
         .aac,
         .amr,
         .opus,
         .mp3,
+        .mp2,
         .ac3,
         .eac3,
-        .vorbis
+        .vorbis,
+        .flac,
+        .pcm,
+        .aLaw,
+        .muLaw
     ]
 
     static let fixtureCoveredCodecs: Set<TaptionAudioCodec> = [

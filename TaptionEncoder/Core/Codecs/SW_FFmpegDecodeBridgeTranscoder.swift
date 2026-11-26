@@ -598,6 +598,7 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
                 probe: audioProbe,
                 outputCodec: outputAudioCodec
             )
+            try audioConfiguration.validateWriterChannelCount()
             let audioInput = AVAssetWriterInput(
                 mediaType: .audio,
                 outputSettings: audioConfiguration.writerOutputSettings

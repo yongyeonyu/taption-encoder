@@ -71,7 +71,7 @@ struct AVFoundationMediaInspector: MediaInspecting {
                     if hasKnownVideo { return inspectedAsset }
                     throw error
                 }
-                if hasKnownVideo, softwareAsset.videoTrack != nil {
+                if hasKnownVideo {
                     // Keep AVFoundation's rotation, colour and sizes (the VLC path reports none of them) and
                     // take only the tracks it could not read.
                     var keptAsset = inspectedAsset
@@ -399,7 +399,7 @@ struct AVFoundationMediaInspector: MediaInspecting {
         }
 
         if inspectedAsset.audioTracks.isEmpty,
-           shouldFallbackForMissingAudio(container: container) {
+           Self.shouldFallbackForMissingAudio(container: container) {
             return true
         }
 
@@ -407,9 +407,10 @@ struct AVFoundationMediaInspector: MediaInspecting {
             || inspectedAsset.videoTrack?.codec == .unknown
     }
 
-    private func shouldFallbackForMissingAudio(container: TaptionVideoContainer) -> Bool {
+    static func shouldFallbackForMissingAudio(container: TaptionVideoContainer) -> Bool {
         switch container {
-        case .threeGP, .threeGPP2:
+        // AVFoundation reads PCM from an AVI but leaves out MP3, AAC, AC-3 and other compressed audio.
+        case .avi, .threeGP, .threeGPP2:
             return true
         default:
             return false
@@ -517,7 +518,7 @@ enum AVIOpenDMLHeader {
     }
 }
 
-private struct SW_VLCMediaInspector: MediaInspecting {
+struct SW_VLCMediaInspector: MediaInspecting {
     func inspectVideo(at url: URL) async throws -> TaptionVideoAsset {
         let media = try Media(url: url)
         configureParseOptions(on: media, sourceURL: url)
@@ -921,11 +922,12 @@ private struct SW_VLCMediaInspector: MediaInspecting {
         return .unknown
     }
 
-    private func audioCodec(from codec: Int) -> TaptionAudioCodec {
+    func audioCodec(from codec: Int) -> TaptionAudioCodec {
         switch UInt32(truncatingIfNeeded: codec) {
         case 0x0001:
             return .pcm
-        case 0x0002, 0x0011:
+        // 0x0200736D / 0x1100736D: the software parser's "ms" + format tag, for Microsoft and IMA ADPCM.
+        case 0x0002, 0x0011, 0x0200_736D, 0x1100_736D:
             return .adpcm
         case 0x0006:
             return .aLaw
@@ -950,15 +952,16 @@ private struct SW_VLCMediaInspector: MediaInspecting {
                 return .alac
             case "opus":
                 return .opus
-            case "mp3", ".mp3":
+            // "mpga" is the software parser's name for MPEG audio of any layer.
+            case "mp3", ".mp3", "mpga":
                 return .mp3
             case "mp2", ".mp2":
                 return .mp2
-            case "ac-3":
+            case "ac-3", "a52":
                 return .ac3
             case "ec-3", "eac3":
                 return .eac3
-            case "dtsc", "dtsh", "dtsl", "dtsx":
+            case "dts", "dtsc", "dtsh", "dtsl", "dtsx":
                 return .dts
             case "mlpa":
                 return .trueHD
@@ -973,7 +976,7 @@ private struct SW_VLCMediaInspector: MediaInspecting {
                 return .pcm
             case "alaw":
                 return .aLaw
-            case "ulaw":
+            case "ulaw", "mlaw":
                 return .muLaw
             case "vorb", "vrbs":
                 return .vorbis
@@ -1191,7 +1194,8 @@ enum TaptionAudioFormatDescriptionParser {
         switch mediaSubtype {
         case 0x0001:
             return .pcm
-        case 0x0002, 0x0011:
+        // 0x6D730002 / 0x6D730011: Core Audio's "ms" + format tag, for Microsoft and IMA ADPCM.
+        case 0x0002, 0x0011, 0x6D73_0002, 0x6D73_0011:
             return .adpcm
         case 0x0006:
             return .aLaw

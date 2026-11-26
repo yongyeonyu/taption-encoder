@@ -86,6 +86,12 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   `HW_AppleHEVCCodecAlgorithm.swift`, `sizedWriterAudioPlan`), so output validation would expect 48 kHz
   and get 8 kHz. Make them agree; which side changes depends on whether `AVAssetWriter`'s AAC encoder
   takes 8 kHz on a device.
+- **Audio the software paths cannot write** (checked on generated files in the simulator). Three or more
+  channels are refused with a message, because the writer settings carry no channel layout; adding one needs
+  the channel order of each decoder verified. On the VLC video path ADPCM and DTS stay unsupported (only part
+  of the track was written), and WMA and E-AC-3 in AVI produced no samples or no audio. Output verification
+  checks that an audio track exists, not how long it is. The Apple reader/writer path has the same missing
+  channel layout (`HW_AppleHEVCCodecAlgorithm.swift`) and was not tested with multichannel audio.
 - **PCM and ALAC audio in MOV.** The catalog lists them as implemented, but the hardware HEVC path takes the
   sized writer only for AAC and otherwise falls back to `AVAssetExportSession`, which gets no PCM/ALAC
   settings. Output validation does not look at the audio codec. Confirm on a device what comes out, then

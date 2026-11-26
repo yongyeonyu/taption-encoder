@@ -1756,6 +1756,77 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(info.estimatedBitrate, 24_000)
     }
 
+    func testSoftwareVideoPathDecodesCommonAVIAudioToAAC() {
+        // A codec missing here gets no audio input, and the conversion fails output verification.
+        for codec in [TaptionAudioCodec.pcm, .aLaw, .muLaw, .mp2, .mp3, .ac3, .flac] {
+            XCTAssertEqual(
+                SW_AudioCodecSupportCatalog.currentBuildBundledDecodeBackend(
+                    for: codec,
+                    outputCodec: .aac,
+                    outputContainer: .mp4
+                ),
+                .softwareVLCDecoder,
+                codec.rawValue
+            )
+        }
+    }
+
+    func testAVIWithoutReadableAudioIsProbedAgain() {
+        // AVFoundation leaves compressed audio out of an AVI; without a second look the output has no sound.
+        XCTAssertTrue(AVFoundationMediaInspector.shouldFallbackForMissingAudio(container: .avi))
+    }
+
+    func testSoftwareParserAudioCodesAreRecognized() {
+        // The values libvlc reported for generated AVI and MKV files.
+        let inspector = SW_VLCMediaInspector()
+        let expected: [(Int, TaptionAudioCodec)] = [
+            (0x2032_3561, .ac3),
+            (0x6167_706D, .mp3),
+            (0x2073_7464, .dts),
+            (0x7761_6C6D, .muLaw),
+            (0x0200_736D, .adpcm),
+            (0x1100_736D, .adpcm)
+        ]
+        for (code, codec) in expected {
+            XCTAssertEqual(inspector.audioCodec(from: code), codec, String(code, radix: 16))
+        }
+    }
+
+    func testSoftwareAudioRefusesMoreThanTwoChannelsBeforeTheWriterInput() {
+        func configuration(channels: Int) -> SW_AV1NativeAudioEncodingConfiguration {
+            SW_AV1NativeAudioEncodingConfiguration(
+                sourceTrack: TaptionAudioTrackInfo(codec: .ac3, channelCount: channels, sampleRate: 48_000),
+                outputCodec: .aac,
+                sampleRate: 48_000,
+                channelCount: channels,
+                targetBitrate: 192_000
+            )
+        }
+        XCTAssertNoThrow(try configuration(channels: 1).validateWriterChannelCount())
+        XCTAssertNoThrow(try configuration(channels: 2).validateWriterChannelCount())
+        // Without this the writer input raises an Objective-C exception and the app ends.
+        XCTAssertThrowsError(try configuration(channels: 6).validateWriterChannelCount())
+    }
+
+    func testSoftwareAudioKeepsTheAACBitrateInsideTheEncoderRange() {
+        let tooHigh = SW_AV1NativeAudioEncodingConfiguration.encodableAACBitrate(
+            768_000,
+            sampleRate: 44_100,
+            channelCount: 2
+        )
+        XCTAssertLessThanOrEqual(tooHigh, 320_000)
+        let lowRate = SW_AV1NativeAudioEncodingConfiguration.encodableAACBitrate(
+            96_000,
+            sampleRate: 8_000,
+            channelCount: 1
+        )
+        XCTAssertLessThan(lowRate, 96_000)
+        XCTAssertEqual(
+            SW_AV1NativeAudioEncodingConfiguration.encodableAACBitrate(128_000, sampleRate: 44_100, channelCount: 2),
+            128_000
+        )
+    }
+
     func testAudioFormatDescriptionParserHandlesLinearPCM() throws {
         let description = try makeAudioDescription(
             formatID: kAudioFormatLinearPCM,

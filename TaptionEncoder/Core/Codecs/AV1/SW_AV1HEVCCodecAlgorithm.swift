@@ -265,6 +265,20 @@ struct SW_AV1NativeAudioEncodingConfiguration {
     let channelCount: Int
     let targetBitrate: Int
 
+    /// `AVAssetWriterInput` raises an Objective-C exception, which ends the app, for more than two channels
+    /// without a channel layout. These settings carry none, so such audio has to be refused before the input is made.
+    func validateWriterChannelCount() throws {
+        guard channelCount <= 2 else {
+            throw NSError(
+                domain: "TaptionEncoder",
+                code: -116,
+                userInfo: [
+                    NSLocalizedDescriptionKey: "Audio with \(channelCount) channels is not supported for this video format yet. Only mono and stereo are."
+                ]
+            )
+        }
+    }
+
     var writerOutputSettings: [String: Any] {
         switch outputCodec {
         case .pcm:
@@ -289,9 +303,33 @@ struct SW_AV1NativeAudioEncodingConfiguration {
                 AVFormatIDKey: kAudioFormatMPEG4AAC,
                 AVSampleRateKey: sampleRate,
                 AVNumberOfChannelsKey: channelCount,
-                AVEncoderBitRateKey: targetBitrate
+                AVEncoderBitRateKey: Self.encodableAACBitrate(
+                    targetBitrate,
+                    sampleRate: sampleRate,
+                    channelCount: channelCount
+                )
             ]
         }
+    }
+
+    /// The requested bitrate, moved into what the AAC encoder accepts for this sample rate and channel count.
+    /// The request follows the source, and a PCM source (or any low sample rate) can be far outside that range,
+    /// which makes the writer fail.
+    static func encodableAACBitrate(_ requested: Int, sampleRate: Double, channelCount: Int) -> Int {
+        guard let input = AVAudioFormat(
+            commonFormat: .pcmFormatInt16,
+            sampleRate: sampleRate,
+            channels: AVAudioChannelCount(max(channelCount, 1)),
+            interleaved: true
+        ), let output = AVAudioFormat(settings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: channelCount
+        ]), let rates = AVAudioConverter(from: input, to: output)?.applicableEncodeBitRates?.map(\.intValue),
+              let lowest = rates.min() else {
+            return requested
+        }
+        return rates.filter { $0 <= requested }.max() ?? lowest
     }
 
     static func make(
@@ -660,6 +698,7 @@ extension SW_AV1HEVCTranscoder {
         writer.add(videoInput)
 
         if let audioConfiguration {
+            try audioConfiguration.validateWriterChannelCount()
             let audioInput = AVAssetWriterInput(
                 mediaType: .audio,
                 outputSettings: audioConfiguration.writerOutputSettings
