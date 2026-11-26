@@ -2025,6 +2025,74 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(viewModel.state, .idle)
     }
 
+    @MainActor
+    func testSavedFolderPromptWaitsForTheSessionEndAdToClose() async throws {
+        let (viewModel, ads, directoryURL) = try await saveOneVideoBehindHeldAd()
+        defer {
+            viewModel.reset()
+            try? FileManager.default.removeItem(at: directoryURL)
+        }
+        XCTAssertNil(viewModel.savedFolderPrompt)
+
+        await ads.close()
+        try await waitForCondition(timeout: 3) { viewModel.savedFolderPrompt != nil }
+    }
+
+    @MainActor
+    func testSavedFolderPromptIsDroppedWhenTheScreenMovedOnDuringTheAd() async throws {
+        let (viewModel, ads, directoryURL) = try await saveOneVideoBehindHeldAd()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+
+        viewModel.reset()
+        await ads.close()
+        for _ in 0..<100 {
+            if await ads.didClose { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertNil(viewModel.savedFolderPrompt)
+    }
+
+    @MainActor
+    private func saveOneVideoBehindHeldAd() async throws -> (HomeViewModel, HeldSessionEndAdProvider, URL) {
+        let directoryURL = temporaryDirectoryURL()
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        let sourceURL = directoryURL.appendingPathComponent("source.mp4")
+        try Data("source".utf8).write(to: sourceURL)
+        let ads = HeldSessionEndAdProvider()
+        let viewModel = HomeViewModel(
+            environment: makeHomeViewModelTestEnvironment(
+                pendingSaveStore: FakePendingSaveStore(),
+                mediaInspector: StubMediaInspector(asset: makeAsset(sourceCodec: .h264)),
+                encoderService: ImmediateEncoderService(outputData: Data("encoded".utf8)),
+                sessionEndAdProvider: ads,
+                starWalletStore: FakeStarWalletStore(snapshot: makeStarWalletSnapshot(balance: 10))
+            )
+        )
+        await viewModel.refreshStarsIfNeeded()
+        viewModel.startFilesFlow(url: sourceURL)
+        try await waitForReadyToStartState(in: viewModel)
+        viewModel.startPreparedEncoding()
+        try await waitForCompletedSave(in: viewModel, timeout: 5)
+        for _ in 0..<500 {
+            if await ads.isShowing { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let isShowing = await ads.isShowing
+        XCTAssertTrue(isShowing)
+        return (viewModel, ads, directoryURL)
+    }
+
+    @MainActor
+    func testFullScreenAdsAreNeverPresentedFromAnAlert() {
+        let alert = UIAlertController(title: nil, message: nil, preferredStyle: .alert)
+        XCTAssertNil(AdMobRootViewControllerProvider.fullScreenPresenter(from: alert))
+        let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        XCTAssertNil(AdMobRootViewControllerProvider.fullScreenPresenter(from: sheet))
+        let screen = UIViewController()
+        XCTAssertTrue(AdMobRootViewControllerProvider.fullScreenPresenter(from: screen) === screen)
+    }
+
     func testQueueCardSwipeRunsTheActionWhereTheIconIsFullyDrawn() {
         let threshold = QueueCardSwipePolicy.actionThreshold(contentScale: 1)
         XCTAssertEqual(threshold, 44)

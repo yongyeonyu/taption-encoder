@@ -4949,16 +4949,24 @@ final class HomeViewModel: ObservableObject {
         }
     }
 
-    private func requestSessionEndAd(reason: SessionEndAdReason) {
-        guard !LifetimeUnlock.isActive else { return }
+    /// `prompt` waits for the ad to close, because an ad presented over the alert leaves it broken.
+    /// It is dropped when the screen has moved on meanwhile.
+    private func requestSessionEndAd(reason: SessionEndAdReason, thenOffer prompt: SavedFolderPrompt? = nil) {
+        guard !LifetimeUnlock.isActive else {
+            if let prompt { savedFolderPrompt = prompt }
+            return
+        }
         AppLogger.info(
             "Session end ad requested",
             category: .ads,
             metadata: ["reason": reason.rawValue]
         )
-        Task { [environment] in
+        let offeredState = state
+        Task { [weak self, environment] in
             try? await Task.sleep(nanoseconds: 500_000_000)
             await environment.sessionEndAdProvider.showSessionEndAd(reason: reason)
+            guard let self, let prompt, self.state == offeredState else { return }
+            self.savedFolderPrompt = prompt
         }
     }
 
@@ -5132,7 +5140,7 @@ final class HomeViewModel: ObservableObject {
             detailOverride: completedSaveDetail,
             fileSizeBytes: completedFileSize
         ))
-        savedFolderPrompt = makeSavedFolderPrompt(
+        let folderPrompt = makeSavedFolderPrompt(
             fileName: displayName,
             savedURL: completedOutputURL,
             saveDestination: job.state.saveDestination
@@ -5141,8 +5149,10 @@ final class HomeViewModel: ObservableObject {
         stopSecurityScopedAccess()
         activeTask = nil
         // A save the user just watched a rewarded ad for is not followed by another full-screen ad.
-        if !job.state.requiresRewardedAd {
-            requestSessionEndAd(reason: .completedSave)
+        if job.state.requiresRewardedAd {
+            savedFolderPrompt = folderPrompt
+        } else {
+            requestSessionEndAd(reason: .completedSave, thenOffer: folderPrompt)
         }
     }
 
@@ -5588,6 +5598,7 @@ final class HomeViewModel: ObservableObject {
         activeTask = nil
         stopResourceMonitoring()
         endEncodingAdSuppressionIfNeeded()
+        var folderPrompt: SavedFolderPrompt?
         if let nextPendingJob = pendingSaveQueue.first {
             state = .pendingSave(nextPendingJob)
         } else {
@@ -5596,7 +5607,7 @@ final class HomeViewModel: ObservableObject {
                 destinationDescription: batch.folderName,
                 detailOverride: folderCompletionMessage(for: batch)
             ))
-            savedFolderPrompt = completedFolderPrompt
+            folderPrompt = completedFolderPrompt
         }
         endEncodingActivity(
             statusText: batch.stopMessage == nil ? "Folder complete" : "Folder stopped",
@@ -5604,9 +5615,11 @@ final class HomeViewModel: ObservableObject {
         )
         stopSecurityScopedAccess()
         if batch.failedCount > 0 {
-            requestSessionEndAd(reason: .failedEncoding)
+            requestSessionEndAd(reason: .failedEncoding, thenOffer: folderPrompt)
         } else if batch.completedCount > 0, pendingSaveQueue.isEmpty {
-            requestSessionEndAd(reason: .completedSave)
+            requestSessionEndAd(reason: .completedSave, thenOffer: folderPrompt)
+        } else {
+            savedFolderPrompt = folderPrompt
         }
     }
 

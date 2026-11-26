@@ -179,6 +179,8 @@ extension CodecRoutePlannerTests {
         await viewModel.restorePendingSavesIfNeeded()
         viewModel.retryPendingSave()
         try await waitForCompletedSave(in: viewModel)
+        // The prompt follows the session-end ad.
+        try await waitForCondition(timeout: 3) { viewModel.savedFolderPrompt != nil }
 
         XCTAssertEqual(try String(contentsOf: finalURL, encoding: .utf8), "existing output")
         XCTAssertEqual(try String(contentsOf: uniqueURL, encoding: .utf8), "new output")
@@ -295,6 +297,8 @@ extension CodecRoutePlannerTests {
         await viewModel.restorePendingSavesIfNeeded()
         viewModel.retryPendingSave()
         try await waitForCompletedSave(in: viewModel)
+        // The prompt follows the session-end ad.
+        try await waitForCondition(timeout: 3) { viewModel.savedFolderPrompt != nil }
 
         XCTAssertEqual(try String(contentsOf: internalURL, encoding: .utf8), "new output")
         XCTAssertEqual(viewModel.state.title, "Save Complete")

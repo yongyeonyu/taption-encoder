@@ -57,6 +57,7 @@ extension RewardedAdProviding {
 
 protocol SessionEndAdProviding {
     func preloadSessionEndAd() async
+    /// Returns once no ad is left on screen: at once when none is shown, otherwise after it closes.
     func showSessionEndAd(reason: SessionEndAdReason) async
 }
 
@@ -470,6 +471,7 @@ struct AdMobSessionEndAdProvider: SessionEndAdProviding {
         )
         if didPresent {
             await AdPlacementFrequencyLimiter.shared.recordPresentation(placement)
+            await AdMobInterstitialAdManager.shared.waitUntilDismissed()
         }
         #endif
     }
@@ -770,6 +772,18 @@ enum AdMobRootViewControllerProvider {
             .first { $0.isKeyWindow }?
             .rootViewController
         return topViewController(from: rootController)
+    }
+
+    /// The controller a full-screen ad may be presented from.
+    @MainActor
+    static func fullScreenPresenter() -> UIViewController? {
+        fullScreenPresenter(from: topViewController())
+    }
+
+    /// Never an alert or action sheet: an ad presented over one leaves it misplaced after the ad closes.
+    @MainActor
+    static func fullScreenPresenter(from top: UIViewController?) -> UIViewController? {
+        top is UIAlertController ? nil : top
     }
 
     @MainActor

@@ -329,7 +329,7 @@ final class AdMobRewardedAdManager: NSObject, FullScreenContentDelegate {
 
     private func waitForTopViewController() async -> UIViewController? {
         for attempt in 0..<10 {
-            if let controller = AdMobRootViewControllerProvider.topViewController() {
+            if let controller = AdMobRootViewControllerProvider.fullScreenPresenter() {
                 return controller
             }
             AppLogger.warning(
@@ -339,7 +339,7 @@ final class AdMobRewardedAdManager: NSObject, FullScreenContentDelegate {
             )
             try? await Task.sleep(nanoseconds: 150_000_000)
         }
-        return AdMobRootViewControllerProvider.topViewController()
+        return AdMobRootViewControllerProvider.fullScreenPresenter()
     }
 
     private func finishCurrentPresentation(allowed: Bool) {
@@ -403,6 +403,7 @@ final class AdMobInterstitialAdManager: NSObject, FullScreenContentDelegate {
     private var preparedAdUnitID = ""
     private var isLoading = false
     private(set) var isShowing = false
+    private var dismissalWaiters: [CheckedContinuation<Void, Never>] = []
 
     func loadIfNeeded(adUnitID: String) async -> AdLoadState {
         guard !AdMobBootstrapper.shouldSkipNonBannerAdRequest(placement: "interstitial", action: "load") else {
@@ -473,7 +474,7 @@ final class AdMobInterstitialAdManager: NSObject, FullScreenContentDelegate {
         }
 
         guard let ad = preparedAd,
-              let rootViewController = AdMobRootViewControllerProvider.topViewController() else {
+              let rootViewController = AdMobRootViewControllerProvider.fullScreenPresenter() else {
             AppLogger.warning(
                 "Interstitial ad show unavailable",
                 category: .ads,
@@ -495,9 +496,22 @@ final class AdMobInterstitialAdManager: NSObject, FullScreenContentDelegate {
         return true
     }
 
+    /// Returns when the ad on screen has closed or failed to present.
+    func waitUntilDismissed() async {
+        guard isShowing else { return }
+        await withCheckedContinuation { dismissalWaiters.append($0) }
+    }
+
+    private func finishShowing() {
+        isShowing = false
+        let waiters = dismissalWaiters
+        dismissalWaiters = []
+        waiters.forEach { $0.resume() }
+    }
+
     func adDidDismissFullScreenContent(_ ad: any FullScreenPresentingAd) {
         AppLogger.info("Interstitial ad dismissed", category: .ads)
-        isShowing = false
+        finishShowing()
         preparedAd = nil
         preparedAdUnitID = ""
         Task { @MainActor in
@@ -514,7 +528,7 @@ final class AdMobInterstitialAdManager: NSObject, FullScreenContentDelegate {
             category: .ads,
             metadata: AdMobErrorMetadata.make(error: error)
         )
-        isShowing = false
+        finishShowing()
         preparedAd = nil
         preparedAdUnitID = ""
         Task { @MainActor in
@@ -603,7 +617,7 @@ final class AdMobAppOpenAdManager: NSObject, FullScreenContentDelegate {
 
         guard let appOpenAd,
               isAdAvailable(for: adUnitID),
-              let rootViewController = AdMobRootViewControllerProvider.topViewController() else {
+              let rootViewController = AdMobRootViewControllerProvider.fullScreenPresenter() else {
             AppLogger.warning("App open ad show unavailable", category: .ads)
             return false
         }

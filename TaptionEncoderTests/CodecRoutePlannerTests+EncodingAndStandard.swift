@@ -355,6 +355,27 @@ extension CodecRoutePlannerTests {
         }
     }
 
+    /// A session-end ad that stays on screen until `close()`.
+    internal actor HeldSessionEndAdProvider: SessionEndAdProviding {
+        private var continuation: CheckedContinuation<Void, Never>?
+        private(set) var isShowing = false
+        private(set) var didClose = false
+
+        func preloadSessionEndAd() async {}
+
+        func showSessionEndAd(reason: SessionEndAdReason) async {
+            isShowing = true
+            await withCheckedContinuation { continuation = $0 }
+            isShowing = false
+            didClose = true
+        }
+
+        func close() {
+            continuation?.resume()
+            continuation = nil
+        }
+    }
+
     internal actor RecordingBackgroundEncodingCoordinator: BackgroundEncodingCoordinating {
         nonisolated var support: TaptionBackgroundEncodingSupport {
             .availableWhenUserChooses
