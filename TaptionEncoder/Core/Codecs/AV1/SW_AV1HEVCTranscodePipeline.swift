@@ -412,6 +412,66 @@ enum SW_FrameTiming {
     }
 }
 
+/// Decides how many output frames one picture from libvlc's video output is worth.
+///
+/// The video output hands the last picture over again whenever nothing new has been shown for 80 ms: while playback
+/// is starting, between the frames of a low frame rate source, and when it stops. Written as frames, those copies
+/// delay the picture behind the sound and push the same number of real frames off the end. A repeat looks exactly like
+/// a source that holds still, so the playback clock tells them apart: a picture that has not changed is only written
+/// for the source frame times that have passed since it first appeared.
+struct SW_VLCRepeatedPictureFilter {
+    private let frameDurationSeconds: Double
+    private var firstShownMilliseconds: Int64 = 0
+    private var framesOfCurrentPicture = 0
+
+    init(frameDurationSeconds: Double) {
+        self.frameDurationSeconds = frameDurationSeconds.isFinite && frameDurationSeconds > 0
+            ? frameDurationSeconds
+            : 1.0 / 30.0
+    }
+
+    mutating func frameCount(isSamePictureAsBefore: Bool, mediaTimeMilliseconds: Int64) -> Int {
+        guard isSamePictureAsBefore, framesOfCurrentPicture > 0 else {
+            firstShownMilliseconds = max(mediaTimeMilliseconds, 0)
+            framesOfCurrentPicture = 1
+            return 1
+        }
+        // libvlc reports 0 or -1 before the clock starts and after it stops, which counts as no time passed.
+        let elapsed = Double(max(mediaTimeMilliseconds - firstShownMilliseconds, 0)) / 1000
+        // The clock is read a few milliseconds around the frame time, never a large part of a frame early.
+        let tolerance = min(frameDurationSeconds / 2, 0.02)
+        let due = Int((elapsed + tolerance) / frameDurationSeconds) + 1
+        let count = max(due - framesOfCurrentPicture, 0)
+        framesOfCurrentPicture += count
+        return count
+    }
+
+    /// Compares the visible pixels of two BGRA buffers; the padding at the end of a row is not part of the picture.
+    static func showsSamePicture(_ first: CVPixelBuffer, _ second: CVPixelBuffer) -> Bool {
+        let width = CVPixelBufferGetWidth(first)
+        let height = CVPixelBufferGetHeight(first)
+        guard width == CVPixelBufferGetWidth(second),
+              height == CVPixelBufferGetHeight(second) else {
+            return false
+        }
+        CVPixelBufferLockBaseAddress(first, .readOnly)
+        CVPixelBufferLockBaseAddress(second, .readOnly)
+        defer {
+            CVPixelBufferUnlockBaseAddress(second, .readOnly)
+            CVPixelBufferUnlockBaseAddress(first, .readOnly)
+        }
+        guard let firstBase = CVPixelBufferGetBaseAddress(first),
+              let secondBase = CVPixelBufferGetBaseAddress(second) else {
+            return false
+        }
+        let firstStride = CVPixelBufferGetBytesPerRow(first)
+        let secondStride = CVPixelBufferGetBytesPerRow(second)
+        return (0..<height).allSatisfy { row in
+            memcmp(firstBase + row * firstStride, secondBase + row * secondStride, width * 4) == 0
+        }
+    }
+}
+
 final class SW_AV1FrameWriterContext: @unchecked Sendable {
     nonisolated(unsafe) private let writer: AVAssetWriter
     nonisolated(unsafe) private let videoInput: AVAssetWriterInput
@@ -446,6 +506,9 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
     nonisolated(unsafe) private var cancellationRequested = false
     nonisolated(unsafe) private var compositionContext: CIContext?
     nonisolated(unsafe) private var receivedFrameCountStorage = 0
+    nonisolated(unsafe) private var mediaTimeMillisecondsStorage: Int64 = 0
+    nonisolated(unsafe) private var lastDisplayedPictureStorage: CVPixelBuffer?
+    nonisolated(unsafe) private var repeatedPictureFilter: SW_VLCRepeatedPictureFilter
 
     init(
         writer: AVAssetWriter,
@@ -460,6 +523,7 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
         limitsToExpectedFrameCount: Bool,
         allowsLegacyFrameHoldToPreserveDuration: Bool,
         decimationRatio: Double = 1,
+        sourceFrameDurationSeconds: Double? = nil,
         progressFrameStride: Int = 1,
         maximumPendingFrameCount: Int = 1,
         backpressureSleepMicroseconds: UInt32 = 2_000,
@@ -483,6 +547,9 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
         self.progressFrameStride = max(progressFrameStride, 1)
         self.backpressureSleepMicroseconds = max(backpressureSleepMicroseconds, 100)
         self.progressHandler = progressHandler
+        self.repeatedPictureFilter = SW_VLCRepeatedPictureFilter(
+            frameDurationSeconds: sourceFrameDurationSeconds ?? frameDuration.seconds
+        )
         self.frameQueueSlots = DispatchSemaphore(value: max(maximumPendingFrameCount, 1))
     }
 
@@ -535,6 +602,7 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
         stateLock.lock()
         decodePool = nil
         lastPixelBufferStorage = nil
+        lastDisplayedPictureStorage = nil
         stateLock.unlock()
     }
 
@@ -684,6 +752,37 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
         let slot = Int((Double(index) * ratio).rounded(.down))
         let previousSlot = Int((Double(index - 1) * ratio).rounded(.down))
         return slot != previousSlot
+    }
+
+    /// The playback clock of the libvlc player. It is sampled off the video output thread, which must not wait for
+    /// the player's lock.
+    nonisolated func noteMediaTime(milliseconds: Int64) {
+        stateLock.lock()
+        mediaTimeMillisecondsStorage = milliseconds
+        stateLock.unlock()
+    }
+
+    /// Takes a picture from libvlc's video output, which repeats pictures; a decoder that hands over each frame once
+    /// uses `appendDecodedPixelBuffer` directly.
+    nonisolated func appendDisplayedPicture(_ pixelBuffer: CVPixelBuffer) {
+        stateLock.lock()
+        let previous = lastDisplayedPictureStorage
+        let mediaTime = mediaTimeMillisecondsStorage
+        stateLock.unlock()
+
+        let isSame = previous.map { SW_VLCRepeatedPictureFilter.showsSamePicture($0, pixelBuffer) } ?? false
+
+        stateLock.lock()
+        lastDisplayedPictureStorage = pixelBuffer
+        let frameCount = repeatedPictureFilter.frameCount(
+            isSamePictureAsBefore: isSame,
+            mediaTimeMilliseconds: mediaTime
+        )
+        stateLock.unlock()
+
+        for _ in 0..<frameCount {
+            appendDecodedPixelBuffer(pixelBuffer)
+        }
     }
 
     nonisolated func appendDecodedPixelBuffer(_ pixelBuffer: CVPixelBuffer) {
@@ -1000,7 +1099,7 @@ nonisolated func av1SoftwareVLCDisplayCallback(
         return
     }
     let pixelBuffer = Unmanaged<CVPixelBuffer>.fromOpaque(picture).takeRetainedValue()
-    context.appendDecodedPixelBuffer(pixelBuffer)
+    context.appendDisplayedPicture(pixelBuffer)
 }
 
 nonisolated func av1SoftwareAudioWriterContext(

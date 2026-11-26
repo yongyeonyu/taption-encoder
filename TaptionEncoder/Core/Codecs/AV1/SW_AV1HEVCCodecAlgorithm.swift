@@ -15,6 +15,8 @@ struct SW_AV1HEVCTranscodeConfiguration {
     let scaleMode: TaptionVideoScaleMode
     let targetBitrate: Int
     let frameDuration: CMTime
+    /// The time between two frames of the source, which differs from `frameDuration` when another rate is asked for.
+    let sourceFrameDurationSeconds: Double
     let expectedFrameCount: Int
     let limitsToExpectedFrameCount: Bool
     let allowsLegacyFrameHoldToPreserveDuration: Bool
@@ -74,6 +76,9 @@ struct SW_AV1HEVCTranscodeConfiguration {
             scaleMode: scaleMode,
             targetBitrate: targetBitrate,
             frameDuration: SW_FrameTiming.frameDuration(framesPerSecond: fps),
+            sourceFrameDurationSeconds: SW_FrameTiming.frameDuration(
+                framesPerSecond: normalizedFPS(videoTrack.nominalFrameRate?.value ?? fps)
+            ).seconds,
             expectedFrameCount: expectedFrameCount,
             limitsToExpectedFrameCount: hasKnownDuration,
             allowsLegacyFrameHoldToPreserveDuration: allowsLegacyFrameHoldToPreserveDuration,
@@ -755,6 +760,7 @@ extension SW_AV1HEVCTranscoder {
             expectedFrameCount: configuration.expectedFrameCount,
             limitsToExpectedFrameCount: configuration.limitsToExpectedFrameCount,
             allowsLegacyFrameHoldToPreserveDuration: configuration.allowsLegacyFrameHoldToPreserveDuration,
+            sourceFrameDurationSeconds: configuration.sourceFrameDurationSeconds,
             progressFrameStride: configuration.optimizationProfile == .performance
                 ? max(
                     1,
@@ -784,9 +790,21 @@ extension SW_AV1HEVCTranscoder {
             )
         }
 
+        // `SW_VLCRepeatedPictureFilter` needs the playback clock, and asking for it on the video output thread could
+        // wait on a player lock whose holder is waiting for that thread.
+        let clockQueue = DispatchQueue(label: "com.taption.encoder.av1-software.clock")
+        let clockTimer = DispatchSource.makeTimerSource(queue: clockQueue)
+        clockTimer.schedule(deadline: .now(), repeating: .milliseconds(5), leeway: .milliseconds(1))
+        clockTimer.setEventHandler {
+            context.noteMediaTime(milliseconds: libvlc_media_player_get_time(player))
+        }
+        clockTimer.resume()
+
         defer {
             context.requestCancellation()
             audioContext?.requestCancellation()
+            clockTimer.cancel()
+            clockQueue.sync {}
             _ = libvlc_media_player_stop_async(player)
             waitForVLCQuiescence(player)
             libvlc_video_set_callbacks(player, nil, nil, nil, nil)

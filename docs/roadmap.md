@@ -92,6 +92,12 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   of the track was written), and WMA and E-AC-3 in AVI produced no samples or no audio. Output verification
   checks that an audio track exists, not how long it is. The Apple reader/writer path has the same missing
   channel layout (`HW_AppleHEVCCodecAlgorithm.swift`) and was not tested with multichannel audio.
+- **Short output reported as success on the VLC video path** (simulator, generated files). When decoding
+  or writing cannot keep up with the playback clock (1920×1080 and 3840×2160 HuffYUV there, and some
+  video-only runs), the conversion ends after a few seconds of picture. It happened before and after the
+  repeated-picture filter; not checked on a device. Output verification does not catch it. A source that
+  holds still can also come out one frame short, and by code reading a requested frame rate below the
+  source's is not decimated on this path.
 - **PCM and ALAC audio in MOV.** The catalog lists them as implemented, but the hardware HEVC path takes the
   sized writer only for AAC and otherwise falls back to `AVAssetExportSession`, which gets no PCM/ALAC
   settings. Output validation does not look at the audio codec. Confirm on a device what comes out, then

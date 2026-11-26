@@ -2019,4 +2019,70 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(plan.arguments.contains("512000"))
     }
 
+
+    func testRepeatedPictureFilterDropsTheCopiesShownWhilePlaybackStartsAndStops() {
+        var filter = SW_VLCRepeatedPictureFilter(frameDurationSeconds: 1.0 / 30)
+
+        XCTAssertEqual(filter.frameCount(isSamePictureAsBefore: false, mediaTimeMilliseconds: 0), 1)
+        for _ in 0..<12 {
+            XCTAssertEqual(filter.frameCount(isSamePictureAsBefore: true, mediaTimeMilliseconds: 0), 0)
+        }
+        XCTAssertEqual(filter.frameCount(isSamePictureAsBefore: false, mediaTimeMilliseconds: 39), 1)
+        XCTAssertEqual(filter.frameCount(isSamePictureAsBefore: false, mediaTimeMilliseconds: 72), 1)
+        XCTAssertEqual(filter.frameCount(isSamePictureAsBefore: true, mediaTimeMilliseconds: 0), 0)
+        XCTAssertEqual(filter.frameCount(isSamePictureAsBefore: true, mediaTimeMilliseconds: -1), 0)
+    }
+
+    func testRepeatedPictureFilterDropsTheCopiesShownBetweenLowFrameRateFrames() {
+        var filter = SW_VLCRepeatedPictureFilter(frameDurationSeconds: 0.2)
+        // Clock readings of a 5 fps source: each frame once, then the copies libvlc shows while it waits.
+        let deliveries: [(isCopy: Bool, time: Int64)] = [
+            (false, 0), (true, 0), (false, 163), (true, 201), (false, 287), (true, 373), (true, 405),
+            (false, 491), (true, 577), (true, 605), (false, 694), (true, 780), (true, 800), (false, 886)
+        ]
+
+        for delivery in deliveries {
+            XCTAssertEqual(
+                filter.frameCount(isSamePictureAsBefore: delivery.isCopy, mediaTimeMilliseconds: delivery.time),
+                delivery.isCopy ? 0 : 1,
+                "at \(delivery.time) ms"
+            )
+        }
+    }
+
+    func testRepeatedPictureFilterKeepsEveryFrameOfASourceThatHoldsStill() {
+        for framesPerSecond in [5.0, 30.0, 60.0] {
+            var filter = SW_VLCRepeatedPictureFilter(frameDurationSeconds: 1 / framesPerSecond)
+            var written = filter.frameCount(isSamePictureAsBefore: false, mediaTimeMilliseconds: 0)
+            for frame in 1..<150 {
+                // A few milliseconds either side of the frame time.
+                let jitter = Int64(frame % 5) * 4 - 8
+                let time = Int64((Double(frame) * 1_000 / framesPerSecond).rounded()) + jitter
+                written += filter.frameCount(isSamePictureAsBefore: true, mediaTimeMilliseconds: max(time, 0))
+            }
+            XCTAssertEqual(Double(written), 150, accuracy: 1, "\(framesPerSecond) fps")
+        }
+    }
+
+    func testRepeatedPictureComparisonLooksAtEveryVisiblePixel() throws {
+        func makeBuffer(markedPixel: (x: Int, y: Int)?) throws -> CVPixelBuffer {
+            var created: CVPixelBuffer?
+            CVPixelBufferCreate(kCFAllocatorDefault, 18, 4, kCVPixelFormatType_32BGRA, nil, &created)
+            let buffer = try XCTUnwrap(created)
+            CVPixelBufferLockBaseAddress(buffer, [])
+            defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+            let base = try XCTUnwrap(CVPixelBufferGetBaseAddress(buffer))
+            let stride = CVPixelBufferGetBytesPerRow(buffer)
+            memset(base, 0, stride * 4)
+            if let markedPixel {
+                base.storeBytes(of: 1, toByteOffset: markedPixel.y * stride + markedPixel.x * 4, as: UInt8.self)
+            }
+            return buffer
+        }
+        let plain = try makeBuffer(markedPixel: nil)
+
+        XCTAssertTrue(SW_VLCRepeatedPictureFilter.showsSamePicture(plain, try makeBuffer(markedPixel: nil)))
+        XCTAssertFalse(SW_VLCRepeatedPictureFilter.showsSamePicture(plain, try makeBuffer(markedPixel: (17, 3))))
+    }
+
 }
