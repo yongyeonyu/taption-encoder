@@ -2033,6 +2033,30 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(filter.frameCount(isSamePictureAsBefore: true, mediaTimeMilliseconds: -1), 0)
     }
 
+    func testRepeatedPictureFilterDoesNotCountTheClockJumpAtTheStartOfPlayback() {
+        // Clock readings of a 4K source on a device: the first picture again before the second one arrives.
+        let starts: [[Int64]] = [[0, 0, 148], [0, 0, 73], [0, 0, 148, 116], [0, 0, 143, 133, 148], [0, 0, 175, 117]]
+
+        for times in starts {
+            var filter = SW_VLCRepeatedPictureFilter(frameDurationSeconds: 1.0 / 30)
+            let written = times.enumerated().map { index, time in
+                filter.frameCount(isSamePictureAsBefore: index > 0, mediaTimeMilliseconds: time)
+            }
+            XCTAssertEqual(written.reduce(0, +), 1, "\(times)")
+        }
+    }
+
+    func testRepeatedPictureFilterMakesUpTheCopiesOfAFirstPictureTheSourceHolds() {
+        var filter = SW_VLCRepeatedPictureFilter(frameDurationSeconds: 1.0 / 30)
+
+        XCTAssertEqual(filter.frameCount(isSamePictureAsBefore: false, mediaTimeMilliseconds: 0), 1)
+        XCTAssertEqual(filter.frameCount(isSamePictureAsBefore: true, mediaTimeMilliseconds: 150), 0)
+        XCTAssertEqual(filter.frameCount(isSamePictureAsBefore: true, mediaTimeMilliseconds: 299), 0)
+        // All eleven frame times from the start up to here are now due, and one was already written.
+        XCTAssertEqual(filter.frameCount(isSamePictureAsBefore: true, mediaTimeMilliseconds: 333), 10)
+        XCTAssertEqual(filter.frameCount(isSamePictureAsBefore: true, mediaTimeMilliseconds: 367), 1)
+    }
+
     func testRepeatedPictureFilterDropsTheCopiesShownBetweenLowFrameRateFrames() {
         var filter = SW_VLCRepeatedPictureFilter(frameDurationSeconds: 0.2)
         // Clock readings of a 5 fps source: each frame once, then the copies libvlc shows while it waits.

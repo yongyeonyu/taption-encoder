@@ -420,6 +420,8 @@ enum SW_FrameTiming {
 /// a source that holds still, so the playback clock tells them apart: a picture that has not changed is only written
 /// for the source frame times that have passed since it first appeared.
 struct SW_VLCRepeatedPictureFilter {
+    /// The jumps measured on a device with a 4K source reached 175 ms.
+    private static let unsettledClockMilliseconds: Int64 = 300
     private let frameDurationSeconds: Double
     private var firstShownMilliseconds: Int64 = 0
     private var framesOfCurrentPicture = 0
@@ -435,6 +437,12 @@ struct SW_VLCRepeatedPictureFilter {
             firstShownMilliseconds = max(mediaTimeMilliseconds, 0)
             framesOfCurrentPicture = 1
             return 1
+        }
+        // The first readings of a starting clock jump ahead and can step back again, so on a picture that appeared
+        // before the clock started they say nothing about how long it has been up. A picture still there after that
+        // is one the source holds, and it is then timed from the start, which makes up the copies held back.
+        if firstShownMilliseconds == 0, mediaTimeMilliseconds < Self.unsettledClockMilliseconds {
+            return 0
         }
         // libvlc reports 0 or -1 before the clock starts and after it stops, which counts as no time passed.
         let elapsed = Double(max(mediaTimeMilliseconds - firstShownMilliseconds, 0)) / 1000
