@@ -58,6 +58,6 @@ One home per topic; the other docs link to it rather than repeat it.
   go through the preview engine, so such a file is not rejected from the queue; the player reports
   "Preview unavailable" rather than spinning. There is deliberately no per-codec pre-flight list: it could
   never be verified against real samples, so it would be a table of guesses that ages badly.
-- The repository is public and single-maintainer. Review is an overnight self-review plus an AI pass rather
+- The repository is private and single-maintainer. Review is an overnight self-review plus an AI pass rather
   than a second human; see `docs/development.md` §4. Nothing internal (notes, tokens, device ids) goes
   into a commit.

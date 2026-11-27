@@ -5,7 +5,7 @@ Working rules for AI coding sessions in this repo (BOKKI Encoder, `com.taption.e
 [`docs/release.md`](docs/release.md) for releases and [`docs/roadmap.md`](docs/roadmap.md) for what is
 open. Do not repeat them here; link.
 
-The repository is public. Never commit internal notes, tokens, keys or device ids.
+The repository is private. Never commit internal notes, tokens, keys or device ids.
 
 ## Disk: use the work volume
 

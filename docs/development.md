@@ -4,7 +4,7 @@ How to build, test, commit, push and review BOKKI Encoder. One home for the whol
 release runbook is [`release.md`](release.md), the UI contract is [`design-system.md`](design-system.md),
 and open work is in [`roadmap.md`](roadmap.md).
 
-The repository is public and single-maintainer. Nothing internal (notes, tokens, keys, device ids)
+The repository is private and single-maintainer. Nothing internal (notes, tokens, keys, device ids)
 goes into a commit.
 
 ---
@@ -363,14 +363,20 @@ completed by hand.
 
 ## 6. Branch protection
 
-| Rule | State |
+**Not in effect.** GitHub offers branch protection and rulesets on a private repository only with a paid
+plan, and the API answers 403 (checked 2026-11-28). Nothing on the server blocks a force-push to `main`
+or its deletion, so do neither. The table is what to restore if the plan is upgraded or the repository
+is made public again.
+
+| Rule | Intended state |
 |---|---|
 | Require pull requests | off (the owner works on `main` directly) |
 | Enforce for admins | on |
 | Block force-push and branch deletion | on |
 | Required status check (CI) | **deliberately off**: when the runner is offline, jobs queue instead of failing, and that must not block pushes |
 
-Note that the committer email lands in public history and cannot be recalled once cloned.
+Note that the committer email lands in the history, which was public before, and cannot be recalled once
+cloned.
 
 ---
 
@@ -385,7 +391,7 @@ green and CI red and trusts neither.
 **CI works only while that Mac and the runner are online.** When they are not, jobs queue; they do not
 turn red or green.
 
-### Security (public repository, do not weaken)
+### Security (do not weaken)
 
 The runner executes whatever the workflow says, and for `pull_request` events the workflow file comes
 from the PR. A fork PR could change the workflow and run arbitrary commands on this Mac (tokens,
@@ -394,8 +400,11 @@ Keychain, signing identities). Three defences, none to be removed:
 | Defence | How | Effect |
 |---|---|---|
 | 1. Job-level `if` | `head.repo.full_name == github.repository` | fork PRs are skipped before a runner is assigned |
-| 2. Repository setting | "Require approval for all outside collaborators" | a fork PR's workflow does not start without a human click. This is the one that actually holds, since defence 1 lives in a file a fork can edit |
+| 2. Repository setting | running workflows from fork pull requests is off | a fork PR's workflow does not start. This is the one that actually holds, since defence 1 lives in a file a fork can edit |
 | 3. No required check | CI is not a required status | an offline runner cannot block pushes |
+
+Before making the repository public again, turn on "Require approval for all outside collaborators":
+the setting in row 2 covers private repositories only.
 
 If the risk is not acceptable, change `runs-on` back to `macos-26` and delete the job-level `if`; CI
 then degrades to skipping the build and the local gate is the only verification.
@@ -430,7 +439,7 @@ to every step including `uses:` actions.
 
 1. When GitHub's hosted image ships Xcode 27, move back to `macos-26` and demote the runner to an
    optional accelerator.
-2. Or make the repository private and upgrade the plan, which shrinks the attack surface (no strangers' forks).
+2. Or upgrade the plan to get branch protection back on the private repository.
 3. Or dedicate a separate machine to the runner.
 
 ---

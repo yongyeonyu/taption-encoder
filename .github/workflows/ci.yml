@@ -6,15 +6,15 @@ name: CI
 # project needs the iOS 27 SDK (for example AVAudioSession.activate(options:completionHandler:)).
 # A hosted runner cannot even compile it, so CI runs on the maintainer's Mac, which has Xcode 27.
 #
-# SECURITY: the repository is public and the runner executes whatever the workflow says. For
-# pull_request events the workflow file comes from the PR itself, so a fork's PR could change the
-# workflow and run arbitrary commands on this Mac (tokens, Keychain and signing certificates are all
-# in reach). Two defences; do not remove either:
+# SECURITY: the runner executes whatever the workflow says. For pull_request events the workflow
+# file comes from the PR itself, so a fork's PR could change the workflow and run arbitrary commands
+# on this Mac (tokens, Keychain and signing certificates are all in reach). The repository is private;
+# two defences, do not remove either:
 #   1. the job-level `if` below: a fork's PR is skipped before a runner is assigned;
-#   2. the repository setting "Require approval for all outside collaborators":
-#      a fork PR's workflow does not start at all until a human approves it.
-# There is also a soft defence: branch protection does not make this workflow a required check, so
-# when the runner is offline jobs queue but nothing is blocked. See docs/development.md §7.
+#   2. the repository setting that keeps fork pull request workflows from running (off). It covers
+#      private repositories only: before going public, require approval for all outside collaborators.
+# There is also a soft defence: this workflow is not a required check, so when the runner is offline
+# jobs queue but nothing is blocked. See docs/development.md §7.
 
 on:
   push:
