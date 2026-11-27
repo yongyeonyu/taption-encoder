@@ -23,7 +23,7 @@ build/
 .workbuddy-ai/
 # Internal QA journals. They live in ~/Documents/taption_encoder-notes/ now; the
 # ignore rules are here so a stray copy in the repo root cannot be committed
-# again by accident. This repository is public.
+# again by accident. This repository is private; it was public before.
 /temp.md
 /test.md
 

@@ -1,6 +1,6 @@
 // PostHog project token for anonymous diagnostics (see ProductAnalytics.swift).
 //
-// This repository is public, so the token is never committed. Put it in
+// The token is never committed (the repository is private, but was public before). Put it in
 // Config/PostHog.local.xcconfig (gitignored):
 //
 //     POSTHOG_API_KEY = phc_xxxxxxxxxxxxxxxxxxxxxxxx
