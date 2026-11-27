@@ -520,10 +520,15 @@ enum AVIOpenDMLHeader {
 
 struct SW_VLCMediaInspector: MediaInspecting {
     func inspectVideo(at url: URL) async throws -> TaptionVideoAsset {
-        let media = try Media(url: url)
-        configureParseOptions(on: media, sourceURL: url)
+        let media: Media
         do {
-            _ = try await media.parse(timeout: .seconds(10))
+            media = try await Self.retryingFailedParse(fileName: url.lastPathComponent) {
+                // A new object for each try: nothing is carried over from the one that failed.
+                let media = try Media(url: url)
+                configureParseOptions(on: media, sourceURL: url)
+                _ = try await media.parse(timeout: .seconds(10))
+                return media
+            }
         } catch {
             if let fallbackAsset = fallbackAsset(for: url) {
                 return fallbackAsset
@@ -548,6 +553,32 @@ struct SW_VLCMediaInspector: MediaInspecting {
             audioTracks: audioTracks,
             fingerprint: fingerprint(for: url)
         )
+    }
+
+    /// libvlc has failed to parse an AVI on a device (status 3, cause unknown) that parsed after a relaunch,
+    /// so a failed parse gets one more try. A timeout does not: it has already used up its ten seconds.
+    static func retryingFailedParse<Value>(
+        fileName: String,
+        _ attempt: () async throws -> Value
+    ) async throws -> Value {
+        do {
+            return try await attempt()
+        } catch VLCError.parseFailed(let reason) {
+            // A cancelled import is also reported as a failed parse.
+            try Task.checkCancellation()
+            AppLogger.warning(
+                "Media parse failed, trying once more",
+                category: .mediaInspection,
+                metadata: ["file": fileName, "reason": reason]
+            )
+            let value = try await attempt()
+            AppLogger.info(
+                "Media parse succeeded on the second try",
+                category: .mediaInspection,
+                metadata: ["file": fileName]
+            )
+            return value
+        }
     }
 
     private func fallbackAsset(for url: URL) -> TaptionVideoAsset? {

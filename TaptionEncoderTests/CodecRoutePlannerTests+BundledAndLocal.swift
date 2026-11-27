@@ -1792,6 +1792,45 @@ extension CodecRoutePlannerTests {
         }
     }
 
+    func testAFailedMediaParseIsTriedOnceMore() async throws {
+        var attempts = 0
+        let value = try await SW_VLCMediaInspector.retryingFailedParse(fileName: "clip.avi") {
+            attempts += 1
+            if attempts == 1 { throw VLCError.parseFailed(reason: "status: 3") }
+            return "parsed"
+        }
+        XCTAssertEqual(value, "parsed")
+        XCTAssertEqual(attempts, 2)
+    }
+
+    func testAMediaParseThatKeepsFailingStopsAfterTheSecondTry() async {
+        var attempts = 0
+        do {
+            _ = try await SW_VLCMediaInspector.retryingFailedParse(fileName: "clip.avi") { () -> String in
+                attempts += 1
+                throw VLCError.parseFailed(reason: "status: 3")
+            }
+            XCTFail("The failure has to reach the caller")
+        } catch {
+            XCTAssertEqual(error as? VLCError, .parseFailed(reason: "status: 3"))
+        }
+        XCTAssertEqual(attempts, 2)
+    }
+
+    func testATimedOutMediaParseIsNotTriedAgain() async {
+        var attempts = 0
+        do {
+            _ = try await SW_VLCMediaInspector.retryingFailedParse(fileName: "clip.avi") { () -> String in
+                attempts += 1
+                throw VLCError.parseTimeout
+            }
+            XCTFail("The timeout has to reach the caller")
+        } catch {
+            XCTAssertEqual(error as? VLCError, .parseTimeout)
+        }
+        XCTAssertEqual(attempts, 1)
+    }
+
     func testSoftwareAudioRefusesMoreThanTwoChannelsBeforeTheWriterInput() {
         func configuration(channels: Int) -> SW_AV1NativeAudioEncodingConfiguration {
             SW_AV1NativeAudioEncodingConfiguration(
