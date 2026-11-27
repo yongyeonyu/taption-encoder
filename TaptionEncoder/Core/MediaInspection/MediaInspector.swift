@@ -66,9 +66,11 @@ struct AVFoundationMediaInspector: MediaInspecting {
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch {
-                    // The probe only looked for audio the container reader missed. A failure there must not
-                    // throw away a good AVFoundation result for a file whose video is already understood.
-                    if hasKnownVideo { return inspectedAsset }
+                    // A failed probe must not throw away a good AVFoundation result for a file whose video is
+                    // already understood, unless that would drop sound the file has.
+                    if hasKnownVideo, !Self.wouldLoseAudio(of: inspectedAsset, sourceURL: url) {
+                        return inspectedAsset
+                    }
                     throw error
                 }
                 if hasKnownVideo {
@@ -407,6 +409,14 @@ struct AVFoundationMediaInspector: MediaInspecting {
             || inspectedAsset.videoTrack?.codec == .unknown
     }
 
+    /// An AVI whose compressed audio only the software inspector reads would convert without sound, and the output
+    /// check would pass. An AVI that declares no audio stream has nothing to lose.
+    static func wouldLoseAudio(of inspectedAsset: TaptionVideoAsset, sourceURL: URL) -> Bool {
+        inspectedAsset.container == .avi
+            && inspectedAsset.audioTracks.isEmpty
+            && !AVIOpenDMLHeader.declaresNoAudioStream(sourceURL: sourceURL)
+    }
+
     static func shouldFallbackForMissingAudio(container: TaptionVideoContainer) -> Bool {
         switch container {
         // AVFoundation reads PCM from an AVI but leaves out MP3, AAC, AC-3 and other compressed audio.
@@ -434,8 +444,25 @@ enum AVIOpenDMLHeader {
         return totalDuration
     }
 
+    /// `true` only when the header list was read and holds no audio stream; an unreadable header is not proof.
+    static func declaresNoAudioStream(sourceURL: URL) -> Bool {
+        guard let header = header(of: sourceURL) else {
+            return false
+        }
+        return header.isComplete && !header.hasAudioStream
+    }
+
     /// `nil` for anything that is not an OpenDML AVI with a readable video frame rate.
     private static func totalDuration(of url: URL) -> TimeInterval? {
+        guard let header = header(of: url),
+              let totalFrames = header.totalFrames, totalFrames > 0,
+              let secondsPerFrame = header.secondsPerFrame, secondsPerFrame > 0 else {
+            return nil
+        }
+        return Double(totalFrames) * secondsPerFrame
+    }
+
+    private static func header(of url: URL) -> Header? {
         guard let handle = try? FileHandle(forReadingFrom: url) else {
             return nil
         }
@@ -462,12 +489,9 @@ enum AVIOpenDMLHeader {
                     return nil
                 }
                 var header = Header()
+                header.isComplete = body.count == size - 4
                 parse(body, depth: 0, into: &header)
-                guard let totalFrames = header.totalFrames, totalFrames > 0,
-                      let secondsPerFrame = header.secondsPerFrame, secondsPerFrame > 0 else {
-                    return nil
-                }
-                return Double(totalFrames) * secondsPerFrame
+                return header
             }
             offset += 8 + UInt64(size) + UInt64(size & 1)
         }
@@ -477,6 +501,9 @@ enum AVIOpenDMLHeader {
     private struct Header {
         var totalFrames: Int?
         var secondsPerFrame: Double?
+        var hasAudioStream = false
+        /// A list cut short may be missing a stream.
+        var isComplete = false
     }
 
     private static func parse(_ data: Data, depth: Int, into header: inout Header) {
@@ -491,6 +518,8 @@ enum AVIOpenDMLHeader {
             let body = data.subdata(in: (data.startIndex + start)..<(data.startIndex + start + length))
             if id == "LIST", depth < 3, body.count >= 4 {
                 parse(body.subdata(in: 4..<body.count), depth: depth + 1, into: &header)
+            } else if id == "strh", fourCC(body, at: 0) == "auds" {
+                header.hasAudioStream = true
             } else if id == "strh", header.secondsPerFrame == nil, fourCC(body, at: 0) == "vids",
                       let scale = uint32(body, at: 20), let rate = uint32(body, at: 24), rate > 0 {
                 header.secondsPerFrame = Double(scale) / Double(rate)

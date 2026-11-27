@@ -1776,6 +1776,49 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(AVFoundationMediaInspector.shouldFallbackForMissingAudio(container: .avi))
     }
 
+    func testAVIWhoseAudioWasNotReadCannotBeKeptAsSilent() throws {
+        func chunk(_ id: String, _ body: Data) -> Data {
+            var size = UInt32(body.count).littleEndian
+            return Data(id.utf8) + Data(bytes: &size, count: 4) + body
+        }
+        func aviFile(streamTypes: [String]) throws -> URL {
+            let streams = streamTypes.reduce(into: Data()) { data, type in
+                let header = chunk("strh", Data(type.utf8) + Data(count: 52))
+                data += chunk("LIST", Data("strl".utf8) + header)
+            }
+            let headerList = chunk("LIST", Data("hdrl".utf8) + streams)
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).avi")
+            try chunk("RIFF", Data("AVI ".utf8) + headerList).write(to: url)
+            return url
+        }
+        func asset(_ url: URL, audioTracks: [TaptionAudioTrackInfo] = []) -> TaptionVideoAsset {
+            TaptionVideoAsset(
+                displayName: url.lastPathComponent,
+                location: TaptionVideoAssetLocation(kind: .file, url: url),
+                container: .avi,
+                duration: 1,
+                videoTrack: nil,
+                audioTracks: audioTracks
+            )
+        }
+        let withSound = try aviFile(streamTypes: ["vids", "auds"])
+        let silent = try aviFile(streamTypes: ["vids"])
+        let damaged = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).avi")
+        try Data("not an AVI".utf8).write(to: damaged)
+        defer { [withSound, silent, damaged].forEach { try? FileManager.default.removeItem(at: $0) } }
+
+        XCTAssertTrue(AVFoundationMediaInspector.wouldLoseAudio(of: asset(withSound), sourceURL: withSound))
+        XCTAssertFalse(AVFoundationMediaInspector.wouldLoseAudio(of: asset(silent), sourceURL: silent))
+        XCTAssertTrue(AVFoundationMediaInspector.wouldLoseAudio(of: asset(damaged), sourceURL: damaged))
+        let readTrack = TaptionAudioTrackInfo(codec: .pcm, channelCount: 2, sampleRate: 48_000)
+        XCTAssertFalse(
+            AVFoundationMediaInspector.wouldLoseAudio(
+                of: asset(withSound, audioTracks: [readTrack]),
+                sourceURL: withSound
+            )
+        )
+    }
+
     func testSoftwareParserAudioCodesAreRecognized() {
         // The values libvlc reported for generated AVI and MKV files.
         let inspector = SW_VLCMediaInspector()
@@ -2094,6 +2137,16 @@ extension CodecRoutePlannerTests {
         // All eleven frame times from the start up to here are now due, and one was already written.
         XCTAssertEqual(filter.frameCount(isSamePictureAsBefore: true, mediaTimeMilliseconds: 333), 10)
         XCTAssertEqual(filter.frameCount(isSamePictureAsBefore: true, mediaTimeMilliseconds: 367), 1)
+    }
+
+    func testRepeatedPictureFilterDoesNotWriteOutAClockJump() {
+        var filter = SW_VLCRepeatedPictureFilter(frameDurationSeconds: 1.0 / 30)
+
+        XCTAssertEqual(filter.frameCount(isSamePictureAsBefore: false, mediaTimeMilliseconds: 1_000), 1)
+        // An hour at once is not how long the picture was up; at most one second of it is written.
+        XCTAssertEqual(filter.frameCount(isSamePictureAsBefore: true, mediaTimeMilliseconds: 3_601_000), 30)
+        // And the rest is not made up later.
+        XCTAssertEqual(filter.frameCount(isSamePictureAsBefore: true, mediaTimeMilliseconds: 3_601_033), 1)
     }
 
     func testRepeatedPictureFilterDropsTheCopiesShownBetweenLowFrameRateFrames() {

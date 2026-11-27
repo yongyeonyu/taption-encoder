@@ -422,6 +422,9 @@ enum SW_FrameTiming {
 struct SW_VLCRepeatedPictureFilter {
     /// The jumps measured on a device with a 4K source reached 175 ms.
     private static let unsettledClockMilliseconds: Int64 = 300
+    /// A held picture is handed over again every 80 ms, so one delivery never stands for much time. A longer step is
+    /// a jump of the clock, and writing it out would fill the output with copies.
+    private static let longestCatchUpSeconds = 1.0
     private let frameDurationSeconds: Double
     private var firstShownMilliseconds: Int64 = 0
     private var framesOfCurrentPicture = 0
@@ -449,9 +452,10 @@ struct SW_VLCRepeatedPictureFilter {
         // The clock is read a few milliseconds around the frame time, never a large part of a frame early.
         let tolerance = min(frameDurationSeconds / 2, 0.02)
         let due = Int((elapsed + tolerance) / frameDurationSeconds) + 1
-        let count = max(due - framesOfCurrentPicture, 0)
-        framesOfCurrentPicture += count
-        return count
+        let missing = max(due - framesOfCurrentPicture, 0)
+        // The frames past the limit count as handled, so the next delivery does not write them either.
+        framesOfCurrentPicture += missing
+        return min(missing, max(Int((Self.longestCatchUpSeconds / frameDurationSeconds).rounded(.up)), 1))
     }
 
     /// Compares the visible pixels of two BGRA buffers; the padding at the end of a row is not part of the picture.
