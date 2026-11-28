@@ -603,7 +603,9 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
                 mediaType: .audio,
                 outputSettings: audioConfiguration.writerOutputSettings
             )
-            audioInput.expectsMediaDataInRealTime = false
+            // Not real time, the writer holds each input back until the other catches up, and with sound it settled
+            // with both held back: the conversion never ended. The VLC path sets its sound input the same way.
+            audioInput.expectsMediaDataInRealTime = true
             guard writer.canAdd(audioInput) else {
                 throw SW_FFmpegDecodeBridgeRunnerError.writerStartFailed("The audio input could not be added.")
             }

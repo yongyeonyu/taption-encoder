@@ -86,12 +86,20 @@ struct AVFoundationSourcePreservingVisualQualityVerifier: SourcePreservingVisual
         return report
     }
 
-    private func visualSample(
+    func visualSample(
         at url: URL,
         preferredDuration: TimeInterval?
     ) async throws -> TaptionVisualQualitySample {
         let asset = AVURLAsset(url: url)
-        let duration = try? await asset.load(.duration)
+        // The picture's own length: sound that runs far past it put the middle of the file where there is no picture.
+        let videoTrack = try? await asset.loadTracks(withMediaType: .video).first
+        let videoEnd = try? await videoTrack?.load(.timeRange).end
+        let duration: CMTime?
+        if let videoEnd {
+            duration = videoEnd
+        } else {
+            duration = try? await asset.load(.duration)
+        }
         let sampleTime = sampleTime(
             duration: duration?.seconds,
             preferredDuration: preferredDuration

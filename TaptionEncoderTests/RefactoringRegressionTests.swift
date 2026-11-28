@@ -1,5 +1,6 @@
 import CoreMedia
 import Foundation
+import AVFoundation
 import XCTest
 @testable import Taption_Encoder
 
@@ -485,6 +486,39 @@ final class RefactoringRegressionTests: XCTestCase {
 
         XCTAssertEqual(split.duration ?? 0, 1.0, accuracy: 0.05)
         XCTAssertEqual(plain.duration ?? 0, 1.0, accuracy: 0.05)
+    }
+
+    /// MPEG-4 Visual with sound used to stop for good after about two seconds of sound, and once past that the
+    /// output check looked for a picture in the middle of the file, where a much longer sound leaves none.
+    /// The fixture is 3 s of picture with 8 s of sound.
+    func testFFmpegDecodeBridgeFinishesASourceWithMuchLongerSound() async throws {
+        let sourceURL = try XCTUnwrap(
+            Bundle(for: Self.self).url(forResource: "MPEG4 long sound", withExtension: "avi")
+        )
+        let outputURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: outputURL) }
+        let finished = expectation(description: "conversion ends")
+        let conversion = Task {
+            defer { finished.fulfill() }
+            return try await SW_FFmpegDecodeBridgeCommandRunner(preserveAudioWhenPossible: true).run(
+                commandPlan: SW_FFmpegCommandPlan(
+                    sourceURL: sourceURL,
+                    outputURL: outputURL,
+                    routeSummary: "MPEG-4 Visual to HEVC",
+                    arguments: []
+                )
+            )
+        }
+        await fulfillment(of: [finished], timeout: 60)
+        conversion.cancel()
+        _ = try await conversion.value
+
+        let asset = AVURLAsset(url: outputURL)
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+        let audioRange = try await XCTUnwrap(audioTracks.first).load(.timeRange)
+        XCTAssertEqual(audioRange.duration.seconds, 8, accuracy: 0.2)
+        _ = try await AVFoundationSourcePreservingVisualQualityVerifier()
+            .visualSample(at: outputURL, preferredDuration: 8)
     }
 
     /// An AVI's parsed length follows its picture. Sound that outlasts it was written past that length and the
