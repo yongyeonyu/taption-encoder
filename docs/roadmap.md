@@ -92,14 +92,18 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   of the track was written), and WMA and E-AC-3 in AVI produced no samples or no audio. Output verification
   checks that an audio track exists, not how long it is. The Apple reader/writer path has the same missing
   channel layout (`HW_AppleHEVCCodecAlgorithm.swift`) and was not tested with multichannel audio.
-- **The VLC video path cannot keep up with some sources.** It takes pictures at the playback clock (video-only
-  runs at 4x), so a slow decode loses frames: on an iPhone 11 Pro a 4K 60 fps HuffYUV with sound kept 470 of
-  600 frames and a silent 4K 30 fps one 98 of 300. Such a conversion now fails instead of being saved, when
-  the picture ends more than 0.5 s or 5% early. Making it complete needs a decode that does not follow the
-  clock (the FFmpeg decode bridge, if it takes these codecs). Not caught: frames lost and made up by repeated
-  copies, and, in a source with sound that AVFoundation cannot read (MKV, WebM), a decode that stops showing
-  new pictures altogether. A source that holds still can come out one frame short. By code reading, a
-  requested frame rate below the source's is not decimated on this path, and one above it comes out short.
+- **The VLC video path cannot keep up with some sources that have sound.** It takes pictures at the playback
+  clock, so a slow decode loses frames. A conversion whose picture ends more than 0.5 s or 5% early fails
+  instead of being saved. A source without sound is then retried at 1x and 0.5x (iPhone 11 Pro, generated
+  HuffYUV: 4K 30 fps came out complete at 1x, 4K 60 fps at 0.5x; one run each). A source with sound is not
+  retried, because a slowed player stretches the output to about twice the length; a 4K 60 fps one kept 470
+  of 600 frames. Fixing it needs the sound decoded apart from the slowed picture, or a decode that does not
+  follow the clock (the FFmpeg decode bridge has no HuffYUV, VP9 or AV1 decoder). A source that always comes
+  out short costs the extra runs before it fails. At 0.25x a silent 4K 30 fps file lost its last 10 frames,
+  inside the margin; the cause was not looked into. Not caught: frames lost and made up by repeated copies,
+  and, in a source with sound that AVFoundation cannot read (MKV, WebM), a decode that stops showing new
+  pictures altogether. A source that holds still can come out one frame short. By code reading, a requested
+  frame rate below the source's is not decimated on this path, and one above it comes out short.
 - **A silent MPEG program stream can fail to convert** (simulator, generated file). Played at real time, 7 of 9
   runs kept every frame; the other two ended at 8.5 s and 9.2 s of 10 and were refused as cut short, on a busy
   Mac, and a further run was saved with 240 of 250 frames, inside the margin. At 4x most of the picture was

@@ -473,6 +473,13 @@ extension SW_AV1HEVCTranscoder {
         hasAudioOutput || isProgramStream ? 1 : optimizationProfile.softwareVideoOnlyDecoderPlaybackRate
     }
 
+    /// The speeds to try, in order, after a conversion at `rate` came out cut short. A slow decode loses frames
+    /// because pictures are taken at the playback clock. With sound there is no retry: a slowed player also
+    /// stretches the output past the source's length.
+    static func slowerDecoderPlaybackRates(below rate: Float, hasAudioOutput: Bool) -> [Float] {
+        hasAudioOutput ? [] : [1, 0.5].filter { $0 < rate }
+    }
+
     static func validate(
         request: TaptionCodecTranscodeRequest,
         sourceCodec: TaptionVideoCodec
@@ -548,62 +555,14 @@ extension SW_AV1HEVCTranscoder {
                 estimatedRemainingTime: nil
             ), force: true)
 
-            let runStats: SW_AV1SoftwareTranscodeRunStats
-            do {
-                runStats = try await transcode(
-                    sourceURL: request.sourceURL,
-                    configuration: configuration,
-                    audioConfiguration: audioConfiguration,
-                    sourceCodecLabel: sourceCodecLabel
-                ) { fraction in
-                    let normalizedFraction = min(max(fraction, 0.02), 0.99)
-                    let elapsed = Date().timeIntervalSince(startedAt)
-                    let remaining = normalizedFraction > 0.02
-                        ? max(0, elapsed * (1 - normalizedFraction) / normalizedFraction)
-                        : nil
-                    progressEmitter.submit(TaptionEncodingProgress(
-                        stage: .encoding,
-                        fractionCompleted: normalizedFraction,
-                        elapsedTime: elapsed,
-                        estimatedRemainingTime: remaining,
-                        currentFrame: Int64((Double(configuration.expectedFrameCount) * normalizedFraction).rounded()),
-                        totalFrames: Int64(configuration.expectedFrameCount)
-                    ))
-                }
-            } catch let error as NSError where isNoFrameDecodeTimeout(error) {
-                AppLogger.warning(
-                    "Software \(sourceCodecLabel) decoder produced no frames; retrying with a fresh decoder",
-                    category: .encoding,
-                    metadata: ["source": request.sourceURL.lastPathComponent]
-                )
-                progressEmitter.submit(TaptionEncodingProgress(
-                    stage: .preparing,
-                    fractionCompleted: 0.02,
-                    elapsedTime: Date().timeIntervalSince(startedAt),
-                    estimatedRemainingTime: nil
-                ), force: true)
-                try await Task.sleep(nanoseconds: 500_000_000)
-                runStats = try await transcode(
-                    sourceURL: request.sourceURL,
-                    configuration: configuration,
-                    audioConfiguration: audioConfiguration,
-                    sourceCodecLabel: sourceCodecLabel
-                ) { fraction in
-                    let normalizedFraction = min(max(fraction, 0.02), 0.99)
-                    let elapsed = Date().timeIntervalSince(startedAt)
-                    let remaining = normalizedFraction > 0.02
-                        ? max(0, elapsed * (1 - normalizedFraction) / normalizedFraction)
-                        : nil
-                    progressEmitter.submit(TaptionEncodingProgress(
-                        stage: .encoding,
-                        fractionCompleted: normalizedFraction,
-                        elapsedTime: elapsed,
-                        estimatedRemainingTime: remaining,
-                        currentFrame: Int64((Double(configuration.expectedFrameCount) * normalizedFraction).rounded()),
-                        totalFrames: Int64(configuration.expectedFrameCount)
-                    ))
-                }
-            }
+            let runStats = try await transcodeRetrying(
+                sourceURL: request.sourceURL,
+                configuration: configuration,
+                audioConfiguration: audioConfiguration,
+                sourceCodecLabel: sourceCodecLabel,
+                startedAt: startedAt,
+                progressEmitter: progressEmitter
+            )
 
             progressEmitter.submit(TaptionEncodingProgress(
                 stage: .waitingForSaveGate,
@@ -652,11 +611,83 @@ extension SW_AV1HEVCTranscoder {
         }
     }
 
+    /// Runs the conversion again with a fresh decoder when it produced no frames, and more slowly when a source
+    /// without sound came out cut short.
+    private static func transcodeRetrying(
+        sourceURL: URL,
+        configuration: SW_AV1HEVCTranscodeConfiguration,
+        audioConfiguration: SW_AV1NativeAudioEncodingConfiguration?,
+        sourceCodecLabel: String,
+        startedAt: Date,
+        progressEmitter: EncodingProgressEmitter
+    ) async throws -> SW_AV1SoftwareTranscodeRunStats {
+        let hasAudioOutput = audioConfiguration != nil
+        var playbackRate = requestedDecoderPlaybackRate(
+            optimizationProfile: configuration.optimizationProfile,
+            hasAudioOutput: hasAudioOutput,
+            isProgramStream: TaptionVideoContainer.inferred(from: sourceURL) == .mpegProgramStream
+        )
+        var slowerRates = slowerDecoderPlaybackRates(below: playbackRate, hasAudioOutput: hasAudioOutput)
+        var canRetryWithoutFrames = true
+
+        while true {
+            let attemptStartedAt = Date()
+            do {
+                return try await transcode(
+                    sourceURL: sourceURL,
+                    configuration: configuration,
+                    audioConfiguration: audioConfiguration,
+                    sourceCodecLabel: sourceCodecLabel,
+                    playbackRate: playbackRate
+                ) { fraction in
+                    let normalizedFraction = min(max(fraction, 0.02), 0.99)
+                    let attemptElapsed = Date().timeIntervalSince(attemptStartedAt)
+                    let remaining = normalizedFraction > 0.02
+                        ? max(0, attemptElapsed * (1 - normalizedFraction) / normalizedFraction)
+                        : nil
+                    progressEmitter.submit(TaptionEncodingProgress(
+                        stage: .encoding,
+                        fractionCompleted: normalizedFraction,
+                        elapsedTime: Date().timeIntervalSince(startedAt),
+                        estimatedRemainingTime: remaining,
+                        currentFrame: Int64((Double(configuration.expectedFrameCount) * normalizedFraction).rounded()),
+                        totalFrames: Int64(configuration.expectedFrameCount)
+                    ))
+                }
+            } catch let error as NSError where canRetryWithoutFrames && isNoFrameDecodeTimeout(error) {
+                canRetryWithoutFrames = false
+                AppLogger.warning(
+                    "Software \(sourceCodecLabel) decoder produced no frames; retrying with a fresh decoder",
+                    category: .encoding,
+                    metadata: ["source": sourceURL.lastPathComponent]
+                )
+            } catch let error as NSError where !slowerRates.isEmpty && isCutShortVideo(error) {
+                playbackRate = slowerRates.removeFirst()
+                AppLogger.warning(
+                    "Software \(sourceCodecLabel) video came out cut short; retrying at a slower playback rate",
+                    category: .encoding,
+                    metadata: [
+                        "source": sourceURL.lastPathComponent,
+                        "rate": String(format: "%.2f", playbackRate)
+                    ]
+                )
+            }
+            progressEmitter.submit(TaptionEncodingProgress(
+                stage: .preparing,
+                fractionCompleted: 0.02,
+                elapsedTime: Date().timeIntervalSince(startedAt),
+                estimatedRemainingTime: nil
+            ), force: true)
+            try await Task.sleep(nanoseconds: 500_000_000)
+        }
+    }
+
     private static func transcode(
         sourceURL: URL,
         configuration: SW_AV1HEVCTranscodeConfiguration,
         audioConfiguration: SW_AV1NativeAudioEncodingConfiguration?,
         sourceCodecLabel: String,
+        playbackRate requestedPlaybackRate: Float,
         progressHandler: @escaping (Double) -> Void
     ) async throws -> SW_AV1SoftwareTranscodeRunStats {
         let pipelineStartedAt = Date()
@@ -865,12 +896,7 @@ extension SW_AV1HEVCTranscoder {
         }
 
         let profilePlaybackRate = configuration.optimizationProfile.softwareVideoOnlyDecoderPlaybackRate
-        let requestedPlaybackRate = requestedDecoderPlaybackRate(
-            optimizationProfile: configuration.optimizationProfile,
-            hasAudioOutput: audioContext != nil,
-            isProgramStream: TaptionVideoContainer.inferred(from: sourceURL) == .mpegProgramStream
-        )
-        let playbackRateStatus = requestedPlaybackRate > 1
+        let playbackRateStatus = requestedPlaybackRate != 1
             ? libvlc_media_player_set_rate(player, requestedPlaybackRate)
             : 0
         let reportedPlaybackRate = libvlc_media_player_get_rate(player)
@@ -1141,6 +1167,10 @@ extension SW_AV1HEVCTranscoder {
         if Task.isCancelled {
             throw CancellationError()
         }
+    }
+
+    static func isCutShortVideo(_ error: NSError) -> Bool {
+        error.domain == "TaptionEncoder" && error.code == -120
     }
 
     private static func isNoFrameDecodeTimeout(_ error: NSError) -> Bool {

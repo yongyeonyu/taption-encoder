@@ -156,6 +156,19 @@ extension CodecRoutePlannerTests {
         }
     }
 
+    func testACutShortSilentConversionIsRetriedMoreSlowly() {
+        XCTAssertEqual(SW_AV1HEVCTranscoder.slowerDecoderPlaybackRates(below: 4, hasAudioOutput: false), [1, 0.5])
+        XCTAssertEqual(SW_AV1HEVCTranscoder.slowerDecoderPlaybackRates(below: 2, hasAudioOutput: false), [1, 0.5])
+        XCTAssertEqual(SW_AV1HEVCTranscoder.slowerDecoderPlaybackRates(below: 1, hasAudioOutput: false), [0.5])
+        XCTAssertEqual(SW_AV1HEVCTranscoder.slowerDecoderPlaybackRates(below: 0.5, hasAudioOutput: false), [])
+        // A slowed player stretches a source with sound.
+        XCTAssertEqual(SW_AV1HEVCTranscoder.slowerDecoderPlaybackRates(below: 4, hasAudioOutput: true), [])
+
+        XCTAssertTrue(SW_AV1HEVCTranscoder.isCutShortVideo(NSError(domain: "TaptionEncoder", code: -120)))
+        XCTAssertFalse(SW_AV1HEVCTranscoder.isCutShortVideo(NSError(domain: "TaptionEncoder", code: -105)))
+        XCTAssertFalse(SW_AV1HEVCTranscoder.isCutShortVideo(NSError(domain: NSCocoaErrorDomain, code: -120)))
+    }
+
     func testLocalProResPerformanceSampleMeasuresBalancedAndMaxPerformance() async throws {
         let bundledURL = Bundle(for: CodecRoutePlannerTests.self).url(
             forResource: "Performance ProRes AAC",
