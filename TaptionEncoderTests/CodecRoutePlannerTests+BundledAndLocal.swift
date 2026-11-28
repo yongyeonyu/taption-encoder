@@ -1874,6 +1874,22 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(attempts, 1)
     }
 
+    func testACancelledImportDoesNotEndWithTheFallbackAsset() async {
+        // A raw .h261 file has a fallback asset, which is what a failed parse otherwise returns.
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cancelled-\(UUID().uuidString).h261")
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await SW_VLCMediaInspector().inspectVideo(at: url)
+        }
+        do {
+            _ = try await task.value
+            XCTFail("A cancelled import must not produce an asset")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+    }
+
     func testSoftwareAudioRefusesMoreThanTwoChannelsBeforeTheWriterInput() {
         func configuration(channels: Int) -> SW_AV1NativeAudioEncodingConfiguration {
             SW_AV1NativeAudioEncodingConfiguration(

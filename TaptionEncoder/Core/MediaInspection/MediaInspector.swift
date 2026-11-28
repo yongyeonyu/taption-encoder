@@ -559,6 +559,8 @@ struct SW_VLCMediaInspector: MediaInspecting {
                 return media
             }
         } catch {
+            // A cancelled import fails the parse too, on either try. It has to end as cancelled.
+            try Task.checkCancellation()
             if let fallbackAsset = fallbackAsset(for: url) {
                 return fallbackAsset
             }
