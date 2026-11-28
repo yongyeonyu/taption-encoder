@@ -32,6 +32,9 @@ struct AVFoundationMediaInspector: MediaInspecting {
         // Applied last: both AVFoundation and the software inspector read the short count from a split AVI.
         var asset = try await inspectContainer(at: url)
         asset.duration = AVIOpenDMLHeader.correctedDuration(asset.duration, sourceURL: url)
+        if !asset.audioTracks.isEmpty {
+            asset.duration = AVIOpenDMLHeader.durationIncludingAudio(asset.duration, sourceURL: url)
+        }
         return asset
     }
 
@@ -444,6 +447,24 @@ enum AVIOpenDMLHeader {
         return totalDuration
     }
 
+    /// Sound can outlast the picture, and the parsed duration follows the picture. The conversion keeps all the
+    /// sound, so the longer length is the one the output has to match. A stream that claims more sound than the file
+    /// has bytes for, at the stream's own byte rate, is not believed.
+    static func durationIncludingAudio(_ parsedDuration: TimeInterval?, sourceURL: URL) -> TimeInterval? {
+        guard sourceURL.pathExtension.lowercased() == "avi",
+              let parsedDuration,
+              let fileSize = (try? sourceURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
+              let audioSeconds = header(of: sourceURL)?.audioStreams
+                  .filter({ $0.seconds * Double($0.bytesPerSecond) <= Double(fileSize) })
+                  .map(\.seconds)
+                  .max(),
+              // A shorter overhang already passes the output check, and encoder padding reaches this far.
+              audioSeconds > parsedDuration + 0.5 else {
+            return parsedDuration
+        }
+        return audioSeconds
+    }
+
     /// `true` only when the header list was read and holds no audio stream; an unreadable header is not proof.
     static func declaresNoAudioStream(sourceURL: URL) -> Bool {
         guard let header = header(of: sourceURL) else {
@@ -502,6 +523,9 @@ enum AVIOpenDMLHeader {
         var totalFrames: Int?
         var secondsPerFrame: Double?
         var hasAudioStream = false
+        var audioStreams: [(seconds: Double, bytesPerSecond: Int)] = []
+        /// The length of the audio stream whose format chunk has not been read yet.
+        var pendingAudioSeconds: Double?
         /// A list cut short may be missing a stream.
         var isComplete = false
     }
@@ -520,6 +544,16 @@ enum AVIOpenDMLHeader {
                 parse(body.subdata(in: 4..<body.count), depth: depth + 1, into: &header)
             } else if id == "strh", fourCC(body, at: 0) == "auds" {
                 header.hasAudioStream = true
+                header.pendingAudioSeconds = nil
+                if let scale = uint32(body, at: 20), let rate = uint32(body, at: 24), rate > 0,
+                   let start = uint32(body, at: 28), let length = uint32(body, at: 32) {
+                    header.pendingAudioSeconds = (Double(start) + Double(length)) * Double(scale) / Double(rate)
+                }
+            } else if id == "strf", let seconds = header.pendingAudioSeconds {
+                header.pendingAudioSeconds = nil
+                if let bytesPerSecond = uint32(body, at: 8), bytesPerSecond > 0 {
+                    header.audioStreams.append((seconds, bytesPerSecond))
+                }
             } else if id == "strh", header.secondsPerFrame == nil, fourCC(body, at: 0) == "vids",
                       let scale = uint32(body, at: 20), let rate = uint32(body, at: 24), rate > 0 {
                 header.secondsPerFrame = Double(scale) / Double(rate)

@@ -108,8 +108,17 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   runs kept every frame; the other two ended at 8.5 s and 9.2 s of 10 and were refused as cut short, on a busy
   Mac, and a further run was saved with 240 of 250 frames, inside the margin. At 4x most of the picture was
   lost. On an iPhone 11 Pro three runs kept all 250.
-- **An AVI whose sound outlasts its picture fails verification** (same device; 10 s of video, 14 s of PCM):
-  "duration expected 10.000s but got 11.179s".
+- **The FFmpeg decode path can hang on a source with sound** (MPEG-4 Visual AVI with PCM; present before
+  2026-11-28). Both writer inputs stay not ready and the video and audio decode threads wait for them for
+  good, so the conversion never ends. In the simulator, unmodified code hung with sound 4 s and 20 s longer
+  than the picture and with picture 20 s longer than the sound, and saved one equal-length file that another
+  build hung on. On an iPhone 11 Pro the equal-length file and the longer-picture one never finished, and the
+  4 s one saved twice. Finishing the video input as soon as its decode ends did not cure it. Neither append
+  loop looks at the writer's status, which is the first thing to check.
+- **Sound far longer than the picture can fail with "cannot open"** (iPhone 11 Pro): an HuffYUV MKV with 20 s
+  more sound, after the VLC path completed. The matching AVI saved. Cause not looked into.
+- **A longer sound in an AVI**: the length now follows the sound. The VLC path's picture track ends about a
+  second before the sound does, and the player holds the last picture.
 - **PCM and ALAC audio in MOV.** The catalog lists them as implemented, but the hardware HEVC path takes the
   sized writer only for AAC and otherwise falls back to `AVAssetExportSession`, which gets no PCM/ALAC
   settings. Output validation does not look at the audio codec. Confirm on a device what comes out, then

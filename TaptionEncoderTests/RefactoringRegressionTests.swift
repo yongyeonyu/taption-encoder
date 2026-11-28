@@ -487,6 +487,34 @@ final class RefactoringRegressionTests: XCTestCase {
         XCTAssertEqual(plain.duration ?? 0, 1.0, accuracy: 0.05)
     }
 
+    /// An AVI's parsed length follows its picture. Sound that outlasts it was written past that length and the
+    /// output check rejected the file.
+    func testAVIDurationReachesTheEndOfLongerSound() throws {
+        func little(_ value: Int) -> Data { withUnsafeBytes(of: UInt32(value).littleEndian) { Data($0) } }
+        func chunk(_ id: String, _ body: Data) -> Data { Data(id.utf8) + little(body.count) + body }
+        /// 16-bit stereo PCM at 48 kHz, with `payload` bytes standing for the stored samples.
+        func aviFile(audioSeconds: Int, payload: Int) throws -> URL {
+            let streamHeader = Data("auds".utf8) + Data(count: 16)
+                + little(1) + little(48_000) + little(0) + little(audioSeconds * 48_000) + Data(count: 20)
+            let format = Data(count: 8) + little(192_000) + Data(count: 6)
+            let headerList = chunk("LIST", Data("hdrl".utf8)
+                + chunk("LIST", Data("strl".utf8) + chunk("strh", streamHeader) + chunk("strf", format)))
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).avi")
+            try chunk("RIFF", Data("AVI ".utf8) + headerList + chunk("JUNK", Data(count: payload))).write(to: url)
+            return url
+        }
+        let long = try aviFile(audioSeconds: 4, payload: 4 * 192_000)
+        let truncated = try aviFile(audioSeconds: 4, payload: 192_000)
+        defer { [long, truncated].forEach { try? FileManager.default.removeItem(at: $0) } }
+
+        XCTAssertEqual(AVIOpenDMLHeader.durationIncludingAudio(1, sourceURL: long), 4)
+        // Within the margin the picture's length stays.
+        XCTAssertEqual(AVIOpenDMLHeader.durationIncludingAudio(3.6, sourceURL: long), 3.6)
+        XCTAssertEqual(AVIOpenDMLHeader.durationIncludingAudio(5, sourceURL: long), 5)
+        XCTAssertNil(AVIOpenDMLHeader.durationIncludingAudio(nil, sourceURL: long))
+        XCTAssertEqual(AVIOpenDMLHeader.durationIncludingAudio(1, sourceURL: truncated), 1)
+    }
+
     func testBridgeProgressGateOnlyMovesForward() {
         let gate = SW_MonotonicFractionGate()
         XCTAssertEqual(gate.advance(to: 0.2), 0.2)

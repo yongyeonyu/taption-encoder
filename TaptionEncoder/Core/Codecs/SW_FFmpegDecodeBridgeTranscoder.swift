@@ -681,7 +681,10 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
         try audioContext?.finishAudioInput()
         if let sessionEndTime = SW_FFmpegDecodeBridgeWriterMetadata.sessionEndTime(
             videoDurationSeconds: probe.durationSeconds,
-            audioDurationSeconds: audioProbe?.durationSeconds
+            // FFmpeg reports an AVI's sound as long as its picture, and ending the session there cut off the rest.
+            audioDurationSeconds: audioProbe.flatMap {
+                AVIOpenDMLHeader.durationIncludingAudio($0.durationSeconds, sourceURL: commandPlan.sourceURL)
+            }
         ) {
             writer.endSession(atSourceTime: sessionEndTime)
         }
