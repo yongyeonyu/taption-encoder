@@ -1931,6 +1931,73 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(filter.latestNewPictureMilliseconds, 9_967)
     }
 
+    func testAProgramStreamImportKeepsItsSoundAndLength() async throws {
+        // 0.4 s of 64x48 MPEG-2 with MP2 sound, made by ffmpeg and raw-deflated.
+        let packed = [
+            "Y2Bg3KXIwMjAuHBWKQMD424GHiCDRfH/gwfPDhxQAIo8YLzzHwoMGZirNwoyMMdPBIpvZmEwUP7//4EEkL1VpAtoBBAw7mDgYHBg",
+            "AHH4//8AyfT//+zYAGQwCkcFTRTX9HKJWaopWDRliQtQjAmLGDMWMQaG8P+/QYZsbZSHmiZUUgAyAEIxQygGhunEKbtOlDJGceKU",
+            "Eec2RuLcxkic25iIcxsTUW47wPhLkYG5ZOn/vyJHglOUdP4cTS36J3tMNvXi+6ob20w/x33fvjo53vTNq8pMLdcszrWrN8ebt1hq",
+            "7NBvtHmgfjoxb7Mkj882oVczn5zOThQ2qV4zTdsogFFvr+9ki5Zln9jmnlNU4OZre7WUB2x+hpLWipMVp31NVNsXnzzN9elIufsi",
+            "HeMw5jUXe3ZwVFxW+Ob2wvvGlQkteYtZy37OKl0j4PVp2fPtu5axO0dzGn3OY29rbI5Y8vGE1zWGj+abmGXC1epmFRS88Frl7cCA",
+            "ZP5xX+FnVzo+zfHlK1Rs4q/aoffZ5FvYlyv8rbeC3V5qcLamRXuvfcjnbee3bvM5ppplC3edSTE0KVgH8kOS15Kzcq9Vuy4sZRB6",
+            "feWm7SOh2Sekyt0UGRhQ3A/y05sbiy9Mk+tX19E+LXhXrmPD2Qi+zW5GDxQf+zTflF6onxzkJLirR/T2s8xrGxy1T82ed+/VDFne",
+            "HJXTZ3fISbHxJk0+rqgdwXzk3gmewpiZv9Dcr3nw8EKtlbr+s4OUTxWaWB5p47B99WD3mcs3oy8H2Iln+kovWaAmOjNXb3uLpc5P",
+            "q13nLTg/zWp7bTjhyMVDu1elT9bt1JoMjgqnKQze64NTvnc4oLqfK18h865ESwM8/m8+1bGS3pzU7xRRZTNnw3od95IqpcOmCVZn",
+            "JU43tPca8afktezt9eRwe2UQnj9zedRBlvVaedXVqxJKTDdM1jd7UJEhYdrlL9OyNoFfGM0r1gqGR4vSXy5n52tZtWSrXa5Hv+aR",
+            "C8+FJBS+r256b+yfmu/r8CN2qUnepIYZYalbdt0TeLL5yavXwLR1Kkt6zTFnYXeudyvn+WxTWeVz8d2miLVcAWhRAUprU/MUNfc0",
+            "Li9JEmLY8CLvbJctZ+KLT0WH9myUvfiim+dqw2uTZD0mOZMTthN3CX0zVVGUXnEwdl/a3GwWoT0rd759t7LxwrVDPntuNz5ckHBN",
+            "kwHV/TZFQlubZHzfNBwXPTl/2RwZK6FVk6783Kpks1zYeY5HQvO9ddx7ztpO3WvK/LBsysVdXkyJkdMuva5wnnR+8uo1nxvma64A",
+            "ZRFfGe1dyyqNbkxaaYwWFey7TiZtkXRg2fXVLHQHOMtc7PBgOrxwt5nGF7JyCVr46yEyDUchaqYJfsYALv+Z4ydDyv8DjO8UGVj1",
+            "XMnJPA2o3pJEykup4LwUBstL5GWeBlRvSQDzkqo0cl5ShOWlTLIyD1qyAuWlg9rIeckRnJdSozu8oJmHtByDlqxaQBmoeyUoA03J",
+            "Z0PKQO0C1cg5ZiMkxwiAc8yqQ+Ac44Ilx7w4gOp+UAbK6AZnIJZ1yBmILQApx4DinGESMM6blpKQeaBWpSiphOwMed5uVB5RNqXk",
+            "NDCuDnLtXZVXVbh0yY5rh7w+ZJm3NTYtmpxpqR3BLVGquPFoYfyyShMroXneottDOj5uZJm+CVTBeLxdnA2sYDyKzZgdF8Z8X5st",
+            "HG8CdNc+xiT+/6OAtgAA"
+        ].joined()
+        let compressed = try XCTUnwrap(Data(base64Encoded: packed))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("sound-\(UUID().uuidString).mpg")
+        try ((compressed as NSData).decompressed(using: .zlib) as Data).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        XCTAssertTrue(MPEGProgramStreamAudio.isPresent(in: url))
+        let asset = try await AVFoundationMediaInspector().inspectVideo(at: url)
+        XCTAssertEqual(asset.audioTracks.count, 1)
+        XCTAssertEqual(asset.duration ?? 0, 0.4, accuracy: 0.1)
+    }
+
+    func testProgramStreamSoundTheProbeMissedIsNotDroppedSilently() throws {
+        func packet(_ streamID: UInt8, _ rest: [UInt8]) -> Data { Data([0, 0, 1, streamID] + rest) }
+        let privateHeader: [UInt8] = [0, 16, 0x81, 0x00, 0x02, 0xFF, 0xFF]
+        XCTAssertTrue(MPEGProgramStreamAudio.isPresent(in: packet(0xC0, [0, 4, 0, 0])))
+        XCTAssertTrue(MPEGProgramStreamAudio.isPresent(in: packet(0xBD, privateHeader + [0x80])))
+        XCTAssertTrue(MPEGProgramStreamAudio.isPresent(in: packet(0xBD, privateHeader + [0xA0])))
+        // A DVD subtitle shares the private stream; video and padding packets are not sound.
+        XCTAssertFalse(MPEGProgramStreamAudio.isPresent(in: packet(0xBD, privateHeader + [0x20])))
+        XCTAssertFalse(MPEGProgramStreamAudio.isPresent(in: packet(0xE0, [0, 4, 0x80, 0, 0])))
+        XCTAssertFalse(MPEGProgramStreamAudio.isPresent(in: packet(0xBE, [0, 2, 0xFF, 0xFF])))
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("missed-\(UUID().uuidString).mpg")
+        try packet(0xC0, [0, 4, 0, 0]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let asset = TaptionVideoAsset(
+            displayName: url.lastPathComponent,
+            location: TaptionVideoAssetLocation(kind: .file, url: url),
+            container: .mpegProgramStream,
+            duration: nil,
+            videoTrack: nil,
+            audioTracks: []
+        )
+        XCTAssertThrowsError(try SW_VLCMediaInspector.rejectUnreadProgramStreamAudio(of: asset))
+    }
+
+    func testASilentProgramStreamIsPlayedAtRealTime() {
+        XCTAssertEqual(
+            SW_AV1HEVCTranscoder.requestedDecoderPlaybackRate(
+                optimizationProfile: .performance, hasAudioOutput: false, isProgramStream: true
+            ),
+            1
+        )
+    }
+
     func testSoftwareAudioRefusesMoreThanTwoChannelsBeforeTheWriterInput() {
         func configuration(channels: Int) -> SW_AV1NativeAudioEncodingConfiguration {
             SW_AV1NativeAudioEncodingConfiguration(

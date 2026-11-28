@@ -6393,6 +6393,23 @@
         }
       }
     },
+    "The sound in this file could not be read, so it was not imported. Import it again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sound in this file could not be read, so it was not imported. Import it again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일의 소리를 읽지 못해 가져오지 않았습니다. 다시 가져와 보세요."
+          }
+        }
+      }
+    },
     "The sound of %@ could not be merged, so the merge was stopped instead of dropping it.": {
       "extractionState": "manual",
       "localizations": {

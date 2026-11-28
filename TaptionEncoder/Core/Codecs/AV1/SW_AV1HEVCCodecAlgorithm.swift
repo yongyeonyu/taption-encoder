@@ -466,9 +466,11 @@ extension SW_AV1HEVCTranscoder {
 
     static func requestedDecoderPlaybackRate(
         optimizationProfile: TaptionEncodingOptimizationProfile,
-        hasAudioOutput: Bool
+        hasAudioOutput: Bool,
+        isProgramStream: Bool = false
     ) -> Float {
-        hasAudioOutput ? 1 : optimizationProfile.softwareVideoOnlyDecoderPlaybackRate
+        // A silent program stream stopped delivering pictures part way through when played faster than real time.
+        hasAudioOutput || isProgramStream ? 1 : optimizationProfile.softwareVideoOnlyDecoderPlaybackRate
     }
 
     static func validate(
@@ -865,7 +867,8 @@ extension SW_AV1HEVCTranscoder {
         let profilePlaybackRate = configuration.optimizationProfile.softwareVideoOnlyDecoderPlaybackRate
         let requestedPlaybackRate = requestedDecoderPlaybackRate(
             optimizationProfile: configuration.optimizationProfile,
-            hasAudioOutput: audioContext != nil
+            hasAudioOutput: audioContext != nil,
+            isProgramStream: TaptionVideoContainer.inferred(from: sourceURL) == .mpegProgramStream
         )
         let playbackRateStatus = requestedPlaybackRate > 1
             ? libvlc_media_player_set_rate(player, requestedPlaybackRate)
@@ -1266,7 +1269,9 @@ extension SW_AV1HEVCTranscoder {
             libvlc_media_add_option(media, ":demux=avformat")
             libvlc_media_add_option(media, ":avformat-format=vc1")
         default:
-            break
+            if TaptionVideoContainer.inferred(from: sourceURL) == .mpegProgramStream {
+                libvlc_media_add_option(media, ":demux=avformat")
+            }
         }
         libvlc_media_add_option(media, ":no-sub-autodetect-file")
         libvlc_media_add_option(media, ":no-snapshot-preview")

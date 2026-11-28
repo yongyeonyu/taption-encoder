@@ -100,10 +100,10 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   copies, and, in a source with sound that AVFoundation cannot read (MKV, WebM), a decode that stops showing
   new pictures altogether. A source that holds still can come out one frame short. By code reading, a
   requested frame rate below the source's is not decimated on this path, and one above it comes out short.
-- **An MPEG-2 program stream lost its sound and was saved** (iPhone 11 Pro, a generated 10 s MPEG-2 + MP2
-  `.mpg`). The import ended with no audio track and an unknown duration, which points at the fallback asset after
-  a failed parse (not confirmed in a log); the output has no audio and 264 frames for 250. With no known
-  duration the cut-short check does not run either.
+- **A silent MPEG program stream can fail to convert** (simulator, generated file). Played at real time, 7 of 9
+  runs kept every frame; the other two ended at 8.5 s and 9.2 s of 10 and were refused as cut short, on a busy
+  Mac, and a further run was saved with 240 of 250 frames, inside the margin. At 4x most of the picture was
+  lost. On an iPhone 11 Pro three runs kept all 250.
 - **An AVI whose sound outlasts its picture fails verification** (same device; 10 s of video, 14 s of PCM):
   "duration expected 10.000s but got 11.179s".
 - **PCM and ALAC audio in MOV.** The catalog lists them as implemented, but the hardware HEVC path takes the

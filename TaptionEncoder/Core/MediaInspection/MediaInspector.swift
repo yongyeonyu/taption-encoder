@@ -562,6 +562,7 @@ struct SW_VLCMediaInspector: MediaInspecting {
             // A cancelled import fails the parse too, on either try. It has to end as cancelled.
             try Task.checkCancellation()
             if let fallbackAsset = fallbackAsset(for: url) {
+                try Self.rejectUnreadProgramStreamAudio(of: fallbackAsset)
                 return fallbackAsset
             }
             throw error
@@ -575,7 +576,7 @@ struct SW_VLCMediaInspector: MediaInspecting {
             .filter { $0.type == .audio }
             .map(makeAudioTrackInfo)
 
-        return TaptionVideoAsset(
+        let asset = TaptionVideoAsset(
             displayName: url.lastPathComponent,
             location: TaptionVideoAssetLocation(kind: .file, url: url),
             container: TaptionVideoContainer.inferred(from: url),
@@ -583,6 +584,26 @@ struct SW_VLCMediaInspector: MediaInspecting {
             videoTrack: videoTrack,
             audioTracks: audioTracks,
             fingerprint: fingerprint(for: url)
+        )
+        try Self.rejectUnreadProgramStreamAudio(of: asset)
+        return asset
+    }
+
+    /// A program stream that holds sound the probe did not report would convert without it, and the output check
+    /// would pass.
+    static func rejectUnreadProgramStreamAudio(of asset: TaptionVideoAsset) throws {
+        guard asset.container == .mpegProgramStream,
+              asset.audioTracks.isEmpty,
+              let url = asset.location.url,
+              MPEGProgramStreamAudio.isPresent(in: url) else {
+            return
+        }
+        throw NSError(
+            domain: "TaptionEncoder",
+            code: -121,
+            userInfo: [
+                NSLocalizedDescriptionKey: String(localized: "The sound in this file could not be read, so it was not imported. Import it again.")
+            ]
         )
     }
 
@@ -652,7 +673,9 @@ struct SW_VLCMediaInspector: MediaInspecting {
 
     private func configureParseOptions(on media: Media, sourceURL: URL) {
         let fileExtension = sourceURL.pathExtension.lowercased()
-        if ["avi", "mov", "qt", "h261"].contains(fileExtension) {
+        // libvlc's own program stream demuxer reports no tracks and no length when parsing.
+        if ["avi", "mov", "qt", "h261"].contains(fileExtension)
+            || TaptionVideoContainer.inferred(from: sourceURL) == .mpegProgramStream {
             media.addOption(":demux=avformat")
         }
         if fileExtension == "h261" {
@@ -1122,6 +1145,44 @@ struct SW_VLCMediaInspector: MediaInspecting {
             color: TaptionColorDescription(),
             rotationDegrees: 0
         )
+    }
+}
+
+/// Looks for audio packets at the head of an MPEG program stream.
+enum MPEGProgramStreamAudio {
+    static func isPresent(in url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else {
+            return false
+        }
+        defer { try? handle.close() }
+        return isPresent(in: handle.readData(ofLength: 4 * 1_024 * 1_024))
+    }
+
+    /// MPEG audio has stream ids of its own (0xC0-0xDF), which compressed video cannot contain after a start code.
+    /// AC-3, DTS and PCM travel in private stream 1 (0xBD), shared with DVD subtitles, so its substream id decides.
+    static func isPresent(in data: Data) -> Bool {
+        let bytes = [UInt8](data)
+        var index = 0
+        while index + 3 < bytes.count {
+            guard bytes[index] == 0, bytes[index + 1] == 0, bytes[index + 2] == 1 else {
+                index += 1
+                continue
+            }
+            let streamID = bytes[index + 3]
+            if (0xC0...0xDF).contains(streamID) {
+                return true
+            }
+            // Start code, two length bytes, two flag bytes, the header length, the header, then the substream id.
+            if streamID == 0xBD, index + 8 < bytes.count, bytes[index + 6] & 0xC0 == 0x80 {
+                let substream = index + 9 + Int(bytes[index + 8])
+                if substream < bytes.count,
+                   (0x80...0x8F).contains(bytes[substream]) || (0xA0...0xA7).contains(bytes[substream]) {
+                    return true
+                }
+            }
+            index += 3
+        }
+        return false
     }
 }
 
