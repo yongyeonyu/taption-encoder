@@ -410,6 +410,29 @@ enum SW_FrameTiming {
         let twoSecondsOfFrames = seconds.isFinite && seconds > 0 ? Int((2.0 / seconds).rounded()) : 60
         return max(twoSecondsOfFrames, max(decodedFrameCount, 0) / 10)
     }
+
+    /// Whether the written picture ends clearly before the source's does. A decoder that falls behind the playback
+    /// clock loses frames, and with a full-length sound track the file's own duration does not show it. The margin
+    /// leaves room for a probed length or frame rate that is a little off.
+    static func isVideoCutShort(writtenSeconds: Double, sourceSeconds: Double) -> Bool {
+        guard sourceSeconds.isFinite, sourceSeconds > 0 else { return false }
+        return writtenSeconds < sourceSeconds - max(0.5, sourceSeconds * 0.05)
+    }
+
+    /// How long the source's picture is. The container's duration is that of its longest track, so a readable video
+    /// track that is shorter wins. Without one, sound may outlast the picture, so a source with sound is only taken
+    /// to reach as far as the last new picture that was shown.
+    static func sourceVideoSeconds(
+        containerSeconds: Double,
+        videoTrackSeconds: Double?,
+        sourceHasAudio: Bool,
+        latestNewPictureEndSeconds: Double
+    ) -> Double {
+        if let videoTrackSeconds, videoTrackSeconds.isFinite, videoTrackSeconds > 0 {
+            return min(containerSeconds, videoTrackSeconds)
+        }
+        return sourceHasAudio ? min(containerSeconds, latestNewPictureEndSeconds) : containerSeconds
+    }
 }
 
 /// Decides how many output frames one picture from libvlc's video output is worth.
@@ -428,6 +451,8 @@ struct SW_VLCRepeatedPictureFilter {
     private let frameDurationSeconds: Double
     private var firstShownMilliseconds: Int64 = 0
     private var framesOfCurrentPicture = 0
+    /// The latest playback time at which a new picture appeared: how far into the source the picture reached.
+    private(set) var latestNewPictureMilliseconds: Int64 = 0
 
     init(frameDurationSeconds: Double) {
         self.frameDurationSeconds = frameDurationSeconds.isFinite && frameDurationSeconds > 0
@@ -438,6 +463,7 @@ struct SW_VLCRepeatedPictureFilter {
     mutating func frameCount(isSamePictureAsBefore: Bool, mediaTimeMilliseconds: Int64) -> Int {
         guard isSamePictureAsBefore, framesOfCurrentPicture > 0 else {
             firstShownMilliseconds = max(mediaTimeMilliseconds, 0)
+            latestNewPictureMilliseconds = max(latestNewPictureMilliseconds, firstShownMilliseconds)
             framesOfCurrentPicture = 1
             return 1
         }
@@ -588,6 +614,12 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
         stateLock.lock()
         defer { stateLock.unlock() }
         return pendingError
+    }
+
+    nonisolated var latestNewPictureSeconds: Double {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return Double(repeatedPictureFilter.latestNewPictureMilliseconds) / 1000
     }
 
     nonisolated func metricsSnapshot() -> (

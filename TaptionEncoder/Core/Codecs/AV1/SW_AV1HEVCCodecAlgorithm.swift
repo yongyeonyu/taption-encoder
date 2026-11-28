@@ -20,6 +20,7 @@ struct SW_AV1HEVCTranscodeConfiguration {
     let expectedFrameCount: Int
     let limitsToExpectedFrameCount: Bool
     let allowsLegacyFrameHoldToPreserveDuration: Bool
+    let sourceHasAudio: Bool
     let duration: CMTime
     let outputURL: URL
     let outputFileType: AVFileType
@@ -82,6 +83,7 @@ struct SW_AV1HEVCTranscodeConfiguration {
             expectedFrameCount: expectedFrameCount,
             limitsToExpectedFrameCount: hasKnownDuration,
             allowsLegacyFrameHoldToPreserveDuration: allowsLegacyFrameHoldToPreserveDuration,
+            sourceHasAudio: !asset.audioTracks.isEmpty,
             duration: duration,
             outputURL: outputURL,
             outputFileType: avFileType(for: options.outputPolicy.container),
@@ -1038,6 +1040,14 @@ extension SW_AV1HEVCTranscoder {
         let finishDuration = Date().timeIntervalSince(finishStartedAt)
         let videoMetrics = context.metricsSnapshot()
         let audioMetrics = audioContext?.metricsSnapshot()
+        if configuration.limitsToExpectedFrameCount {
+            try await rejectCutShortVideo(
+                sourceURL: sourceURL,
+                configuration: configuration,
+                writtenFrameCount: videoMetrics.frameCount,
+                latestNewPictureSeconds: context.latestNewPictureSeconds
+            )
+        }
         AppLogger.info(
             "Software \(sourceCodecLabel) transcode pipeline completed",
             category: .encoding,
@@ -1062,6 +1072,65 @@ extension SW_AV1HEVCTranscoder {
             totalDurationMilliseconds: TaptionEncodingPerformanceTrace.milliseconds(
                 Date().timeIntervalSince(pipelineStartedAt)
             )
+        )
+    }
+
+    /// Fails the conversion, and removes the file, when the picture is missing its end or much of its middle.
+    private static func rejectCutShortVideo(
+        sourceURL: URL,
+        configuration: SW_AV1HEVCTranscodeConfiguration,
+        writtenFrameCount: Int,
+        latestNewPictureSeconds: Double
+    ) async throws {
+        var videoTrackSeconds: Double?
+        do {
+            let tracks = try await AVURLAsset(url: sourceURL).loadTracks(withMediaType: .video)
+            if let track = tracks.first {
+                videoTrackSeconds = AVIOpenDMLHeader.correctedDuration(
+                    try await track.load(.timeRange).duration.seconds,
+                    sourceURL: sourceURL
+                )
+            }
+        } catch {
+            // AVFoundation cannot open most containers on this path.
+            AppLogger.info(
+                "Source video track length unavailable",
+                category: .encoding,
+                metadata: ["source": sourceURL.lastPathComponent, "error": error.localizedDescription]
+            )
+        }
+        try throwIfCancelled()
+
+        let sourceSeconds = SW_FrameTiming.sourceVideoSeconds(
+            containerSeconds: configuration.duration.seconds,
+            videoTrackSeconds: videoTrackSeconds,
+            sourceHasAudio: configuration.sourceHasAudio,
+            latestNewPictureEndSeconds: latestNewPictureSeconds + configuration.sourceFrameDurationSeconds
+        )
+        let writtenSeconds = Double(writtenFrameCount) * configuration.frameDuration.seconds
+        guard SW_FrameTiming.isVideoCutShort(writtenSeconds: writtenSeconds, sourceSeconds: sourceSeconds) else {
+            return
+        }
+
+        let written = String(format: "%.1f", writtenSeconds)
+        let expected = String(format: "%.1f", sourceSeconds)
+        AppLogger.error(
+            "Software video came out shorter than its source",
+            category: .encoding,
+            metadata: [
+                "source": sourceURL.lastPathComponent,
+                "frames": "\(writtenFrameCount)",
+                "writtenSeconds": written,
+                "sourceSeconds": expected
+            ]
+        )
+        try? FileManager.default.removeItem(at: configuration.outputURL)
+        throw NSError(
+            domain: "TaptionEncoder",
+            code: -120,
+            userInfo: [
+                NSLocalizedDescriptionKey: String(localized: "Only \(written) of \(expected) seconds of video were converted, so the file was not saved. Convert it again. If it keeps failing, this device cannot convert this video completely yet.")
+            ]
         )
     }
 

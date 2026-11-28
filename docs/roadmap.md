@@ -92,12 +92,20 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   of the track was written), and WMA and E-AC-3 in AVI produced no samples or no audio. Output verification
   checks that an audio track exists, not how long it is. The Apple reader/writer path has the same missing
   channel layout (`HW_AppleHEVCCodecAlgorithm.swift`) and was not tested with multichannel audio.
-- **Short output reported as success on the VLC video path** (simulator, generated files). When decoding
-  or writing cannot keep up with the playback clock (1920×1080 and 3840×2160 HuffYUV there, and some
-  video-only runs), the conversion ends after a few seconds of picture. It happened before and after the
-  repeated-picture filter; not checked on a device. Output verification does not catch it. A source that
-  holds still can also come out one frame short, and by code reading a requested frame rate below the
-  source's is not decimated on this path.
+- **The VLC video path cannot keep up with some sources.** It takes pictures at the playback clock (video-only
+  runs at 4x), so a slow decode loses frames: on an iPhone 11 Pro a 4K 60 fps HuffYUV with sound kept 470 of
+  600 frames and a silent 4K 30 fps one 98 of 300. Such a conversion now fails instead of being saved, when
+  the picture ends more than 0.5 s or 5% early. Making it complete needs a decode that does not follow the
+  clock (the FFmpeg decode bridge, if it takes these codecs). Not caught: frames lost and made up by repeated
+  copies, and, in a source with sound that AVFoundation cannot read (MKV, WebM), a decode that stops showing
+  new pictures altogether. A source that holds still can come out one frame short. By code reading, a
+  requested frame rate below the source's is not decimated on this path, and one above it comes out short.
+- **An MPEG-2 program stream lost its sound and was saved** (iPhone 11 Pro, a generated 10 s MPEG-2 + MP2
+  `.mpg`). The import ended with no audio track and an unknown duration, which points at the fallback asset after
+  a failed parse (not confirmed in a log); the output has no audio and 264 frames for 250. With no known
+  duration the cut-short check does not run either.
+- **An AVI whose sound outlasts its picture fails verification** (same device; 10 s of video, 14 s of PCM):
+  "duration expected 10.000s but got 11.179s".
 - **PCM and ALAC audio in MOV.** The catalog lists them as implemented, but the hardware HEVC path takes the
   sized writer only for AAC and otherwise falls back to `AVAssetExportSession`, which gets no PCM/ALAC
   settings. Output validation does not look at the audio codec. Confirm on a device what comes out, then

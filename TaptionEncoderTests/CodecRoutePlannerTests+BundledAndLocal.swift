@@ -1890,6 +1890,47 @@ extension CodecRoutePlannerTests {
         }
     }
 
+    func testAVideoThatEndsBeforeItsSourceIsCutShort() {
+        // 470 of 600 frames of a 60 fps source and 98 of 300 at 30 fps, both measured on an iPhone 11 Pro.
+        XCTAssertTrue(SW_FrameTiming.isVideoCutShort(writtenSeconds: 470.0 / 60, sourceSeconds: 10))
+        XCTAssertTrue(SW_FrameTiming.isVideoCutShort(writtenSeconds: 98.0 / 30, sourceSeconds: 10))
+        XCTAssertFalse(SW_FrameTiming.isVideoCutShort(writtenSeconds: 299.0 / 30, sourceSeconds: 10))
+        // Short clips keep half a second of room, long ones five percent.
+        XCTAssertFalse(SW_FrameTiming.isVideoCutShort(writtenSeconds: 2.5, sourceSeconds: 3))
+        XCTAssertTrue(SW_FrameTiming.isVideoCutShort(writtenSeconds: 2.4, sourceSeconds: 3))
+        XCTAssertFalse(SW_FrameTiming.isVideoCutShort(writtenSeconds: 571, sourceSeconds: 600))
+        XCTAssertTrue(SW_FrameTiming.isVideoCutShort(writtenSeconds: 569, sourceSeconds: 600))
+        XCTAssertFalse(SW_FrameTiming.isVideoCutShort(writtenSeconds: 0, sourceSeconds: 0))
+    }
+
+    func testSoundLongerThanThePictureDoesNotMakeTheVideoLookCutShort() {
+        func seconds(container: Double = 14, track: Double?, audio: Bool = true, lastPicture: Double = 10) -> Double {
+            SW_FrameTiming.sourceVideoSeconds(
+                containerSeconds: container,
+                videoTrackSeconds: track,
+                sourceHasAudio: audio,
+                latestNewPictureEndSeconds: lastPicture
+            )
+        }
+        XCTAssertEqual(seconds(track: 10), 10)
+        XCTAssertEqual(seconds(container: 10, track: 12), 10)
+        // No readable video track: sound may outlast the picture, so the last new picture is the evidence.
+        XCTAssertEqual(seconds(track: nil), 10)
+        XCTAssertEqual(seconds(track: .nan), 10)
+        XCTAssertEqual(seconds(container: 10, track: nil, lastPicture: 10.04), 10)
+        // Without sound the container is as long as the picture, however early the pictures stopped.
+        XCTAssertEqual(seconds(container: 10, track: nil, audio: false, lastPicture: 3.3), 10)
+    }
+
+    func testRepeatedPictureFilterRemembersHowFarNewPicturesReached() {
+        var filter = SW_VLCRepeatedPictureFilter(frameDurationSeconds: 1.0 / 30.0)
+        _ = filter.frameCount(isSamePictureAsBefore: false, mediaTimeMilliseconds: 1_000)
+        _ = filter.frameCount(isSamePictureAsBefore: false, mediaTimeMilliseconds: 9_967)
+        _ = filter.frameCount(isSamePictureAsBefore: true, mediaTimeMilliseconds: 10_400)
+        _ = filter.frameCount(isSamePictureAsBefore: false, mediaTimeMilliseconds: -1)
+        XCTAssertEqual(filter.latestNewPictureMilliseconds, 9_967)
+    }
+
     func testSoftwareAudioRefusesMoreThanTwoChannelsBeforeTheWriterInput() {
         func configuration(channels: Int) -> SW_AV1NativeAudioEncodingConfiguration {
             SW_AV1NativeAudioEncodingConfiguration(

@@ -4115,6 +4115,23 @@
         }
       }
     },
+    "Only %@ of %@ seconds of video were converted, so the file was not saved. Convert it again. If it keeps failing, this device cannot convert this video completely yet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only %1$@ of %2$@ seconds of video were converted, so the file was not saved. Convert it again. If it keeps failing, this device cannot convert this video completely yet."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "영상 %2$@초 중 %1$@초만 변환되어 저장하지 않았습니다. 다시 변환해 보세요. 계속 실패하면 이 기기에서는 아직 이 영상을 끝까지 변환할 수 없습니다."
+          }
+        }
+      }
+    },
     "Open Folder": {
       "extractionState": "manual",
       "localizations": {
