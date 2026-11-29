@@ -2,36 +2,19 @@
 
 Only unfinished work lives here. When something is done it is deleted from this file, and anything
 lasting goes into [`development.md`](development.md), [`release.md`](release.md) or
-[`design-system.md`](design-system.md). Last reviewed 2026-11-23, against version 1.1.16 (build 68, **submitted for review by the owner
-2026-11-23**; 1.1.15 shows Ready for Distribution in App Store Connect). The §1 rows below were written for the
-1.1.15 review and have not been re-checked.
+[`design-system.md`](design-system.md). Last reviewed 2026-11-29. Version 1.1.16 (build 68) is on sale and
+the four in-app purchases are approved (read-only App Store Connect check, 2026-11-28).
 
 ---
 
-## 1. Waiting on the 1.1.15 review
+## 1. Before the next release
 
-The owner submitted 1.1.15 (build 67) with the four in-app purchases in the web UI (the API cannot add them to a
-submission). These are the owner's to do or decide; nothing here is for an AI session to do unasked.
+Commits after build 68 (`d978055`) are not released.
 
 | # | What | Notes |
 |---|---|---|
-| 1 | **Business registration** | The certificate was uploaded to App Store Connect on 2026-11-18; Apple's review has to finish. The app name stays **BOKKI Encoder** and the bundle id stays `com.taption.encoder` (both decided 2026-11-18; the id cannot change on a record already for sale) |
-| 2 | **Paid Applications agreement** | Needs #1 to be approved; check that it shows Active under Agreements, Tax and Banking. The four in-app purchases cannot be sold without it |
-| 3 | **Real-device check of build 67** | List in §2. The store sheet and its KRW prices were checked on the iPhone 11 Pro; the sandbox purchase, restore and refund checks are open |
-| 4 | **Review outcome** | Version, build 67 and `stars.30/.120/.300` + `unlock.lifetime` are all `WAITING_FOR_REVIEW` (checked 2026-11-19). Prices: the 120 pack is ₩3,300 ("Save 25%"), the 300 pack about ₩7,700 ("Save 30%"); the label is computed from real storefront prices. Release is automatic after approval. The old `stars.10/.50/.100` products were deleted on 2026-11-18; the website privacy and support pages were updated and deployed the same day. The copyright line is `© 2026 BOKKIYAW`; the App Privacy label is published |
-
-### Seller name stays the owner's
-
-Decided 2026-11-18: the owner is a sole proprietor, so Apple keeps the account as an individual one and the
-App Store seller name stays the owner's legal personal name. A company name as seller needs an organization
-account (a legal entity with a D-U-N-S number), which does not apply. No account conversion, app transfer or
-team-id change is planned; the team id in the project and the API key stay as they are. What does carry
-the BOKKIYAW brand is the copyright line (`© 2026 BOKKIYAW`), the metadata and the homepage.
-
-### Brand
-
-The name does not change, so the screenshots, header creative and What's New stay as they are. The homepage
-pages (a separate repository; the support address is `bokki@bokkiyaw.com`) should carry the same brand.
+| 1 | **Real-device check** | A Release build, for the T1 changes since build 68 (`development.md` §4). The conversion checks run on the iPhone 11 Pro on 2026-11-28/29 used builds with `DEBUG` on. The open list is in §2; the sandbox purchase, restore and refund checks, open since build 67, are part of it |
+| 2 | **Paid Applications agreement** (owner) | Noted as active on 2026-11-18, while this file still listed the business registration review as pending on 2026-11-19. Neither has been re-checked: look under Business in App Store Connect |
 
 ---
 
@@ -47,7 +30,7 @@ Still to check on a device (simulator and unit tests only so far):
   - converting a 29.97 fps source while changing resolution (the iPhone camera cannot record one);
   - a portrait 3GP with rotation and an HDR source whose VLC probe fails.
 - **Purchases** (needs a sandbox tester in Settings → Developer)
-  - a sandbox purchase of each pack; a refund Apple grants removes only the refunded pack's unused Stars (no in-app request). Build 67 also scans `Transaction.all` at launch, so check that a pack refunded while the app was closed is taken back on the next launch (only the replay logic is unit tested);
+  - a sandbox purchase of each pack; a refund Apple grants removes only the refunded pack's unused Stars (no in-app request). Since build 67 the app also scans `Transaction.all` at launch, so check that a pack refunded while the app was closed is taken back on the next launch (only the replay logic is unit tested);
   - Restore Purchases brings back Unlimited, and a refunded Unlimited turns ads back on.
 - **Home**
   - after a batch finishes, its rows still play and swipe away; the last one empties Home;
@@ -154,7 +137,7 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 
 ## 5. App Store assets
 
-None of this blocks the 1.1.15 submission; it can be done at any time.
+None of this blocks a submission; it can be done at any time.
 
 - iPad **landscape** screenshots were not captured; the iPad sets hold six portrait images only.
 - **Next update: redo the iPhone Duo screenshots.** The Duo set exists only for en-US and ko, holds two

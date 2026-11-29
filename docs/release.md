@@ -187,6 +187,22 @@ The app is free with ads and Stars (the currency a conversion costs).
   in-app purchases are submitted **together with an app version**. The review notes say where the Store
   sheet and Restore Purchases are.
 - Selling requires the Paid Applications agreement, which depends on the owner's business registration.
+- The API cannot add first-time in-app purchases to a submission; the owner does that in the web UI.
+- The earlier `stars.10`, `.50` and `.100` products were deleted on 2026-11-18. Their ids cannot be reused.
+- The "Save N%" label in the Store is computed from the real storefront prices, so it can differ from the
+  US figures above (in KRW the 120 pack showed 25% and the 300 pack 30%).
+
+### Name, seller and brand
+
+Decided by the owner on 2026-11-18.
+
+- The app name stays **BOKKI Encoder** and the bundle id stays `com.taption.encoder` (an id cannot change on
+  a record already for sale).
+- The owner is a sole proprietor, so the Apple account stays individual and the App Store seller name is the
+  owner's legal personal name. A company as seller needs an organization account (a legal entity with a
+  D-U-N-S number). No account conversion, app transfer or team-id change is planned.
+- The BOKKIYAW brand is carried by the copyright line (`© 2026 BOKKIYAW`), the metadata and the homepage (a
+  separate repository; the support address is `bokki@bokkiyaw.com`).
 
 ---
 
