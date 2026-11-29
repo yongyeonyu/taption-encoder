@@ -13,7 +13,7 @@ Commits after build 68 (`d978055`) are not released.
 
 | # | What | Notes |
 |---|---|---|
-| 1 | **Real-device check** | A Release build, for the T1 changes since build 68 (`development.md` §4). The conversion checks run on the iPhone 11 Pro on 2026-11-28/29 used builds with `DEBUG` on. The open list is in §2; the sandbox purchase, restore and refund checks, open since build 67, are part of it |
+| 1 | **Real-device check** | A Release build, for the T1 changes since build 68 (`development.md` §4). Done on an iPhone 11 Pro on 2026-11-29 with a Release build of `main`, one run each, generated files: MPEG-4 AVI and HuffYUV MKV with sound 4 s longer than the picture, an MPG with sound, and a silent 4K 30 fps HuffYUV AVI (cut short at first, saved whole on the 1x retry) all saved with every frame, and those with sound kept it to the end. The other T1 changes were not exercised there. The open list is in §2; the sandbox purchase, restore and refund checks, open since build 67, are part of it |
 | 2 | **Paid Applications agreement** (owner) | Noted as active on 2026-11-18, while this file still listed the business registration review as pending on 2026-11-19. Neither has been re-checked: look under Business in App Store Connect |
 
 ---
@@ -116,6 +116,12 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 **Preview and save** (T2)
 
 - Preview start-up delay needs an on-device measurement.
+- **Open Saved Folder** opens the Files app through the undocumented `shareddocuments:` scheme (a `file:` URL
+  of a folder was refused on the iPhone 11 Pro). Confirmed there once for a folder inside the app's
+  Documents. In the simulator, opening it while the Files app was not running could show the last viewed
+  place instead. Folders from other file providers were not tried.
+- **Pending-save cards show English text** in Korean: `Pending Save`, `Saving`, `Watch Ad to Save` and their
+  detail lines are plain strings in one card builder of `HomeViewModel.swift` (seen on the iPhone 11 Pro).
 
 **Code health**
 
