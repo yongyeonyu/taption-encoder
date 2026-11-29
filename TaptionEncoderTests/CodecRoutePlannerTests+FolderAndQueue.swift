@@ -2026,6 +2026,17 @@ extension CodecRoutePlannerTests {
     }
 
     @MainActor
+    func testSavedFolderOpensInTheFilesApp() {
+        let folderURL = URL(fileURLWithPath: "/var/mobile/Documents/Taption Encoder Outputs/영상", isDirectory: true)
+
+        let filesAppURL = HomeViewModel.filesAppURL(forFolder: folderURL)
+
+        XCTAssertEqual(filesAppURL?.scheme, "shareddocuments")
+        XCTAssertEqual(filesAppURL?.path, folderURL.path)
+        XCTAssertNil(HomeViewModel.filesAppURL(forFolder: URL(string: "https://example.com/a")!))
+    }
+
+    @MainActor
     func testSavedFolderPromptWaitsForTheSessionEndAdToClose() async throws {
         let (viewModel, ads, directoryURL) = try await saveOneVideoBehindHeldAd()
         defer {

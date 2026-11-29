@@ -3458,6 +3458,17 @@ final class HomeViewModel: ObservableObject {
         objectWillChange.send()
     }
 
+    /// iOS refuses to open a `file:` URL of a folder. The Files app answers the same path under
+    /// `shareddocuments:`, a scheme Apple does not document.
+    static func filesAppURL(forFolder folderURL: URL) -> URL? {
+        guard folderURL.isFileURL,
+              var components = URLComponents(url: folderURL, resolvingAgainstBaseURL: true) else {
+            return nil
+        }
+        components.scheme = "shareddocuments"
+        return components.url
+    }
+
     func openSavedFolder(prompt: SavedFolderPrompt) {
         guard savedFolderPrompt?.id == prompt.id else {
             return
@@ -3471,11 +3482,15 @@ final class HomeViewModel: ObservableObject {
                 "file": prompt.fileName
             ]
         )
-        let didStartSecurityScope = prompt.folderURL.startAccessingSecurityScopedResource()
-        UIApplication.shared.open(prompt.folderURL, options: [:]) { success in
-            if didStartSecurityScope {
-                prompt.folderURL.stopAccessingSecurityScopedResource()
-            }
+        guard let filesAppURL = Self.filesAppURL(forFolder: prompt.folderURL) else {
+            AppLogger.warning(
+                "Saved folder open request failed",
+                category: .saving,
+                metadata: ["folder": prompt.folderURL.path]
+            )
+            return
+        }
+        UIApplication.shared.open(filesAppURL, options: [:]) { success in
             if success {
                 AppLogger.info(
                     "Saved folder open request accepted",
