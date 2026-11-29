@@ -4638,7 +4638,9 @@ final class HomeViewModel: ObservableObject {
         updateEncodingActivity(
             for: review,
             progress: completedProgress,
-            statusText: restorablePendingState.requiresRewardedAd ? "Ready to save" : "Saving"
+            statusText: restorablePendingState.requiresRewardedAd
+                ? String(localized: "Ready to save")
+                : String(localized: "Saving")
         )
         if restorablePendingState.requiresRewardedAd && folderBatch == nil {
             endEncodingActivity(statusText: String(localized: "Ready to save"), fractionCompleted: 1)
@@ -4948,7 +4950,7 @@ final class HomeViewModel: ObservableObject {
 
     private func pausePendingSaveForRewardedAd(_ job: PendingSaveJob) {
         var waitingJob = job
-        waitingJob.saveGateMessage = "Watch a rewarded ad to save this completed video."
+        waitingJob.saveGateMessage = String(localized: "Watch a rewarded ad to save this completed video.")
         updatePendingSaveJob(waitingJob)
         persistPendingSaveState(waitingJob.state)
         markCurrentSaveItem(
@@ -6445,17 +6447,18 @@ final class HomeViewModel: ObservableObject {
             let statusText: String
             let detailText: String
             if isSaving {
-                statusText = "Saving"
-                detailText = "Writing this video."
+                statusText = String(localized: "Saving")
+                detailText = String(localized: "Writing this video.")
             } else if job.state.requiresRewardedAd {
-                statusText = "Watch Ad to Save"
-                detailText = job.saveGateMessage ?? "Watch a rewarded ad to save this completed video."
+                statusText = String(localized: "Watch Ad to Save")
+                detailText = job.saveGateMessage
+                    ?? String(localized: "Watch a rewarded ad to save this completed video.")
             } else if isActive {
-                statusText = "Pending Save"
-                detailText = job.saveGateMessage ?? "Ready to save."
+                statusText = String(localized: "Pending Save")
+                detailText = job.saveGateMessage ?? String(localized: "Ready to save.")
             } else {
-                statusText = "Pending Save"
-                detailText = job.saveGateMessage ?? "Waiting to save."
+                statusText = String(localized: "Pending Save")
+                detailText = job.saveGateMessage ?? String(localized: "Waiting to save.")
             }
 
             return EncodingFileCardSnapshot(
@@ -6466,7 +6469,9 @@ final class HomeViewModel: ObservableObject {
                 videoInfo: nil,
                 statusText: statusText,
                 detailText: detailText,
-                progress: completedProgressSnapshot(label: isSaving ? "Saving" : "Pending Save"),
+                progress: completedProgressSnapshot(
+                    label: isSaving ? String(localized: "Saving") : String(localized: "Pending Save")
+                ),
                 isActive: isActive,
                 isSelected: isActive,
                 isEnabled: true
@@ -7158,7 +7163,7 @@ final class HomeViewModel: ObservableObject {
         updatedJob.state.saveDestinationWasChosen = true
         updatedJob.state.accessBookmarkData = nil
         updatedJob.state.finalOutputURL = internalOutputURL(for: job)
-        updatedJob.saveGateMessage = "Saving to Taption Encoder Outputs."
+        updatedJob.saveGateMessage = String(localized: "Saving to Taption Encoder Outputs.")
         pendingSaveAccessURLs[updatedJob.id] = TaptionEncoderStorageLocations.exportedVideosDirectoryURL
         AppLogger.info(
             "Pending save routed to in-app output folder",

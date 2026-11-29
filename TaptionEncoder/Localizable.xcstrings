@@ -4863,6 +4863,23 @@
         }
       }
     },
+    "Ready to save.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready to save."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장할 준비가 되었습니다."
+          }
+        }
+      }
+    },
     "Refresh Stars or watch an ad, then start again.": {
       "extractionState": "manual",
       "localizations": {
@@ -5335,6 +5352,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "저장을 계속할 수 있습니다."
+          }
+        }
+      }
+    },
+    "Saving to Taption Encoder Outputs.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving to Taption Encoder Outputs."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taption Encoder Outputs 폴더에 저장합니다."
           }
         }
       }
@@ -7141,6 +7175,23 @@
         }
       }
     },
+    "Waiting to save.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting to save."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장을 기다리는 중입니다."
+          }
+        }
+      }
+    },
     "Watch Ad (+1 Star)": {
       "extractionState": "manual",
       "localizations": {
@@ -7273,6 +7324,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "출력을 쓰는 중입니다."
+          }
+        }
+      }
+    },
+    "Writing this video.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing this video."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 영상을 저장하는 중입니다."
           }
         }
       }

@@ -61,6 +61,26 @@ final class LocalizationCatalogTests: XCTestCase {
         XCTAssertTrue(missing.isEmpty, "Missing from Localizable.xcstrings:\n" + missing.joined(separator: "\n"))
     }
 
+    /// A `String` handed to a card or the Live Activity is shown as it is, so SwiftUI never looks it
+    /// up in the catalog. Pending saves reached Korean users in English this way.
+    func testPendingSaveTextIsLocalized() throws {
+        let url = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeViewModel.swift")
+        let text = try String(contentsOf: url, encoding: .utf8)
+        let start = try XCTUnwrap(text.range(of: "func pendingSaveQueueCardSnapshots()"))
+        let end = try XCTUnwrap(text.range(of: "func enqueuePendingSaveJob(", range: start.upperBound..<text.endIndex))
+        let cardBuilder = String(text[start.lowerBound..<end.lowerBound])
+
+        let literal = try NSRegularExpression(pattern: #"(?<!localized: )"[A-Z][^"]*""#)
+        let plain = literal.matches(in: cardBuilder, range: NSRange(cardBuilder.startIndex..., in: cardBuilder))
+            .compactMap { Range($0.range, in: cardBuilder).map { String(cardBuilder[$0]) } }
+        XCTAssertEqual(plain, [], "Plain strings in the pending-save card")
+
+        let assignment = try NSRegularExpression(
+            pattern: #"(?:saveGateMessage = |statusText: restorablePendingState\.requiresRewardedAd \? )"[A-Z]"#
+        )
+        XCTAssertEqual(assignment.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text)), 0)
+    }
+
     /// `String(localized: "…")` calls in view models and error types. A key with an interpolation
     /// becomes `%@` / `%lld` in the catalog, so only plain literals are matched exactly; the
     /// interpolated ones are matched by their fixed text around the first placeholder.

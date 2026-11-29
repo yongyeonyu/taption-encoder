@@ -131,8 +131,10 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   of a folder was refused on the iPhone 11 Pro). Confirmed there once for a folder inside the app's
   Documents. In the simulator, opening it while the Files app was not running could show the last viewed
   place instead. Folders from other file providers were not tried.
-- **Pending-save cards show English text** in Korean: `Pending Save`, `Saving`, `Watch Ad to Save` and their
-  detail lines are plain strings in one card builder of `HomeViewModel.swift` (seen on the iPhone 11 Pro).
+- **Pending-save cards in Korean are not yet seen on screen.** Their status and detail lines were localized
+  on 2026-11-29 after English text showed on the iPhone 11 Pro; unit tests only so far. Still plain English:
+  the `Stopped` status of batch items stopped for battery (`batchWithRemainingItemsStopped` in
+  `HomeViewModel.swift`, found by reading the code).
 
 **Code health**
 
