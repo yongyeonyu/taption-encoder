@@ -131,10 +131,19 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   of a folder was refused on the iPhone 11 Pro). Confirmed there once for a folder inside the app's
   Documents. In the simulator, opening it while the Files app was not running could show the last viewed
   place instead. Folders from other file providers were not tried.
-- **Pending-save cards in Korean are not yet seen on screen.** Their status and detail lines were localized
-  on 2026-11-29 after English text showed on the iPhone 11 Pro; unit tests only so far. Still plain English:
-  the `Stopped` status of batch items stopped for battery (`batchWithRemainingItemsStopped` in
-  `HomeViewModel.swift`, found by reading the code).
+- **Pending-save cards in Korean: partly seen on screen.** Their status and detail lines were localized on
+  2026-11-29 after English text showed on the iPhone 11 Pro. The same day a simulator (iOS 27, 402×874 pt)
+  showed a restored card and the bottom panel in Korean, both waiting to save and, with
+  `requiresRewardedAd` edited by hand in `pending-saves.json`, waiting for an ad. Not seen: the detail
+  lines, the saving state, the Live Activity and a real device. Still plain English: the `Stopped` status of
+  batch items stopped for battery (`batchWithRemainingItemsStopped` in `HomeViewModel.swift`, found by
+  reading the code).
+- **The pending-save card cuts off its time row.** The row under the progress bar shows only its upper part,
+  in Korean and in English, on the same simulator with banner ads shown. Not fixed.
+- **The ad-gated pending state may be unreachable.** A search of the app sources found
+  `rewardedAdBeforeFinalSave` only where it is declared and compared, never assigned. In the hand-edited
+  state the bottom button was a disabled **Convert**; check whether the state can still occur (for example
+  from an older save) before fixing or removing it.
 
 **Code health**
 
