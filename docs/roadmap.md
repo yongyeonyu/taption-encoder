@@ -112,6 +112,19 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   would cancel the conversion, needs a device with the app in the background.
 - **A longer sound in an AVI**: the length now follows the sound. The VLC path's picture track ends about a
   second before the sound does, and the player holds the last picture.
+- **A second sound track can reject a good AVI conversion** (self-review of `6720661`, 2026-11-30, found by
+  reading, not reproduced). `durationIncludingAudio` takes the longest audio stream of the header, while a
+  conversion keeps one. With another stream more than the output check's tolerance longer than both the
+  picture and the kept one, the expected length would exceed the output's.
+- **An overstated AVI sound length is believed too easily** (same review, by reading). The claimed sound is
+  only checked against the size of the whole file, picture included, so a header that overstates it in a file
+  with video would raise the expected length and could reject a conversion that worked before. The unit
+  test's truncated case has no picture data.
+- **The FFmpeg path's wait loops do not look at the writer** (older than `4473680`, which removed the earlier
+  note of it; found by reading). The loops waiting for an input to become ready in
+  `SW_AV1HEVCTranscodePipeline.swift` end on Cancel or a pending error only. If a writer that failed (a full
+  disk, an encoder error) never became ready again, the conversion would not end or show the error. The
+  hardware path checks `writer.status` in its loops.
 - **PCM and ALAC audio in MOV.** The catalog lists them as implemented, but the hardware HEVC path takes the
   sized writer only for AAC and otherwise falls back to `AVAssetExportSession`, which gets no PCM/ALAC
   settings. Output validation does not look at the audio codec. Confirm on a device what comes out, then

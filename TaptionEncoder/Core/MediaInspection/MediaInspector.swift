@@ -629,7 +629,8 @@ struct SW_VLCMediaInspector: MediaInspecting {
         guard asset.container == .mpegProgramStream,
               asset.audioTracks.isEmpty,
               let url = asset.location.url,
-              MPEGProgramStreamAudio.isPresent(in: url) else {
+              // A head that cannot be read may hold sound, so it counts as sound.
+              (try? MPEGProgramStreamAudio.isPresent(in: url)) ?? true else {
             return
         }
         throw NSError(
@@ -751,7 +752,9 @@ struct SW_VLCMediaInspector: MediaInspecting {
             try? handle.close()
         }
 
-        let data = handle.readData(ofLength: 128 * 1024)
+        guard let data = try? handle.read(upToCount: 128 * 1024) else {
+            return nil
+        }
         let bytes = [UInt8](data)
         let signature = Array("theora".utf8)
         guard let signatureStart = bytes.indices.first(where: { index in
@@ -1184,16 +1187,11 @@ struct SW_VLCMediaInspector: MediaInspecting {
 
 /// Looks for audio packets at the head of an MPEG program stream.
 enum MPEGProgramStreamAudio {
-    static func isPresent(in url: URL) -> Bool {
-        guard let handle = try? FileHandle(forReadingFrom: url) else {
-            return false
-        }
+    static func isPresent(in url: URL) throws -> Bool {
+        let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         // `readData(ofLength:)` raises an exception Swift cannot catch when the read fails.
-        guard let head = try? handle.read(upToCount: 4 * 1_024 * 1_024) else {
-            return false
-        }
-        return isPresent(in: head)
+        return isPresent(in: try handle.read(upToCount: 4 * 1_024 * 1_024) ?? Data())
     }
 
     /// MPEG audio has stream ids of its own (0xC0-0xDF), which compressed video cannot contain after a start code.
@@ -1239,7 +1237,10 @@ private struct MPEGVideoSequenceHeaderParser {
         defer {
             try? handle.close()
         }
-        return parse(data: handle.readData(ofLength: 4 * 1_024 * 1_024))
+        guard let head = try? handle.read(upToCount: 4 * 1_024 * 1_024) else {
+            return nil
+        }
+        return parse(data: head)
     }
 
     private static func parse(data: Data) -> SequenceInfo? {

@@ -1958,7 +1958,7 @@ extension CodecRoutePlannerTests {
         try ((compressed as NSData).decompressed(using: .zlib) as Data).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
 
-        XCTAssertTrue(MPEGProgramStreamAudio.isPresent(in: url))
+        XCTAssertTrue(try MPEGProgramStreamAudio.isPresent(in: url))
         let asset = try await AVFoundationMediaInspector().inspectVideo(at: url)
         XCTAssertEqual(asset.audioTracks.count, 1)
         XCTAssertEqual(asset.duration ?? 0, 0.4, accuracy: 0.1)
@@ -1987,6 +1987,29 @@ extension CodecRoutePlannerTests {
             audioTracks: []
         )
         XCTAssertThrowsError(try SW_VLCMediaInspector.rejectUnreadProgramStreamAudio(of: asset))
+    }
+
+    /// Not knowing whether there is sound is not the same as knowing there is none.
+    func testAProgramStreamThatCannotBeReadIsNotTakenAsSilent() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("gone-\(UUID().uuidString).mpg")
+        let asset = TaptionVideoAsset(
+            displayName: url.lastPathComponent,
+            location: TaptionVideoAssetLocation(kind: .file, url: url),
+            container: .mpegProgramStream,
+            duration: 1,
+            videoTrack: nil,
+            audioTracks: []
+        )
+        XCTAssertThrowsError(try SW_VLCMediaInspector.rejectUnreadProgramStreamAudio(of: asset))
+    }
+
+    /// `readData(ofLength:)` raises an exception Swift cannot catch when a read fails, which ends the app. A
+    /// read that fails after the file opened cannot be set up in a test, so the call itself is kept out.
+    func testMediaInspectionDoesNotUseTheUncatchableRead() throws {
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("TaptionEncoder/Core/MediaInspection/MediaInspector.swift")
+        let text = try String(contentsOf: source, encoding: .utf8)
+        XCTAssertFalse(text.contains(".readData(ofLength:"))
     }
 
     func testASilentProgramStreamIsPlayedAtRealTime() {
