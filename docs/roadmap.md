@@ -104,6 +104,14 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   and, in a source with sound that AVFoundation cannot read (MKV, WebM), a decode that stops showing new
   pictures altogether. A source that holds still can come out one frame short. By code reading, a requested
   frame rate below the source's is not decimated on this path, and one above it comes out short.
+- **A silent source whose subtitles outlast the picture is refused** (reproduced in the simulator,
+  2026-11-29: generated 64x48 HuffYUV MKV, 3 s of picture, subtitles to 5 s). Where AVFoundation cannot read
+  the video track and there is no sound, the file's duration stands for the picture's, so a conversion that
+  wrote all 30 frames failed with "Only 3.0 of 5.0 seconds". Do not simply apply the last-new-picture rule
+  used for sources with sound: two earlier attempts of the same run stopped at 6 frames, and by that rule
+  they would likely have been saved cut short. A fix needs the video track's own length (the `DURATION` tag
+  of a Matroska track, where present). In the same run the test reported a "couldn't be removed" file error
+  although the app log showed the cut-short error; cause and what the screen shows were not checked.
 - **A silent MPEG program stream can fail to convert** (simulator, generated file). Played at real time, 7 of 9
   runs kept every frame; the other two ended at 8.5 s and 9.2 s of 10 and were refused as cut short, on a busy
   Mac, and a further run was saved with 240 of 250 frames, inside the margin. At 4x most of the picture was
