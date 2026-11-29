@@ -99,6 +99,17 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   runs kept every frame; the other two ended at 8.5 s and 9.2 s of 10 and were refused as cut short, on a busy
   Mac, and a further run was saved with 240 of 250 frames, inside the margin. At 4x most of the picture was
   lost. On an iPhone 11 Pro three runs kept all 250.
+- **The VLC path's retry loop has no test** (self-review of `636c6e1`, 2026-11-29, no blocker found).
+  `transcodeRetrying` in `SW_AV1HEVCCodecAlgorithm.swift` decides what is run again after no frames or a
+  cut-short result; only the rate list and the error check it uses are tested. A test needs the single-run
+  conversion to be injectable.
+- **VLC path writer is not cancelled on failure** (older than `636c6e1`). When `transcode` in the same file
+  throws, for a decoder or writer error, no frames, or Cancel, it does not call `writer.cancelWriting()`,
+  which `development.md` §4.4 requires. `EncoderService` still removes the output file. The retry after no
+  frames creates a new writer for the same URL.
+- **Unverified: background progress during a retry.** The progress given to `BGContinuedProcessingTask`
+  falls back to 2% when a run is repeated. Whether iOS then treats the task as stalled and expires it, which
+  would cancel the conversion, needs a device with the app in the background.
 - **A longer sound in an AVI**: the length now follows the sound. The VLC path's picture track ends about a
   second before the sound does, and the player holds the last picture.
 - **PCM and ALAC audio in MOV.** The catalog lists them as implemented, but the hardware HEVC path takes the
