@@ -1189,7 +1189,11 @@ enum MPEGProgramStreamAudio {
             return false
         }
         defer { try? handle.close() }
-        return isPresent(in: handle.readData(ofLength: 4 * 1_024 * 1_024))
+        // `readData(ofLength:)` raises an exception Swift cannot catch when the read fails.
+        guard let head = try? handle.read(upToCount: 4 * 1_024 * 1_024) else {
+            return false
+        }
+        return isPresent(in: head)
     }
 
     /// MPEG audio has stream ids of its own (0xC0-0xDF), which compressed video cannot contain after a start code.
