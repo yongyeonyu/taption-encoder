@@ -1,4 +1,5 @@
 import Combine
+import SwiftUI
 import XCTest
 @testable import Taption_Encoder
 
@@ -217,6 +218,72 @@ final class HomeScreenReviewTests: XCTestCase {
         let list = try sourceText("TaptionEncoder/Features/Home/LoadedFilesPanelView.swift")
         XCTAssertTrue(list.contains("let selectedCount = selectedFileCount"))
         XCTAssertFalse(list.contains("selectedGroupCount: selectedFileCount"))
+    }
+
+    /// A card with a progress block is taller than a plain one. The list was sized at a fixed
+    /// 86 points per card, which cut off the time row of a single pending save.
+    @MainActor
+    func testQueueListIsAsTallAsItsCardsUpToTheGivenHeight() throws {
+        let one = try queueScrollView(cardCount: 1, panelHeight: 600)
+        XCTAssertGreaterThan(one.contentSize.height, 86)
+        XCTAssertLessThan(one.contentSize.height, 600)
+        XCTAssertEqual(one.bounds.height, one.contentSize.height, accuracy: 1)
+
+        let many = try queueScrollView(cardCount: 20, panelHeight: 300)
+        XCTAssertEqual(many.bounds.height, 300, accuracy: 1)
+    }
+
+    @MainActor
+    private func queueScrollView(cardCount: Int, panelHeight: CGFloat) throws -> UIScrollView {
+        let cards = (0..<cardCount).map { index in
+            EncodingFileCardSnapshot(
+                id: "pending-\(index)",
+                fileName: "clip-\(index).mp4",
+                sourceKind: .files,
+                videoInfo: nil,
+                statusText: "Pending Save",
+                detailText: nil,
+                progress: EncodingProgressSnapshot(
+                    stage: .completed,
+                    fractionCompleted: 1,
+                    elapsedTime: 0,
+                    estimatedRemainingTime: 0,
+                    backendLabel: "Pending Save"
+                ),
+                isActive: true,
+                isSelected: false,
+                isEnabled: true
+            )
+        }
+        let host = UIHostingController(
+            rootView: LoadedFilesPanelView(
+                files: cards,
+                contentScale: 1,
+                panelHeight: panelHeight,
+                onSelect: { _ in },
+                onPlay: { _ in },
+                onToggleSelection: { _ in },
+                onDelete: { _ in },
+                onMove: { _, _ in },
+                onMoveEnded: {}
+            )
+            .frame(maxHeight: .infinity, alignment: .top)
+        )
+        // Without this the scroll view reaches into the safe area and reads taller than it is laid out.
+        host.safeAreaRegions = []
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        // The height is read back from layout, so it settles a run-loop turn later.
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+
+        func firstScrollView(in view: UIView) -> UIScrollView? {
+            if let scrollView = view as? UIScrollView { return scrollView }
+            return view.subviews.lazy.compactMap { firstScrollView(in: $0) }.first
+        }
+        return try XCTUnwrap(firstScrollView(in: host.view))
     }
 
     func testManualSizeIsNotOfferedWhenTheVideoLengthIsUnknown() throws {

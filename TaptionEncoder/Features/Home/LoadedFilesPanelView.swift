@@ -46,6 +46,7 @@ private struct QueueAutoScrollRequest: Equatable {
 struct LoadedFilesPanelView: View {
     var files: [EncodingFileCardSnapshot]
     var contentScale: CGFloat
+    /// The most height the panel may take. A shorter queue takes only what its cards need.
     var panelHeight: CGFloat
     var onSelect: (String) -> Void
     var onPlay: (String) -> Void
@@ -61,6 +62,8 @@ struct LoadedFilesPanelView: View {
     @State private var hoveredDropTargetID: String?
     @State private var lastAutoScrollAt: Date = .distantPast
     @State private var lastAutoScrollRequest: QueueAutoScrollRequest?
+    /// Measured, because a card's height depends on what it shows and on the text size.
+    @State private var cardsHeight: CGFloat?
 
     private var selectedFileCount: Int {
         files.filter(\.isMultiSelected).count
@@ -138,11 +141,16 @@ struct LoadedFilesPanelView: View {
                         }
                         .animation(queueSpringAnimation, value: files.map(\.id))
                         .animation(queueSpringAnimation, value: pressedGroupAnchorID)
+                        .onGeometryChange(for: CGFloat.self) { geometry in
+                            geometry.size.height
+                        } action: { height in
+                            cardsHeight = height
+                        }
                     }
                     .onDrop(
                         of: [UTType.plainText],
                         delegate: QueuePanelDropDelegate(
-                            panelHeight: panelHeight,
+                            panelHeight: visibleHeight,
                             contentScale: contentScale,
                             draggedFileID: $draggedFileID,
                             anchorTargetID: hoveredDropTargetID,
@@ -170,8 +178,15 @@ struct LoadedFilesPanelView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: panelHeight)
+        .frame(height: visibleHeight)
         .clipped()
+    }
+
+    private var visibleHeight: CGFloat {
+        guard !files.isEmpty, let cardsHeight, cardsHeight > 0 else {
+            return panelHeight
+        }
+        return min(panelHeight, cardsHeight)
     }
 
     private var queueSpringAnimation: Animation? {

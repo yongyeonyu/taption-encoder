@@ -538,12 +538,9 @@ struct HomeView: View {
         return LoadedFilesPanelView(
             files: files,
             contentScale: metrics.contentScale,
-            panelHeight: min(
-                metrics.filePanelHeight,
-                files.isEmpty
-                    ? 180 * metrics.contentScale
-                    : CGFloat(files.count) * 86 * metrics.contentScale
-            ),
+            panelHeight: files.isEmpty
+                ? min(metrics.filePanelHeight, 180 * metrics.contentScale)
+                : metrics.filePanelHeight,
             onSelect: { viewModel.selectFileCard(id: $0) },
             onPlay: { viewModel.openPreviewForFileCard(id: $0) },
             onToggleSelection: { viewModel.tapQueueFileCheckbox(id: $0) },
