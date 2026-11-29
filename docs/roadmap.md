@@ -108,9 +108,6 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   runs kept every frame; the other two ended at 8.5 s and 9.2 s of 10 and were refused as cut short, on a busy
   Mac, and a further run was saved with 240 of 250 frames, inside the margin. At 4x most of the picture was
   lost. On an iPhone 11 Pro three runs kept all 250.
-- **Sound far longer than the picture, MKV** (fix unconfirmed): an HuffYUV MKV with 20 s more sound failed
-  with "cannot open" on an iPhone 11 Pro. The output check now takes its sample inside the picture track, which
-  cured the same failure for an MPEG-4 AVI; the MKV has not been run again.
 - **A longer sound in an AVI**: the length now follows the sound. The VLC path's picture track ends about a
   second before the sound does, and the player holds the last picture.
 - **PCM and ALAC audio in MOV.** The catalog lists them as implemented, but the hardware HEVC path takes the
