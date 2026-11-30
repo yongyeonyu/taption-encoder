@@ -327,7 +327,7 @@ struct NativeQueueVideoPreviewView: View {
             .tint(.white)
             .padding(.horizontal, 10)
             .padding(.vertical, 10)
-            .background(.black.opacity(0.64), in: RoundedRectangle(cornerRadius: 18))
+            .background(.black.opacity(0.64), in: RoundedRectangle(cornerRadius: TaptionRadius.large, style: .continuous))
             .background(QueuePreviewGestureExclusionRegion())
         }
     }

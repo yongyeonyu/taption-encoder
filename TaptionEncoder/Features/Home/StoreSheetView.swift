@@ -205,7 +205,7 @@ struct StoreSheetView: View {
     private var promotionHeader: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label("Get Stars", systemImage: "star.fill")
-                .font(.title2.weight(.bold))
+                .font(TaptionType.screenTitle)
                 .foregroundStyle(TaptionTheme.reward)
             Text("One Star converts one video. Go Unlimited to remove ads and never count Stars again.")
                 .font(.subheadline)
@@ -245,16 +245,17 @@ struct StoreSheetView: View {
                     ProgressView()
                 } else {
                     Text(info.displayPrice)
-                        .font(.headline)
+                        .font(.headline.monospacedDigit())
                         .foregroundStyle(TaptionTheme.accent)
                 }
             }
             .padding(16)
-            .background(TaptionTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+            .background(TaptionTheme.surface, in: RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
             .overlay {
-                if isUnlimited {
-                    RoundedRectangle(cornerRadius: 14).stroke(TaptionTheme.reward, lineWidth: 1.5)
-                }
+                // Every pack is tappable, so every pack draws the accessible edge; Unlimited keeps
+                // its reward edge to stand out (docs/design-system.md §3.4).
+                RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
+                    .stroke(isUnlimited ? TaptionTheme.reward : TaptionTheme.focusBorder, lineWidth: isUnlimited ? 1.5 : 1)
             }
         }
         .buttonStyle(.plain)

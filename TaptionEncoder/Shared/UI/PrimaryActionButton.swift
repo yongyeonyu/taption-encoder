@@ -27,10 +27,10 @@ struct PrimaryActionButton: View {
         }
         .background(backgroundColor)
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: TaptionRadius.control, style: .continuous)
                 .stroke(borderColor, lineWidth: 1)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.control, style: .continuous))
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.42)
     }

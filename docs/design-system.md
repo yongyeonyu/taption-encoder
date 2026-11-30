@@ -65,7 +65,10 @@ about 18 pt gutters. A 466 pt column would reflow every row for a screen used fo
 4. **Type scales, it does not truncate.** Dense layouts drop one Dynamic Type step
    (`TaptionType.header(compact:)`) instead of clipping.
 5. **Contrast is measured, not eyeballed.** Every text/background pair below has a computed WCAG ratio.
-6. **Unlimited changes the hue, not the roles.** Owners get a gold-and-black ramp behind the same role
+6. **The interface stays out of the footage's way.** Mood, weights, radii and the flat card follow the
+   Runway reference in the root `DESIGN.md` (borrowed, not copied; Apple HIG and this palette win).
+   Titles top out at semibold, containers use 4 / 8 / 16 pt radii, and cards carry no shadow.
+7. **Unlimited changes the hue, not the roles.** Owners get a gold-and-black ramp behind the same role
    names, so no view ever branches on it.
 
 ---
@@ -170,7 +173,7 @@ Dynamic Type styles, never fixed sizes; the app must survive a text-size change.
 
 | Token | Style | Used for |
 |---|---|---|
-| `screenTitle` | `.title2.bold` | screen titles |
+| `screenTitle` | `.title2.semibold` | screen titles |
 | `sectionTitle` | `.title3.semibold` | section headers |
 | `rowTitle` | `.body.semibold` | file names, row leads |
 | `body` | `.body` | body copy |
@@ -209,7 +212,7 @@ which derives spacing from a scale factor between 0.72 and 1.18. These constants
 |---|---|---|
 | `small` | 4 | chips, badges |
 | `medium` (= `card`, `control`) | 8 | cards, buttons, banners |
-| `large` | 18 | sheets, popovers |
+| `large` | 16 | sheets, popovers, overlays on video |
 | `pill` | 999 | fully rounded |
 
 Always `RoundedRectangle(cornerRadius:style: .continuous)`; `.circular` on an 8 pt radius reads as a
@@ -235,7 +238,7 @@ The palette is dark, so height is carried by surface lightness first and shadow 
 
 | Token | Value | Use |
 |---|---|---|
-| `card` | black 18%, r6, y2 | cards on the background |
+| `card` | none (flat) | cards on the background |
 | `floating` | black 28%, r16, y6 | mini player, popovers |
 
 ```swift

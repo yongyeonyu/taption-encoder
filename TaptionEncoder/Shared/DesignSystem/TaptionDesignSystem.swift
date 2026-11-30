@@ -104,7 +104,9 @@ enum TaptionTheme {
 /// size. `monospacedDigit` is called out separately because progress readouts jitter when the
 /// digits change width.
 enum TaptionType {
-    static let screenTitle = Font.title2.weight(.bold)
+    /// Semibold, not bold: titles stay calm so the footage is the loudest thing on screen
+    /// (DESIGN.md, Runway reference: 400-600 weights only).
+    static let screenTitle = Font.title2.weight(.semibold)
     static let sectionTitle = Font.title3.weight(.semibold)
     static let rowTitle = Font.body.weight(.semibold)
     static let body = Font.body
@@ -153,7 +155,8 @@ enum TaptionRadius {
     static let small: CGFloat = 4
     /// The default: cards, banners, buttons. 81 call sites already agree on it.
     static let medium: CGFloat = 8
-    static let large: CGFloat = 18
+    /// Sheets, popovers and floating overlays on video (DESIGN.md: 16 for featured containers).
+    static let large: CGFloat = 16
     /// Fully rounded, for pill-shaped controls.
     static let pill: CGFloat = 999
 
@@ -199,7 +202,8 @@ enum TaptionMotion {
 /// Shadow recipes. The palette is dark, so elevation is carried by surface lightness first and by
 /// shadow only where a view floats above content.
 enum TaptionElevation {
-    static let card = Shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+    /// Flat: a card sits on the background by surface lightness alone (DESIGN.md: zero shadows).
+    static let card = Shadow(color: .clear, radius: 0, y: 0)
     static let floating = Shadow(color: .black.opacity(0.28), radius: 16, y: 6)
 
     struct Shadow {

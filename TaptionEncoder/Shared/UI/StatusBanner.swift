@@ -7,26 +7,26 @@ struct StatusBanner<Actions: View>: View {
     @ViewBuilder var actions: () -> Actions
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: TaptionSpacing.sm) {
             Label(title, systemImage: systemImage)
-                .font(.headline)
+                .font(TaptionType.rowTitle)
                 .foregroundStyle(TaptionTheme.primaryText)
 
             Text(message)
-                .font(.subheadline)
+                .font(TaptionType.secondary)
                 .foregroundStyle(TaptionTheme.mutedText)
                 .fixedSize(horizontal: false, vertical: true)
 
             actions()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(TaptionTheme.cardContentPadding)
         .background(TaptionTheme.surface)
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                 .stroke(TaptionTheme.border, lineWidth: 1)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
     }
 }
 
