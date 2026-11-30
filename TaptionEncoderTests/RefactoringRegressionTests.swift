@@ -521,6 +521,37 @@ final class RefactoringRegressionTests: XCTestCase {
             .visualSample(at: outputURL, preferredDuration: 8)
     }
 
+    /// libvlc's own Ogg reader never handed over the last audio page, about a second of sound, and the picture's
+    /// length hid it from the output check. The fixture is 3 s of picture and sound with FFmpeg's default pages.
+    func testOggImportKeepsTheLastAudioPage() async throws {
+        let sourceURL = try XCTUnwrap(
+            Bundle(for: Self.self).url(forResource: "Theora Vorbis last page", withExtension: "ogv")
+        )
+        let outputURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: outputURL) }
+        let core = TaptionVideoCore(
+            services: TaptionVideoCoreServices(
+                inspector: AVFoundationMediaInspector(),
+                encoder: AVFoundationHEVCEncoderService(),
+                storageChecker: FakeStorageChecker(),
+                pendingSaveStore: FakePendingSaveStore(),
+                saveGateAuthorizer: FakeAdGate()
+            )
+        )
+        let job = try await core.prepareSingleAssetJob(
+            sourceURL: sourceURL,
+            temporaryOutputURL: outputURL,
+            outputPolicy: TaptionVideoOutputPolicy(videoCodec: .hevc, audioCodec: .aac, container: .mp4),
+            savePolicy: TaptionSavePolicy(destination: .temporaryOnly, saveGate: .none)
+        )
+        let result = try await core.encodePreparedJob(job, progress: { _ in })
+
+        let asset = AVURLAsset(url: result.temporaryOutputURL)
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+        let audioRange = try await XCTUnwrap(audioTracks.first).load(.timeRange)
+        XCTAssertEqual(audioRange.duration.seconds, 3, accuracy: 0.1)
+    }
+
     /// An AVI's parsed length follows its picture. Sound that outlasts it was written past that length and the
     /// output check rejected the file.
     func testAVIDurationReachesTheEndOfLongerSound() throws {

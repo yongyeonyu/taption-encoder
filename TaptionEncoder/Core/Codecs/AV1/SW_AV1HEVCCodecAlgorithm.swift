@@ -1299,7 +1299,8 @@ extension SW_AV1HEVCTranscoder {
             libvlc_media_add_option(media, ":demux=avformat")
             libvlc_media_add_option(media, ":avformat-format=vc1")
         default:
-            if TaptionVideoContainer.inferred(from: sourceURL) == .mpegProgramStream {
+            // libvlc's own Ogg demuxer never hands over the last audio page, about a second of sound.
+            if [.mpegProgramStream, .ogg].contains(TaptionVideoContainer.inferred(from: sourceURL)) {
                 libvlc_media_add_option(media, ":demux=avformat")
             }
         }

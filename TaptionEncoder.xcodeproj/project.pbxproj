@@ -130,6 +130,7 @@
 		D3D20F0469FF80AE57F5D7BA /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F82EE42DD1A26E2E406B25B9 /* Foundation.framework */; };
 		E20C10D1912A6156FE012F74 /* Y41P.avi in Resources */ = {isa = PBXBuildFile; fileRef = B8858C4E1F3ED23277456780 /* Y41P.avi */; };
 		6A1F3C9D24B84E0F9A7C5D11 /* MPEG4 long sound.avi in Resources */ = {isa = PBXBuildFile; fileRef = 6A1F3C9D24B84E0F9A7C5D12 /* MPEG4 long sound.avi */; };
+		C47D19E5A0B3462F8D1E7A91 /* Theora Vorbis last page.ogv in Resources */ = {isa = PBXBuildFile; fileRef = C47D19E5A0B3462F8D1E7A92 /* Theora Vorbis last page.ogv */; };
 		E7A52CBD8BD1268A8A0B6461 /* VC-1 Raw.vc1 in Resources */ = {isa = PBXBuildFile; fileRef = 5451DA230C981A72D8E8E1BF /* VC-1 Raw.vc1 */; };
 		F302F927F6EAD26A3B0879EA /* EncodingLiveActivityCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61752A4CFD225BC9A187B244 /* EncodingLiveActivityCoordinator.swift */; };
 		0D5070D4DA954A6F1E62BCA4 /* MediaFileIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81BAB11B4189B4B5FD6A4BC4 /* MediaFileIdentity.swift */; };
@@ -312,6 +313,7 @@
 		B2312973914E63DB4C5881AD /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B8858C4E1F3ED23277456780 /* Y41P.avi */ = {isa = PBXFileReference; includeInIndex = 1; name = Y41P.avi; path = TaptionEncoderTests/Fixtures/Y41P.avi; sourceTree = "<group>"; };
 		6A1F3C9D24B84E0F9A7C5D12 /* MPEG4 long sound.avi */ = {isa = PBXFileReference; includeInIndex = 1; name = "MPEG4 long sound.avi"; path = "TaptionEncoderTests/Fixtures/MPEG4 long sound.avi"; sourceTree = "<group>"; };
+		C47D19E5A0B3462F8D1E7A92 /* Theora Vorbis last page.ogv */ = {isa = PBXFileReference; includeInIndex = 1; name = "Theora Vorbis last page.ogv"; path = "TaptionEncoderTests/Fixtures/Theora Vorbis last page.ogv"; sourceTree = "<group>"; };
 		F82EE42DD1A26E2E406B25B9 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		81BAB11B4189B4B5FD6A4BC4 /* MediaFileIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoder/Core/Storage/MediaFileIdentity.swift; sourceTree = SOURCE_ROOT; };
 		F2E401C604539610176CAD8D /* SecurityScopedAccessStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoder/Core/SourceOpening/SecurityScopedAccessStore.swift; sourceTree = SOURCE_ROOT; };
@@ -690,6 +692,7 @@
 				5451DA230C981A72D8E8E1BF /* VC-1 Raw.vc1 */,
 				B8858C4E1F3ED23277456780 /* Y41P.avi */,
 				6A1F3C9D24B84E0F9A7C5D12 /* MPEG4 long sound.avi */,
+				C47D19E5A0B3462F8D1E7A92 /* Theora Vorbis last page.ogv */,
 			);
 			name = Fixtures;
 			sourceTree = SOURCE_ROOT;
@@ -968,6 +971,7 @@
 				E7A52CBD8BD1268A8A0B6461 /* VC-1 Raw.vc1 in Resources */,
 				E20C10D1912A6156FE012F74 /* Y41P.avi in Resources */,
 				6A1F3C9D24B84E0F9A7C5D11 /* MPEG4 long sound.avi in Resources */,
+				C47D19E5A0B3462F8D1E7A91 /* Theora Vorbis last page.ogv in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

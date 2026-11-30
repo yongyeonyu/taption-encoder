@@ -13,7 +13,7 @@ Commits after build 68 (`d978055`) are not released.
 
 | # | What | Notes |
 |---|---|---|
-| 1 | **Real-device check** | A Release build, for the T1 changes since build 68 (`development.md` §4). Done on an iPhone 11 Pro on 2026-11-29 with a Release build of `main`, one run each, generated files: MPEG-4 AVI and HuffYUV MKV with sound 4 s longer than the picture, an MPG with sound, and a silent 4K 30 fps HuffYUV AVI (cut short at first, saved whole on the 1x retry) all saved with every frame, and those with sound kept it to the end. The other T1 changes were not exercised there. The open list is in §2; the sandbox purchase, restore and refund checks, open since build 67, are part of it |
+| 1 | **Real-device check** | A Release build, for the T1 changes since build 68 (`development.md` §4). Done on an iPhone 11 Pro on 2026-11-29 with a Release build of `main`, one run each, generated files: MPEG-4 AVI and HuffYUV MKV with sound 4 s longer than the picture, an MPG with sound, and a silent 4K 30 fps HuffYUV AVI (cut short at first, saved whole on the 1x retry) all saved with every frame, and those with sound kept it to the end. Repeated on 2026-11-30 at `89125b5` with an optimised build that had the debug launch hooks on: MPG with and without sound, silent Theora, and MPEG-4 AVI and HuffYUV MKV with long sound saved every frame and kept their sound, as did Vorbis and FLAC sound in MKV; Theora with sound in Ogg lost its last second there, which was then fixed (Ogg is read by libvlc's avformat demuxer): with the fix, the same kind of build kept the sound of Ogg files with Vorbis, Opus and FLAC, longer and shorter than the picture. The other T1 changes were not exercised there. The open list is in §2; the sandbox purchase, restore and refund checks, open since build 67, are part of it |
 | 2 | **Paid Applications agreement** (owner) | Noted as active on 2026-11-18, while this file still listed the business registration review as pending on 2026-11-19. Neither has been re-checked: look under Business in App Store Connect |
 
 ---
@@ -56,6 +56,11 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 
 **Codec and media** (T1)
 
+- **A few pictures missing from some Ogg files.** Generated 10 s Theora files (FFmpeg `testsrc2`) with no
+  sound, or with 6 s of Vorbis, were saved with 289 of 300 frames on an iPhone 11 Pro, before and after the
+  Ogg demuxer change; the cut-short check let them through. Files with simpler pictures or full-length sound
+  kept all 300. On the simulator the silent one was refused as cut short, and so was VP8 in Ogg (about 7 of
+  10 s), with and without the change; VP8 in Ogg was not tried on a device. Cause not investigated.
 - **Colour and rotation of VLC-only files.** When AVFoundation cannot read a file (an MKV, for example) and
   only VLC can, it is treated as SDR 8-bit with rotation 0 (`MediaInspector.swift`, `makeVideoTrackInfo`).
   SwiftVLC's track info has no colour or orientation, so the fix is in the FFmpeg decode bridge: add colour
