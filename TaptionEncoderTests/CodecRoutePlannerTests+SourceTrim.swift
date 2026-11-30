@@ -332,6 +332,58 @@ extension CodecRoutePlannerTests {
         XCTAssertFalse(FileManager.default.fileExists(atPath: firstCutURL.path), "A deleted cut card removes its copy")
     }
 
+    /// Whatever is removed from a queue that holds cut cards, and in whatever order, only the app's own copies are
+    /// deleted from disk. The user's files stay.
+    @MainActor
+    func testRemovingQueueCardsNeverDeletesTheUsersFiles() async throws {
+        let previousStore = LifetimeUnlock.store
+        LifetimeUnlock.store = ProUnlockedStoreForCutTests()
+        defer { LifetimeUnlock.store = previousStore }
+
+        let directory = try makeEvidenceDirectory(named: "SourceCutCardsDeletion")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let splitURL = directory.appendingPathComponent("a-trip.mov")
+        try await writeEvidenceVideo(size: CGSize(width: 160, height: 96), seconds: 4, fill: .noise, to: splitURL)
+        let userURLs = ["b.mov", "c.mov", "d.mov"].map { directory.appendingPathComponent($0) }
+        for url in userURLs {
+            try Data("the user's video".utf8).write(to: url)
+        }
+
+        let viewModel = HomeViewModel(
+            environment: makeHomeViewModelTestEnvironment(pendingSaveStore: FakePendingSaveStore())
+        )
+        viewModel.startFilesFlow(urls: [splitURL] + userURLs)
+        try await waitForReadyToStartState(in: viewModel)
+        try await waitForCondition(timeout: 2) { viewModel.fileCardSnapshots.count == 4 }
+
+        var cuts = TaptionCutList(duration: 4)
+        XCTAssertTrue(cuts.split(at: 2))
+        viewModel.finishTrimEditor(
+            TrimEditorTarget(id: splitURL.absoluteString, sourceURL: splitURL, displayName: "a-trip.mov", initialCuts: nil),
+            cuts: cuts,
+            mode: .separate
+        )
+        try await waitForCondition(timeout: 30) { viewModel.fileCardSnapshots.count == 5 }
+
+        var random = PropertyRandom(seed: 0xDE1E)
+        while viewModel.fileCardSnapshots.count > 1 {
+            try await waitForReadyToStartState(in: viewModel)
+            let card = random.element(of: viewModel.fileCardSnapshots)
+            let url = try XCTUnwrap(URL(string: card.id))
+            let before = viewModel.fileCardSnapshots.count
+            viewModel.deleteQueueFile(id: card.id)
+            XCTAssertEqual(viewModel.fileCardSnapshots.count, before - 1, card.fileName)
+            for userURL in [splitURL] + userURLs {
+                XCTAssertTrue(
+                    FileManager.default.fileExists(atPath: userURL.path),
+                    "Removing the card \(card.fileName) deleted \(userURL.lastPathComponent)"
+                )
+            }
+            let isCut = url.lastPathComponent.hasPrefix("a-trip ")
+            XCTAssertEqual(FileManager.default.fileExists(atPath: url.path), !isCut, card.fileName)
+        }
+    }
+
     /// AVFoundation's export state sequence can stop the app when a short export finishes while it is being read,
     /// which no test can trigger reliably, so the source is checked instead.
     func testAppNeverReadsTheExportStateSequence() throws {

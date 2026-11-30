@@ -2170,7 +2170,9 @@ final class HomeViewModel: ObservableObject {
 
     private func removeCutCopies(of urls: [URL]) {
         guard !cutCopyDirectories.isEmpty else { return }
-        for url in urls {
+        // Only a file this app copied out may be deleted. Every other URL here is the user's own video.
+        let ownedDirectories = Set(cutCopyDirectories.map(\.standardizedFileURL.path))
+        for url in urls where ownedDirectories.contains(url.deletingLastPathComponent().standardizedFileURL.path) {
             try? FileManager.default.removeItem(at: url)
         }
         // A folder with nothing left in it goes too.
