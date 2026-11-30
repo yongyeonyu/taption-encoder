@@ -231,6 +231,100 @@ final class EncodingPropertyTests: XCTestCase {
         }
     }
 
+    // MARK: Decoding without the playback clock
+
+    /// Every picture is written exactly once, a picture whose time stamp skips slots is preceded by that many
+    /// repeats of the one before it, and the written count is the slot of the last picture plus one.
+    func testEveryPictureDecodedWithoutTheClockTakesOneSlotAndGapsAreFilled() {
+        checkProperty { random in
+            let frame = 1 / random.double(1...120)
+            var slots = SW_ClockFreeFrameSlots(frameDurationSeconds: frame)
+            let first = Int64(random.int(0...10_000_000))
+            let maximumHold = Int((SW_ClockFreeFrameSlots.maximumHoldSeconds / frame).rounded(.up))
+            var slot = 0
+            var written = 0
+            for index in 0..<random.int(1...400) {
+                // A picture comes one to five frames after the one before it, a little early or late.
+                let step = index == 0 ? 0 : random.int(1...5)
+                slot += step
+                let jitter = random.double(-0.3...0.3) * frame
+                let pts = first + Int64(((Double(slot) * frame + (index == 0 ? 0 : jitter)) * 1_000_000).rounded())
+                let held = slots.heldFramesBeforePicture(ptsMicroseconds: pts)
+                guard held == step - (index == 0 ? 0 : 1), held <= maximumHold else {
+                    return "\(held) held before a picture \(step) frames on, frame \(frame)"
+                }
+                written += held + 1
+            }
+            guard written == slot + 1, slots.nextSlot == written else {
+                return "\(written) written for slot \(slot)"
+            }
+            return nil
+        }
+    }
+
+    /// Time stamps from a damaged file never make the hold negative, endless or a crash, and every picture still
+    /// takes a slot.
+    func testHostileTimeStampsNeverBreakTheSlots() {
+        checkProperty { random in
+            var slots = SW_ClockFreeFrameSlots(frameDurationSeconds: random.hostileDouble(ordinary: 0.001...1))
+            let maximumHold = Int((SW_ClockFreeFrameSlots.maximumHoldSeconds / slots.frameDurationSeconds).rounded(.up))
+            var written = 0
+            for _ in 0..<random.int(1...50) {
+                let pts = Int64(clamping: random.hostileInt(ordinary: -1_000_000...100_000_000))
+                let held = slots.heldFramesBeforePicture(ptsMicroseconds: pts)
+                guard held >= 0, held <= maximumHold else {
+                    return "\(held) held"
+                }
+                written += held + 1
+            }
+            return slots.nextSlot == written ? nil : "\(slots.nextSlot) slots for \(written) written"
+        }
+    }
+
+    func testTheVideoPacketizerIsReadFromLibvlcLog() {
+        XCTAssertEqual(
+            SW_ClockFreeDecodeFeed.videoPacketizerName(inLogLine: "using video packetizer module \"copy\""),
+            "copy"
+        )
+        XCTAssertEqual(
+            SW_ClockFreeDecodeFeed.videoPacketizerName(inLogLine: "using video packetizer module \"theora\""),
+            "theora"
+        )
+        XCTAssertNil(SW_ClockFreeDecodeFeed.videoPacketizerName(inLogLine: "using audio packetizer module \"copy\""))
+        XCTAssertNil(SW_ClockFreeDecodeFeed.videoPacketizerName(inLogLine: "using video decoder module \"avcodec\""))
+        XCTAssertNil(SW_ClockFreeDecodeFeed.videoPacketizerName(inLogLine: "using video packetizer module \"\""))
+        checkProperty(runs: 500) { random in
+            let line = String(decoding: random.bytes(count: random.int(0...80)), as: UTF8.self)
+            _ = SW_ClockFreeDecodeFeed.videoPacketizerName(inLogLine: line)
+            return nil
+        }
+    }
+
+    /// Sound that stops clearly before the picture is not taken for complete, whatever the numbers are.
+    func testSoundShortOfThePictureIsNotTakenForComplete() {
+        checkProperty { random in
+            let rate = random.int(8_000...192_000)
+            let duration = random.double(0.5...7_200)
+            let short = Int64((duration - random.double(0.2...0.5)) * Double(rate))
+            let full = Int64((duration * Double(rate)).rounded(.up))
+            guard !SW_ClockFreeDecode.soundCoversThePicture(
+                audioSampleCount: short, audioSampleRate: rate, durationSeconds: duration
+            ) else {
+                return "\(short) samples at \(rate) taken for \(duration) s"
+            }
+            guard SW_ClockFreeDecode.soundCoversThePicture(
+                audioSampleCount: full, audioSampleRate: rate, durationSeconds: duration
+            ) else {
+                return "\(full) samples at \(rate) not taken for \(duration) s"
+            }
+            return SW_ClockFreeDecode.soundCoversThePicture(
+                audioSampleCount: 0,
+                audioSampleRate: random.int(0...192_000),
+                durationSeconds: random.element(of: [.nan, .infinity, -.infinity, -1, 0])
+            ) ? nil : "unknown length kept waiting"
+        }
+    }
+
     // MARK: libvlc's repeated pictures
 
     func testRepeatedPicturesNeverAddMoreFramesThanTimePassed() {

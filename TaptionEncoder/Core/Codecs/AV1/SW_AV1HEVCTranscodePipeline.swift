@@ -1,3 +1,4 @@
+import Accelerate
 import AudioToolbox
 import CLibVLC
 @preconcurrency import AVFoundation
@@ -567,6 +568,8 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
     nonisolated(unsafe) private var receivedFrameCountStorage = 0
     nonisolated(unsafe) private var mediaTimeMillisecondsStorage: Int64 = 0
     nonisolated(unsafe) private var lastDisplayedPictureStorage: CVPixelBuffer?
+    nonisolated(unsafe) private var pictureCaptureStorage: SW_ClockFreeDecode.CapturedPicture?
+    nonisolated(unsafe) private var capturedPictureStorage: CVPixelBuffer?
     nonisolated(unsafe) private var repeatedPictureFilter: SW_VLCRepeatedPictureFilter
 
     init(
@@ -819,6 +822,21 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
         return slot != previousSlot
     }
 
+    /// While a capture is set, a displayed picture is only remembered, not written: the clock-free decode writes
+    /// the file, and single pictures are fetched at the playback clock to check and complete it.
+    nonisolated func setPictureCapture(_ capture: SW_ClockFreeDecode.CapturedPicture?) {
+        stateLock.lock()
+        pictureCaptureStorage = capture
+        capturedPictureStorage = nil
+        stateLock.unlock()
+    }
+
+    nonisolated var capturedPicture: CVPixelBuffer? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return capturedPictureStorage
+    }
+
     /// The playback clock of the libvlc player. It is sampled off the video output thread, which must not wait for
     /// the player's lock.
     nonisolated func noteMediaTime(milliseconds: Int64) {
@@ -831,6 +849,13 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
     /// uses `appendDecodedPixelBuffer` directly.
     nonisolated func appendDisplayedPicture(_ pixelBuffer: CVPixelBuffer) {
         stateLock.lock()
+        if let capture = pictureCaptureStorage {
+            if capture == .last || capturedPictureStorage == nil {
+                capturedPictureStorage = pixelBuffer
+            }
+            stateLock.unlock()
+            return
+        }
         let previous = lastDisplayedPictureStorage
         let mediaTime = mediaTimeMillisecondsStorage
         stateLock.unlock()
@@ -1210,4 +1235,571 @@ nonisolated func av1SoftwareVLCAudioDrainCallback(
     opaque: UnsafeMutableRawPointer?
 ) {
     av1SoftwareAudioWriterContext(from: opaque)?.markDrained()
+}
+
+// MARK: - Decoding without the playback clock
+
+/// Decoding at the playback clock takes as long as the video plays. Without the clock the same decoder runs as fast
+/// as the device allows. The clocked path stays as the fallback for anything this one gets wrong.
+enum SW_ClockFreeDecode {
+    #if DEBUG
+    /// `TAPTION_CLOCK_FREE_DECODE=0` converts at the clock, for comparing the two paths.
+    nonisolated(unsafe) static var isEnabled = ProcessInfo.processInfo.environment["TAPTION_CLOCK_FREE_DECODE"] != "0"
+    #else
+    static let isEnabled = true
+    #endif
+
+    private static let countLock = NSLock()
+    nonisolated(unsafe) private static var completedRunCountStorage = 0
+
+    /// How many conversions were decoded without the clock from start to end, for logs and tests.
+    static var completedRunCount: Int {
+        countLock.lock()
+        defer { countLock.unlock() }
+        return completedRunCountStorage
+    }
+
+    static func noteCompletedRun() {
+        countLock.lock()
+        completedRunCountStorage += 1
+        countLock.unlock()
+    }
+
+    /// Whether the sound decoded so far reaches the end of the picture, less the last packet a decoder may hold.
+    static func soundCoversThePicture(audioSampleCount: Int64, audioSampleRate: Int, durationSeconds: Double) -> Bool {
+        guard audioSampleRate > 0, durationSeconds.isFinite, durationSeconds > 0 else {
+            return true
+        }
+        return Double(audioSampleCount) >= (durationSeconds - 0.1) * Double(audioSampleRate)
+    }
+
+    /// The share of the expected pictures and sound below which the result is not trusted.
+    static let minimumShare = 0.97
+
+    /// Throws when the decode ended with clearly less than the source holds, so the caller converts at the clock.
+    static func validate(
+        decodedPictureCount: Int,
+        expectedFrameCount: Int,
+        frameDurationSeconds: Double,
+        sourceFrameDurationSeconds: Double?,
+        audioSampleCount: Int64?,
+        audioSampleRate: Int?,
+        durationSeconds: Double
+    ) throws {
+        // `expectedFrameCount` counts output frames; the decoder hands over source pictures.
+        let sourceShare = frameDurationSeconds / max(sourceFrameDurationSeconds ?? frameDurationSeconds, 0.000_1)
+        let expectedPictures = Double(expectedFrameCount) * sourceShare
+        if expectedFrameCount > 0, Double(decodedPictureCount) < expectedPictures * minimumShare - 2 {
+            throw failure("Only \(decodedPictureCount) of about \(Int(expectedPictures)) pictures were decoded.")
+        }
+        if let audioSampleCount, let audioSampleRate, durationSeconds.isFinite, durationSeconds > 0 {
+            let expectedSamples = durationSeconds * Double(audioSampleRate)
+            // Sound may be shorter than the picture in the source; a clocked decode shows the same.
+            if audioSampleCount == 0, expectedSamples > 0 {
+                throw failure("No sound was decoded.")
+            }
+        }
+    }
+
+    /// A picture fetched at the playback clock.
+    enum CapturedPicture {
+        case first
+        case last
+    }
+
+    /// How much of the end of a file is played at the clock to fetch its last picture.
+    static let lastPicturePlaybackSeconds = 1.0
+    static let capturedPictureTimeoutSeconds = 20.0
+
+    /// The largest mean difference, 0...255, at which the first picture decoded without the clock still counts as
+    /// the picture the clocked decode shows.
+    static let maximumFirstPictureDifference = 5.0
+
+    /// How a decoded YUV picture becomes RGB. libvlc's stream output does not say which a stream needs, and its own
+    /// conversion gets the range wrong for some decoders, so the one that reproduces the clocked picture is taken.
+    struct ColorConversion: Equatable {
+        let usesBT709: Bool
+        let isFullRange: Bool
+
+        static let all = [
+            ColorConversion(usesBT709: false, isFullRange: false),
+            ColorConversion(usesBT709: true, isFullRange: false),
+            ColorConversion(usesBT709: false, isFullRange: true),
+            ColorConversion(usesBT709: true, isFullRange: true)
+        ]
+
+        func makeConversion() -> vImage_YpCbCrToARGB? {
+            var range = isFullRange
+                ? vImage_YpCbCrPixelRange(
+                    Yp_bias: 0, CbCr_bias: 128, YpRangeMax: 255, CbCrRangeMax: 255,
+                    YpMax: 255, YpMin: 0, CbCrMax: 255, CbCrMin: 0
+                )
+                : vImage_YpCbCrPixelRange(
+                    Yp_bias: 16, CbCr_bias: 128, YpRangeMax: 235, CbCrRangeMax: 240,
+                    YpMax: 235, YpMin: 16, CbCrMax: 240, CbCrMin: 16
+                )
+            var conversion = vImage_YpCbCrToARGB()
+            guard let matrix = usesBT709
+                ? kvImage_YpCbCrToARGBMatrix_ITU_R_709_2
+                : kvImage_YpCbCrToARGBMatrix_ITU_R_601_4 else {
+                return nil
+            }
+            let status = vImageConvert_YpCbCrToARGB_GenerateConversion(
+                matrix, &range, &conversion, kvImage420Yp8_Cb8_Cr8, kvImageARGB8888, vImage_Flags(kvImageNoFlags)
+            )
+            return status == kvImageNoError ? conversion : nil
+        }
+    }
+
+    /// The mean difference, 0...255, between two BGRA pictures of one size over a grid of their pixels.
+    static func meanDifference(_ first: CVPixelBuffer, _ second: CVPixelBuffer) -> Double {
+        let width = CVPixelBufferGetWidth(first)
+        let height = CVPixelBufferGetHeight(first)
+        guard width == CVPixelBufferGetWidth(second), height == CVPixelBufferGetHeight(second),
+              width > 0, height > 0 else {
+            return 255
+        }
+        CVPixelBufferLockBaseAddress(first, .readOnly)
+        CVPixelBufferLockBaseAddress(second, .readOnly)
+        defer {
+            CVPixelBufferUnlockBaseAddress(first, .readOnly)
+            CVPixelBufferUnlockBaseAddress(second, .readOnly)
+        }
+        guard let firstBase = CVPixelBufferGetBaseAddress(first),
+              let secondBase = CVPixelBufferGetBaseAddress(second) else {
+            return 255
+        }
+        let firstRowBytes = CVPixelBufferGetBytesPerRow(first)
+        let secondRowBytes = CVPixelBufferGetBytesPerRow(second)
+        let columns = min(width, 64)
+        let rows = min(height, 64)
+        var sum = 0
+        for row in 0..<rows {
+            let y = (row * 2 + 1) * height / (rows * 2)
+            for column in 0..<columns {
+                let x = (column * 2 + 1) * width / (columns * 2)
+                let one = firstBase.advanced(by: y * firstRowBytes + x * 4).assumingMemoryBound(to: UInt8.self)
+                let other = secondBase.advanced(by: y * secondRowBytes + x * 4).assumingMemoryBound(to: UInt8.self)
+                sum += abs(Int(one[0]) - Int(other[0])) + abs(Int(one[1]) - Int(other[1]))
+                    + abs(Int(one[2]) - Int(other[2]))
+            }
+        }
+        return Double(sum) / Double(rows * columns * 3)
+    }
+
+    static func failure(_ message: String) -> NSError {
+        NSError(
+            domain: "TaptionEncoder",
+            code: SW_ClockFreeDecodeFeed.errorCode,
+            userInfo: [NSLocalizedDescriptionKey: message]
+        )
+    }
+}
+
+/// Which output frame each decoded picture belongs to, from its time stamp alone.
+///
+/// A decoder that is not paced by a clock hands over every picture once, as fast as it can. The frame rate of the
+/// output is constant, so a picture that comes later than one frame after the one before it leaves slots that the
+/// earlier picture fills. No picture is dropped: one that comes early takes the next free slot, and the gap after
+/// it is shorter by as much.
+struct SW_ClockFreeFrameSlots {
+    /// The longest hold, so one wrong time stamp cannot fill the file with a still picture.
+    static let maximumHoldSeconds = 10.0
+
+    let frameDurationSeconds: Double
+    private var firstMicroseconds: Int64?
+    private(set) var nextSlot = 0
+
+    init(frameDurationSeconds: Double) {
+        // A rate read from a damaged file can be anything.
+        self.frameDurationSeconds = frameDurationSeconds.isFinite && frameDurationSeconds > 0
+            ? min(max(frameDurationSeconds, 0.000_1), 10)
+            : 1.0 / 30.0
+    }
+
+    /// How often the picture before this one is written again before this one is written.
+    mutating func heldFramesBeforePicture(ptsMicroseconds: Int64) -> Int {
+        let first = firstMicroseconds ?? ptsMicroseconds
+        firstMicroseconds = first
+        let seconds = (Double(ptsMicroseconds) - Double(first)) / 1_000_000
+        let slot = Int(min(max((seconds / frameDurationSeconds).rounded(), -1), 1_000_000_000))
+        let maximumHold = Int((Self.maximumHoldSeconds / frameDurationSeconds).rounded(.up))
+        let held = nextSlot == 0 ? 0 : min(max(slot - nextSlot, 0), maximumHold)
+        nextSlot += held + 1
+        return held
+    }
+}
+
+/// Receives what libvlc's stream output decodes (`transcode` into raw pictures and PCM, handed over by `smem`) and
+/// passes it to the same writers the clocked path uses. Nothing here waits for a clock, so a file is decoded as
+/// fast as the device can decode it.
+final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
+    private let video: SW_AV1FrameWriterContext
+    private let audio: SW_AV1AudioWriterContext?
+    private let lock = NSLock()
+    nonisolated(unsafe) private var slots: SW_ClockFreeFrameSlots
+    nonisolated(unsafe) private var previousPicture: CVPixelBuffer?
+    nonisolated(unsafe) private var videoScratch: UnsafeMutablePointer<UInt8>?
+    nonisolated(unsafe) private var videoScratchSize = 0
+    nonisolated(unsafe) private var audioScratch: UnsafeMutablePointer<UInt8>?
+    nonisolated(unsafe) private var audioScratchSize = 0
+    nonisolated(unsafe) private var errorStorage: Error?
+    nonisolated(unsafe) private var decodedPictureCountStorage = 0
+    nonisolated(unsafe) private var heldFrameCountStorage = 0
+    nonisolated(unsafe) private var videoPacketizerStorage: String?
+    nonisolated(unsafe) private var conversionStorage: vImage_YpCbCrToARGB?
+    nonisolated(unsafe) private var colorConversionStorage: SW_ClockFreeDecode.ColorConversion?
+    nonisolated(unsafe) private var firstPictureDifferenceStorage = 0.0
+    private let referenceFirstPicture: CVPixelBuffer
+    let width: Int
+    let height: Int
+
+    /// `referenceFirstPicture` is the first picture as the clocked decode shows it.
+    init?(
+        video: SW_AV1FrameWriterContext,
+        audio: SW_AV1AudioWriterContext?,
+        sourceFrameDurationSeconds: Double,
+        referenceFirstPicture: CVPixelBuffer
+    ) {
+        guard let format = video.prepareDecodePoolFormat(),
+              Int(format.width) == CVPixelBufferGetWidth(referenceFirstPicture),
+              Int(format.height) == CVPixelBufferGetHeight(referenceFirstPicture) else {
+            return nil
+        }
+        self.referenceFirstPicture = referenceFirstPicture
+        self.video = video
+        self.audio = audio
+        width = Int(format.width)
+        height = Int(format.height)
+        slots = SW_ClockFreeFrameSlots(frameDurationSeconds: sourceFrameDurationSeconds)
+    }
+
+    deinit {
+        videoScratch?.deallocate()
+        audioScratch?.deallocate()
+    }
+
+    nonisolated var decodedPictureCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return decodedPictureCountStorage
+    }
+
+    /// The module libvlc packetizes the video with, once it has said so in its log.
+    ///
+    /// For stream output every stream goes through a packetizer. The `copy` packetizer, which takes the codecs that
+    /// have none of their own, hands a packet on when the next one arrives and has no way to hand over the last one,
+    /// so the last picture of such a file never reaches the decoder.
+    nonisolated var videoPacketizer: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return videoPacketizerStorage
+    }
+
+    /// Reads "using video packetizer module "copy"" out of libvlc's log.
+    nonisolated static func videoPacketizerName(inLogLine line: String) -> String? {
+        guard let range = line.range(of: "using video packetizer module \"") else {
+            return nil
+        }
+        let name = line[range.upperBound...].prefix { $0 != "\"" }
+        return name.isEmpty ? nil : String(name)
+    }
+
+    fileprivate nonisolated func noteLogLine(_ line: String) {
+        guard let name = Self.videoPacketizerName(inLogLine: line) else {
+            return
+        }
+        lock.lock()
+        videoPacketizerStorage = videoPacketizerStorage ?? name
+        lock.unlock()
+    }
+
+    nonisolated func startReadingLog(of instance: OpaquePointer) {
+        libvlc_log_set(instance, swClockFreeLogCallback, Unmanaged.passUnretained(self).toOpaque())
+    }
+
+    nonisolated var heldFrameCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return heldFrameCountStorage
+    }
+
+    nonisolated func snapshotError() -> Error? {
+        lock.lock()
+        defer { lock.unlock() }
+        return errorStorage
+    }
+
+    private nonisolated func fail(_ message: String) {
+        lock.lock()
+        errorStorage = errorStorage ?? NSError(
+            domain: "TaptionEncoder",
+            code: SW_ClockFreeDecodeFeed.errorCode,
+            userInfo: [NSLocalizedDescriptionKey: message]
+        )
+        lock.unlock()
+    }
+
+    static let errorCode = -123
+
+    /// The media option that sends the decoded streams here instead of to a video and an audio output.
+    nonisolated func streamOutputOption() -> String {
+        let videoPre: @convention(c) (UnsafeMutableRawPointer?, UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?, Int) -> Void
+            = swClockFreeVideoPrerender
+        let videoPost: @convention(c) (UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt8>?, Int32, Int32, Int32, Int, Int64) -> Void
+            = swClockFreeVideoPostrender
+        let audioPre: @convention(c) (UnsafeMutableRawPointer?, UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?, Int) -> Void
+            = swClockFreeAudioPrerender
+        let audioPost: @convention(c) (UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt8>?, UInt32, UInt32, UInt32, UInt32, Int, Int64) -> Void
+            = swClockFreeAudioPostrender
+        let data = Int(bitPattern: Unmanaged.passUnretained(self).toOpaque())
+        func address<Function>(_ function: Function) -> Int {
+            Int(bitPattern: unsafeBitCast(function, to: UnsafeRawPointer.self))
+        }
+
+        var transcode = "vcodec=I420,width=\(width),height=\(height)"
+        var memory = "video-prerender-callback=\(address(videoPre)),video-postrender-callback=\(address(videoPost))"
+            + ",video-data=\(data)"
+        if let audio {
+            transcode += ",acodec=s16l,samplerate=\(audio.sampleRate),channels=\(audio.channelCount)"
+            memory += ",audio-prerender-callback=\(address(audioPre)),audio-postrender-callback=\(address(audioPost))"
+                + ",audio-data=\(data)"
+        }
+        // With `forward-pcr`, its default, libvlc's transcode ends the app on some files (a null pointer in
+        // `vlc_pcr_sync_SignalFrameOutput`, seen with a 64x48 Theora file at 10 frames a second).
+        return ":sout=#transcode{\(transcode),no-forward-pcr}:smem{\(memory),no-time-sync}"
+    }
+
+    fileprivate nonisolated func videoBuffer(size: Int) -> UnsafeMutablePointer<UInt8>? {
+        if size > videoScratchSize {
+            videoScratch?.deallocate()
+            videoScratch = .allocate(capacity: size)
+            videoScratchSize = size
+        }
+        return videoScratch
+    }
+
+    fileprivate nonisolated func audioBuffer(size: Int) -> UnsafeMutablePointer<UInt8>? {
+        if size > audioScratchSize {
+            audioScratch?.deallocate()
+            audioScratch = .allocate(capacity: size)
+            audioScratchSize = size
+        }
+        return audioScratch
+    }
+
+    fileprivate nonisolated func receivePicture(
+        _ bytes: UnsafeMutablePointer<UInt8>,
+        width pictureWidth: Int,
+        height pictureHeight: Int,
+        size: Int,
+        ptsMicroseconds: Int64
+    ) {
+        let chromaWidth = (width + 1) / 2
+        let chromaHeight = (height + 1) / 2
+        guard pictureWidth == width, pictureHeight == height,
+              size == width * height + 2 * chromaWidth * chromaHeight else {
+            fail("The decoder handed over a \(pictureWidth)x\(pictureHeight) picture of \(size) bytes, not \(width)x\(height).")
+            return
+        }
+        lock.lock()
+        let heldFrames = slots.heldFramesBeforePicture(ptsMicroseconds: ptsMicroseconds)
+        let previous = previousPicture
+        let isFirstPicture = decodedPictureCountStorage == 0
+        decodedPictureCountStorage += 1
+        heldFrameCountStorage += heldFrames
+        var conversion = conversionStorage
+        lock.unlock()
+
+        if isFirstPicture {
+            conversion = chooseConversion(forFirstPicture: bytes)
+        }
+        guard var conversion else {
+            return
+        }
+        if let previous {
+            for _ in 0..<heldFrames {
+                video.appendDecodedPixelBuffer(previous)
+            }
+        }
+        guard let pixelBuffer = convert(bytes, with: &conversion) else {
+            fail("No buffer for a decoded picture.")
+            return
+        }
+
+        lock.lock()
+        previousPicture = pixelBuffer
+        lock.unlock()
+        video.appendDecodedPixelBuffer(pixelBuffer)
+    }
+
+    /// Fills a BGRA buffer from the three planes libvlc hands over one after the other.
+    private nonisolated func convert(
+        _ bytes: UnsafeMutablePointer<UInt8>,
+        with conversion: inout vImage_YpCbCrToARGB
+    ) -> CVPixelBuffer? {
+        guard let pixelBuffer = video.makeDecodePixelBuffer() else {
+            return nil
+        }
+        let chromaWidth = (width + 1) / 2
+        let chromaHeight = (height + 1) / 2
+        CVPixelBufferLockBaseAddress(pixelBuffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, []) }
+        guard let destinationBase = CVPixelBufferGetBaseAddress(pixelBuffer) else {
+            return nil
+        }
+        var luma = vImage_Buffer(
+            data: bytes, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: width
+        )
+        var chromaBlue = vImage_Buffer(
+            data: bytes + width * height,
+            height: vImagePixelCount(chromaHeight), width: vImagePixelCount(chromaWidth), rowBytes: chromaWidth
+        )
+        var chromaRed = vImage_Buffer(
+            data: bytes + width * height + chromaWidth * chromaHeight,
+            height: vImagePixelCount(chromaHeight), width: vImagePixelCount(chromaWidth), rowBytes: chromaWidth
+        )
+        var destination = vImage_Buffer(
+            data: destinationBase, height: vImagePixelCount(height), width: vImagePixelCount(width),
+            rowBytes: CVPixelBufferGetBytesPerRow(pixelBuffer)
+        )
+        // ARGB to the BGRA the writer takes.
+        let permuteMap: [UInt8] = [3, 2, 1, 0]
+        let status = vImageConvert_420Yp8_Cb8_Cr8ToARGB8888(
+            &luma, &chromaBlue, &chromaRed, &destination, &conversion, permuteMap, 255,
+            vImage_Flags(kvImageNoFlags)
+        )
+        return status == kvImageNoError ? pixelBuffer : nil
+    }
+
+    /// Takes the conversion under which the first picture is the one the clocked decode shows, and fails when none
+    /// is: then the two decodes do not show the same picture and this one must not be used.
+    private nonisolated func chooseConversion(forFirstPicture bytes: UnsafeMutablePointer<UInt8>) -> vImage_YpCbCrToARGB? {
+        var best: (color: SW_ClockFreeDecode.ColorConversion, conversion: vImage_YpCbCrToARGB, difference: Double)?
+        for color in SW_ClockFreeDecode.ColorConversion.all {
+            guard var conversion = color.makeConversion(),
+                  let picture = convert(bytes, with: &conversion) else {
+                continue
+            }
+            let difference = SW_ClockFreeDecode.meanDifference(picture, referenceFirstPicture)
+            if difference < (best?.difference ?? .infinity) {
+                best = (color, conversion, difference)
+            }
+        }
+        guard let best, best.difference <= SW_ClockFreeDecode.maximumFirstPictureDifference else {
+            fail(String(
+                format: "The first picture differs from the clocked decode by %.1f.", best?.difference ?? 255
+            ))
+            return nil
+        }
+        lock.lock()
+        conversionStorage = best.conversion
+        colorConversionStorage = best.color
+        firstPictureDifferenceStorage = best.difference
+        lock.unlock()
+        return best.conversion
+    }
+
+    nonisolated var colorConversionDescription: String {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let color = colorConversionStorage else {
+            return "none"
+        }
+        return (color.usesBT709 ? "709" : "601") + (color.isFullRange ? " full" : " video")
+            + String(format: " diff %.2f", firstPictureDifferenceStorage)
+    }
+
+    fileprivate nonisolated func receiveSamples(
+        _ bytes: UnsafeMutablePointer<UInt8>,
+        channels: Int,
+        rate: Int,
+        sampleCount: UInt32,
+        bitsPerSample: Int,
+        ptsMicroseconds: Int64
+    ) {
+        guard let audio else {
+            return
+        }
+        guard channels == audio.channelCount, rate == audio.sampleRate, bitsPerSample == 16 else {
+            fail("The decoder handed over \(channels) channels at \(rate) Hz and \(bitsPerSample) bits.")
+            return
+        }
+        audio.appendAudioSamples(UnsafeRawPointer(bytes), sampleCount: sampleCount, ptsMicroseconds: ptsMicroseconds)
+    }
+
+    nonisolated func releasePictures() {
+        lock.lock()
+        previousPicture = nil
+        lock.unlock()
+    }
+}
+
+private nonisolated func swClockFreeFeed(_ data: UnsafeMutableRawPointer?) -> SW_ClockFreeDecodeFeed? {
+    guard let data else { return nil }
+    return Unmanaged<SW_ClockFreeDecodeFeed>.fromOpaque(data).takeUnretainedValue()
+}
+
+private nonisolated func swClockFreeLogCallback(
+    data: UnsafeMutableRawPointer?,
+    level _: Int32,
+    context _: OpaquePointer?,
+    format: UnsafePointer<CChar>?,
+    arguments: CVaListPointer?
+) {
+    // Only the line that names a module is formatted; libvlc logs a great deal.
+    guard let format, let arguments, strstr(format, "module") != nil, let feed = swClockFreeFeed(data) else {
+        return
+    }
+    var buffer = [CChar](repeating: 0, count: 256)
+    vsnprintf(&buffer, buffer.count, format, arguments)
+    feed.noteLogLine(String(cString: buffer))
+}
+
+private nonisolated func swClockFreeVideoPrerender(
+    data: UnsafeMutableRawPointer?,
+    buffer: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?,
+    size: Int
+) {
+    buffer?.pointee = swClockFreeFeed(data)?.videoBuffer(size: size)
+}
+
+private nonisolated func swClockFreeVideoPostrender(
+    data: UnsafeMutableRawPointer?,
+    buffer: UnsafeMutablePointer<UInt8>?,
+    width: Int32,
+    height: Int32,
+    bitsPerPixel _: Int32,
+    size: Int,
+    pts: Int64
+) {
+    guard let buffer else { return }
+    swClockFreeFeed(data)?.receivePicture(
+        buffer, width: Int(width), height: Int(height), size: size, ptsMicroseconds: pts
+    )
+}
+
+private nonisolated func swClockFreeAudioPrerender(
+    data: UnsafeMutableRawPointer?,
+    buffer: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?,
+    size: Int
+) {
+    buffer?.pointee = swClockFreeFeed(data)?.audioBuffer(size: size)
+}
+
+private nonisolated func swClockFreeAudioPostrender(
+    data: UnsafeMutableRawPointer?,
+    buffer: UnsafeMutablePointer<UInt8>?,
+    channels: UInt32,
+    rate: UInt32,
+    sampleCount: UInt32,
+    bitsPerSample: UInt32,
+    size _: Int,
+    pts: Int64
+) {
+    guard let buffer else { return }
+    swClockFreeFeed(data)?.receiveSamples(
+        buffer, channels: Int(channels), rate: Int(rate), sampleCount: sampleCount,
+        bitsPerSample: Int(bitsPerSample), ptsMicroseconds: pts
+    )
 }

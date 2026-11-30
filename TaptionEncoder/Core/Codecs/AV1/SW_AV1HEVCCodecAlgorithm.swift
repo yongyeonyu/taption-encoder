@@ -626,6 +626,7 @@ extension SW_AV1HEVCTranscoder {
         )
         var slowerRates = slowerDecoderPlaybackRates(below: playbackRate, hasAudioOutput: hasAudioOutput)
         var canRetryWithoutFrames = true
+        var usesClockFreeDecode = SW_ClockFreeDecode.isEnabled
 
         while true {
             let attemptStartedAt = Date()
@@ -635,7 +636,8 @@ extension SW_AV1HEVCTranscoder {
                     configuration: configuration,
                     audioConfiguration: audioConfiguration,
                     sourceCodecLabel: sourceCodecLabel,
-                    playbackRate: playbackRate
+                    playbackRate: playbackRate,
+                    usesClockFreeDecode: usesClockFreeDecode
                 ) { fraction in
                     let normalizedFraction = min(max(fraction, 0.02), 0.99)
                     let attemptElapsed = Date().timeIntervalSince(attemptStartedAt)
@@ -651,6 +653,19 @@ extension SW_AV1HEVCTranscoder {
                         totalFrames: Int64(configuration.expectedFrameCount)
                     ))
                 }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch where usesClockFreeDecode {
+                // Whatever went wrong without the clock, the paced decode below is the path proven on devices.
+                usesClockFreeDecode = false
+                AppLogger.warning(
+                    "Software \(sourceCodecLabel) clock-free decode failed; converting at the playback clock",
+                    category: .encoding,
+                    metadata: [
+                        "source": sourceURL.lastPathComponent,
+                        "error": error.localizedDescription
+                    ]
+                )
             } catch let error as NSError where canRetryWithoutFrames && isNoFrameDecodeTimeout(error) {
                 canRetryWithoutFrames = false
                 AppLogger.warning(
@@ -685,6 +700,7 @@ extension SW_AV1HEVCTranscoder {
         audioConfiguration: SW_AV1NativeAudioEncodingConfiguration?,
         sourceCodecLabel: String,
         playbackRate requestedPlaybackRate: Float,
+        usesClockFreeDecode: Bool = false,
         progressHandler: @escaping (Double) -> Void
     ) async throws -> SW_AV1SoftwareTranscodeRunStats {
         let pipelineStartedAt = Date()
@@ -808,6 +824,40 @@ extension SW_AV1HEVCTranscoder {
         let audioOpaque = audioContext.map { Unmanaged.passRetained($0).toOpaque() }
         let instance = try makeInstance()
         let media = try makeMedia(sourceURL: sourceURL, allowsAudio: audioContext != nil)
+        var preparedFeed: SW_ClockFreeDecodeFeed?
+        if usesClockFreeDecode {
+            do {
+                if let firstPicture = try await pictureAtThePlaybackClock(
+                    .first,
+                    instance: instance,
+                    sourceURL: sourceURL,
+                    context: context,
+                    videoOpaque: videoOpaque,
+                    durationSeconds: configuration.duration.seconds
+                ) {
+                    preparedFeed = SW_ClockFreeDecodeFeed(
+                        video: context,
+                        audio: audioContext,
+                        sourceFrameDurationSeconds: configuration.sourceFrameDurationSeconds,
+                        referenceFirstPicture: firstPicture
+                    )
+                }
+            } catch {
+                libvlc_media_release(media)
+                libvlc_release(instance)
+                if let audioOpaque {
+                    Unmanaged<SW_AV1AudioWriterContext>.fromOpaque(audioOpaque).release()
+                }
+                Unmanaged<SW_AV1FrameWriterContext>.fromOpaque(videoOpaque).release()
+                throw error
+            }
+        }
+        let clockFreeFeed = preparedFeed
+        if let clockFreeFeed {
+            clockFreeFeed.startReadingLog(of: instance)
+            libvlc_media_add_option(media, clockFreeFeed.streamOutputOption())
+            libvlc_media_add_option(media, ":no-sout-spu")
+        }
         guard let player = libvlc_media_player_new_from_media(instance, media) else {
             AppLogger.error("Software \(sourceCodecLabel) decoder player creation failed", category: .encoding)
             libvlc_media_release(media)
@@ -829,6 +879,7 @@ extension SW_AV1HEVCTranscoder {
         let clockTimer = DispatchSource.makeTimerSource(queue: clockQueue)
         clockTimer.schedule(deadline: .now(), repeating: .milliseconds(5), leeway: .milliseconds(1))
         clockTimer.setEventHandler {
+            guard !usesClockFreeDecode else { return }
             context.noteMediaTime(milliseconds: libvlc_media_player_get_time(player))
         }
         clockTimer.resume()
@@ -842,9 +893,13 @@ extension SW_AV1HEVCTranscoder {
             waitForVLCQuiescence(player)
             libvlc_video_set_callbacks(player, nil, nil, nil, nil)
             libvlc_video_set_format_callbacks(player, nil, nil)
+            clockFreeFeed?.releasePictures()
             context.clearDecodePool()
             libvlc_media_player_release(player)
             libvlc_media_release(media)
+            if clockFreeFeed != nil {
+                libvlc_log_unset(instance)
+            }
             libvlc_release(instance)
             if let audioOpaque {
                 Unmanaged<SW_AV1AudioWriterContext>.fromOpaque(audioOpaque).release()
@@ -852,35 +907,45 @@ extension SW_AV1HEVCTranscoder {
             Unmanaged<SW_AV1FrameWriterContext>.fromOpaque(videoOpaque).release()
         }
 
-        libvlc_video_set_callbacks(
-            player,
-            av1SoftwareVLCLockCallback,
-            av1SoftwareVLCUnlockCallback,
-            av1SoftwareVLCDisplayCallback,
-            videoOpaque
-        )
-        libvlc_video_set_format_callbacks(
-            player,
-            av1SoftwareVLCFormatCallback,
-            av1SoftwareVLCCleanupCallback
-        )
-        if let audioContext, let audioOpaque {
-            libvlc_audio_set_callbacks(
-                player,
-                av1SoftwareVLCAudioPlayCallback,
-                nil,
-                nil,
-                av1SoftwareVLCAudioFlushCallback,
-                av1SoftwareVLCAudioDrainCallback,
-                audioOpaque
-            )
-            "S16N".withCString { format in
-                libvlc_audio_set_format(
-                    player,
-                    format,
-                    UInt32(audioContext.sampleRate),
-                    UInt32(audioContext.channelCount)
+        if usesClockFreeDecode {
+            guard clockFreeFeed != nil else {
+                throw NSError(
+                    domain: "TaptionEncoder",
+                    code: SW_ClockFreeDecodeFeed.errorCode,
+                    userInfo: [NSLocalizedDescriptionKey: "The clock-free decoder could not be set up."]
                 )
+            }
+        } else {
+            libvlc_video_set_callbacks(
+                player,
+                av1SoftwareVLCLockCallback,
+                av1SoftwareVLCUnlockCallback,
+                av1SoftwareVLCDisplayCallback,
+                videoOpaque
+            )
+            libvlc_video_set_format_callbacks(
+                player,
+                av1SoftwareVLCFormatCallback,
+                av1SoftwareVLCCleanupCallback
+            )
+            if let audioContext, let audioOpaque {
+                libvlc_audio_set_callbacks(
+                    player,
+                    av1SoftwareVLCAudioPlayCallback,
+                    nil,
+                    nil,
+                    av1SoftwareVLCAudioFlushCallback,
+                    av1SoftwareVLCAudioDrainCallback,
+                    audioOpaque
+                )
+                "S16N".withCString { format in
+                    libvlc_audio_set_format(
+                        player,
+                        format,
+                        UInt32(audioContext.sampleRate),
+                        UInt32(audioContext.channelCount)
+                    )
+                }
             }
         }
 
@@ -894,7 +959,7 @@ extension SW_AV1HEVCTranscoder {
         }
 
         let profilePlaybackRate = configuration.optimizationProfile.softwareVideoOnlyDecoderPlaybackRate
-        let playbackRateStatus = requestedPlaybackRate != 1
+        let playbackRateStatus = requestedPlaybackRate != 1 && !usesClockFreeDecode
             ? libvlc_media_player_set_rate(player, requestedPlaybackRate)
             : 0
         let reportedPlaybackRate = libvlc_media_player_get_rate(player)
@@ -906,7 +971,8 @@ extension SW_AV1HEVCTranscoder {
                 "requestedRate": String(format: "%.2f", requestedPlaybackRate),
                 "reportedRate": String(format: "%.2f", reportedPlaybackRate),
                 "accepted": "\(playbackRateStatus == 0)",
-                "limitedByAudioPreservation": "\(audioContext != nil && profilePlaybackRate > 1)"
+                "limitedByAudioPreservation": "\(audioContext != nil && profilePlaybackRate > 1)",
+                "clockFree": "\(usesClockFreeDecode)"
             ]
         )
 
@@ -924,6 +990,9 @@ extension SW_AV1HEVCTranscoder {
                 throw error
             }
             if let error = audioContext?.snapshotError() {
+                throw error
+            }
+            if let error = clockFreeFeed?.snapshotError() {
                 throw error
             }
 
@@ -945,8 +1014,15 @@ extension SW_AV1HEVCTranscoder {
                     expectedFrameReachedUptime = now
                 }
                 let waitedForAudio = now - (expectedFrameReachedUptime ?? now)
+                // Without the clock the sound is decoded on its own thread and may still be behind the picture.
+                let clockFreeAudioIsBehind = usesClockFreeDecode
+                    && !SW_ClockFreeDecode.soundCoversThePicture(
+                        audioSampleCount: audioContext?.metricsSnapshot().sampleCount ?? 0,
+                        audioSampleRate: audioContext?.sampleRate ?? 0,
+                        durationSeconds: configuration.duration.seconds
+                    )
                 let audioReadyForStop = audioContext == nil
-                    || audioDidWriteSamplesNow
+                    || (audioDidWriteSamplesNow && !clockFreeAudioIsBehind)
                     || audioDidDrainNow
                     || waitedForAudio > max(2.0, configuration.frameDuration.seconds * 12)
                 if audioReadyForStop,
@@ -957,6 +1033,10 @@ extension SW_AV1HEVCTranscoder {
             }
 
             let state = libvlc_media_player_get_state(player)
+            if usesClockFreeDecode, state == libvlc_Stopped {
+                // The stream output has handed over everything it will; no audio output reports the drain.
+                audioContext?.markDrained()
+            }
             if sawAnyFrame {
                 let audioDidDrain = audioDidDrainNow
                 let audioDidWriteSamples = audioDidWriteSamplesNow
@@ -1064,6 +1144,53 @@ extension SW_AV1HEVCTranscoder {
             throw error
         }
 
+        if usesClockFreeDecode, let clockFreeFeed {
+            // Stopped early at the frame limit, the end of the file was never asked for.
+            let reachedTheEndOfTheFile = !stopRequested
+            switch clockFreeFeed.videoPacketizer {
+            case nil:
+                throw SW_ClockFreeDecode.failure("libvlc did not say how the video is packetized.")
+            case "copy" where reachedTheEndOfTheFile:
+                guard libvlc_media_player_get_state(player) == libvlc_Stopped,
+                      let lastPicture = try await pictureAtThePlaybackClock(
+                          .last,
+                          instance: instance,
+                          sourceURL: sourceURL,
+                          context: context,
+                          videoOpaque: videoOpaque,
+                          durationSeconds: configuration.duration.seconds
+                      ) else {
+                    throw SW_ClockFreeDecode.failure("The last picture could not be fetched.")
+                }
+                context.appendDecodedPixelBuffer(lastPicture)
+            default:
+                break
+            }
+        }
+        if usesClockFreeDecode {
+            try SW_ClockFreeDecode.validate(
+                decodedPictureCount: clockFreeFeed?.decodedPictureCount ?? 0,
+                expectedFrameCount: configuration.expectedFrameCount,
+                frameDurationSeconds: configuration.frameDuration.seconds,
+                sourceFrameDurationSeconds: configuration.sourceFrameDurationSeconds,
+                audioSampleCount: audioContext?.metricsSnapshot().sampleCount,
+                audioSampleRate: audioContext?.sampleRate,
+                durationSeconds: configuration.duration.seconds
+            )
+            SW_ClockFreeDecode.noteCompletedRun()
+            AppLogger.info(
+                "Software \(sourceCodecLabel) decoded without the playback clock",
+                category: .encoding,
+                metadata: [
+                    "source": sourceURL.lastPathComponent,
+                    "pictures": "\(clockFreeFeed?.decodedPictureCount ?? 0)",
+                    "heldFrames": "\(clockFreeFeed?.heldFrameCount ?? 0)",
+                    "color": clockFreeFeed?.colorConversionDescription ?? "none",
+                    "packetizer": clockFreeFeed?.videoPacketizer ?? "unknown",
+                    "expectedFrames": "\(configuration.expectedFrameCount)"
+                ]
+            )
+        }
         try context.finishVideoInput()
         try audioContext?.finishAudioInput()
         let finishStartedAt = Date()
@@ -1163,6 +1290,78 @@ extension SW_AV1HEVCTranscoder {
                 NSLocalizedDescriptionKey: String(localized: "Only \(written) of \(expected) seconds of video were converted, so the file was not saved. Convert it again. If it keeps failing, this device cannot convert this video completely yet.")
             ]
         )
+    }
+
+    /// The first or the last picture of the file as the clocked decode shows it, from a short playback.
+    ///
+    /// The first one is what the clock-free decode is checked against before it is trusted. The last one is the
+    /// picture that decode cannot give when the video goes through libvlc's `copy` packetizer; playing the last
+    /// second at the clock gives exactly that picture.
+    private static func pictureAtThePlaybackClock(
+        _ which: SW_ClockFreeDecode.CapturedPicture,
+        instance: OpaquePointer,
+        sourceURL: URL,
+        context: SW_AV1FrameWriterContext,
+        videoOpaque: UnsafeMutableRawPointer,
+        durationSeconds: Double
+    ) async throws -> CVPixelBuffer? {
+        let media = try makeMedia(sourceURL: sourceURL, allowsAudio: false)
+        defer { libvlc_media_release(media) }
+        if which == .last {
+            guard durationSeconds.isFinite, durationSeconds > 0 else {
+                return nil
+            }
+            let startSeconds = max(durationSeconds - SW_ClockFreeDecode.lastPicturePlaybackSeconds, 0)
+            libvlc_media_add_option(media, String(format: ":start-time=%.3f", startSeconds))
+        }
+        guard let player = libvlc_media_player_new_from_media(instance, media) else {
+            return nil
+        }
+        context.setPictureCapture(which)
+        libvlc_video_set_callbacks(
+            player,
+            av1SoftwareVLCLockCallback,
+            av1SoftwareVLCUnlockCallback,
+            av1SoftwareVLCDisplayCallback,
+            videoOpaque
+        )
+        libvlc_video_set_format_callbacks(player, av1SoftwareVLCFormatCallback, av1SoftwareVLCCleanupCallback)
+        defer {
+            _ = libvlc_media_player_stop_async(player)
+            waitForVLCQuiescence(player)
+            libvlc_video_set_callbacks(player, nil, nil, nil, nil)
+            libvlc_video_set_format_callbacks(player, nil, nil)
+            libvlc_media_player_release(player)
+            context.setPictureCapture(nil)
+        }
+        guard libvlc_media_player_play(player) == 0 else {
+            return nil
+        }
+
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        var wasActive = false
+        while ProcessInfo.processInfo.systemUptime - startedAt < SW_ClockFreeDecode.capturedPictureTimeoutSeconds {
+            try throwIfCancelled()
+            let state = libvlc_media_player_get_state(player)
+            if state == libvlc_Error {
+                return nil
+            }
+            if which == .first, let picture = context.capturedPicture {
+                return picture
+            }
+            if state == libvlc_Playing {
+                wasActive = true
+                // A file that cannot be sought plays from its start, which is the clocked decode all over.
+                if which == .last, !libvlc_media_player_is_seekable(player) {
+                    return nil
+                }
+            }
+            if state == libvlc_Stopped, wasActive {
+                return context.capturedPicture
+            }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        return nil
     }
 
     private static func throwIfCancelled() throws {

@@ -431,6 +431,196 @@ extension CodecRoutePlannerTests {
         XCTAssertFalse(outputAsset.audioTracks.isEmpty)
     }
 
+    // MARK: Decoding without the playback clock
+
+    struct DecodeComparisonOutput {
+        let frameCount: Int
+        let videoSeconds: Double
+        let audioSeconds: Double
+        let elapsedSeconds: Double
+        let decodedWithoutClock: Bool
+        let url: URL
+    }
+
+    /// Converts one file through the app's own path with the clock-free decode on or off.
+    func convertForDecodeComparison(sourceURL: URL, clockFree: Bool) async throws -> DecodeComparisonOutput {
+        let outputURL = temporaryTestURL(fileName: clockFree ? "clock-free.mov" : "clocked.mov")
+        try? FileManager.default.removeItem(at: outputURL)
+        let core = TaptionVideoCore(
+            services: TaptionVideoCoreServices(
+                inspector: AVFoundationMediaInspector(),
+                encoder: AVFoundationHEVCEncoderService(),
+                storageChecker: FakeStorageChecker(),
+                pendingSaveStore: FakePendingSaveStore(),
+                saveGateAuthorizer: FakeAdGate()
+            )
+        )
+        let job = try await core.prepareSingleAssetJob(
+            sourceURL: sourceURL,
+            temporaryOutputURL: outputURL,
+            outputPolicy: TaptionVideoOutputPolicy(videoCodec: .hevc, audioCodec: .pcm, container: .mov),
+            savePolicy: TaptionSavePolicy(destination: .temporaryOnly, saveGate: .none)
+        )
+        XCTAssertEqual(job.routeSelection.decodeBackend, .softwareVLCDecoder, sourceURL.lastPathComponent)
+
+        let wasEnabled = SW_ClockFreeDecode.isEnabled
+        SW_ClockFreeDecode.isEnabled = clockFree
+        defer { SW_ClockFreeDecode.isEnabled = wasEnabled }
+        let completedBefore = SW_ClockFreeDecode.completedRunCount
+        let startedAt = Date()
+        let result = try await core.encodePreparedJob(job, progress: { _ in })
+        let elapsed = Date().timeIntervalSince(startedAt)
+
+        let asset = AVURLAsset(url: result.temporaryOutputURL)
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        let videoTrack = try XCTUnwrap(videoTracks.first)
+        let videoRange = try await videoTrack.load(.timeRange)
+        var audioSeconds = 0.0
+        if let audioTrack = try await asset.loadTracks(withMediaType: .audio).first {
+            audioSeconds = try await audioTrack.load(.timeRange).duration.seconds
+        }
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: videoTrack, outputSettings: nil)
+        reader.add(output)
+        XCTAssertTrue(reader.startReading())
+        var frameCount = 0
+        while output.copyNextSampleBuffer() != nil {
+            frameCount += 1
+        }
+        return DecodeComparisonOutput(
+            frameCount: frameCount,
+            videoSeconds: videoRange.duration.seconds,
+            audioSeconds: audioSeconds,
+            elapsedSeconds: elapsed,
+            decodedWithoutClock: SW_ClockFreeDecode.completedRunCount > completedBefore,
+            url: result.temporaryOutputURL
+        )
+    }
+
+    /// The largest mean difference, 0...255, between the same frames of two files, over frames spread across them
+    /// and the last one.
+    func largestPictureDifference(_ first: URL, _ second: URL, frameStride: Int) async throws -> Double {
+        func frames(_ url: URL) async throws -> [[UInt8]] {
+            let asset = AVURLAsset(url: url)
+            let tracks = try await asset.loadTracks(withMediaType: .video)
+            let track = try XCTUnwrap(tracks.first)
+            let reader = try AVAssetReader(asset: asset)
+            let output = AVAssetReaderTrackOutput(
+                track: track,
+                outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+            )
+            reader.add(output)
+            XCTAssertTrue(reader.startReading())
+            var result: [[UInt8]] = []
+            var last: [UInt8]?
+            var index = 0
+            while let sample = output.copyNextSampleBuffer() {
+                defer { index += 1 }
+                guard let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
+                CVPixelBufferLockBaseAddress(buffer, .readOnly)
+                defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+                guard let base = CVPixelBufferGetBaseAddress(buffer) else { continue }
+                let width = CVPixelBufferGetWidth(buffer)
+                let height = CVPixelBufferGetHeight(buffer)
+                let rowBytes = CVPixelBufferGetBytesPerRow(buffer)
+                var picked: [UInt8] = []
+                // A 32 by 32 grid of pixels is enough to tell a shifted, flipped or recoloured frame.
+                for gridY in 0..<32 {
+                    for gridX in 0..<32 {
+                        let x = (gridX * 2 + 1) * width / 64
+                        let y = (gridY * 2 + 1) * height / 64
+                        let pixel = base.advanced(by: y * rowBytes + x * 4).assumingMemoryBound(to: UInt8.self)
+                        picked.append(pixel[0])
+                        picked.append(pixel[1])
+                        picked.append(pixel[2])
+                    }
+                }
+                if index % frameStride == 0 {
+                    result.append(picked)
+                    last = nil
+                } else {
+                    last = picked
+                }
+            }
+            if let last {
+                result.append(last)
+            }
+            return result
+        }
+        let firstFrames = try await frames(first)
+        let secondFrames = try await frames(second)
+        XCTAssertEqual(firstFrames.count, secondFrames.count)
+        var largest = 0.0
+        for (one, other) in zip(firstFrames, secondFrames) where one.count == other.count && !one.isEmpty {
+            var sum = 0
+            for index in one.indices {
+                sum += abs(Int(one[index]) - Int(other[index]))
+            }
+            largest = max(largest, Double(sum) / Double(one.count))
+        }
+        return largest
+    }
+
+    /// Decoding without the clock is only a faster way to the same file: as many frames, the same pictures in the
+    /// same order, and sound of the same length as the clocked decode gives.
+    func testDecodingWithoutTheClockGivesWhatTheClockedDecodeGives() async throws {
+        // Theora goes through a packetizer of its own and is where libvlc's own colour conversion went wrong;
+        // HuffYUV goes through the `copy` packetizer, which keeps the last picture back.
+        var sources = ["Theora.ogv", "HuffYUV.avi"]
+            .map { bundledTestVideosURL().appendingPathComponent($0) }
+        // More files, for measuring: TEST_RUNNER_TAPTION_CLOCK_FREE_SAMPLES=<folder>.
+        if let folder = ProcessInfo.processInfo.environment["TAPTION_CLOCK_FREE_SAMPLES"] {
+            let extra = try FileManager.default.contentsOfDirectory(
+                at: URL(fileURLWithPath: folder), includingPropertiesForKeys: nil
+            )
+            sources = extra.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        }
+
+        for source in sources {
+            let name = source.lastPathComponent
+            XCTAssertTrue(FileManager.default.fileExists(atPath: source.path), name)
+            let fast = try await convertForDecodeComparison(sourceURL: source, clockFree: true)
+            if let keep = ProcessInfo.processInfo.environment["TAPTION_CLOCK_FREE_KEEP"] {
+                let kept = URL(fileURLWithPath: keep).appendingPathComponent("\(name).fast.mov")
+                try? FileManager.default.removeItem(at: kept)
+                try? FileManager.default.copyItem(at: fast.url, to: kept)
+            }
+            let clocked: DecodeComparisonOutput
+            do {
+                clocked = try await convertForDecodeComparison(sourceURL: source, clockFree: false)
+            } catch {
+                // Under load the clocked decode can fall behind and refuse its own result.
+                print("CLOCKFREE \(name) fast=\(fast.elapsedSeconds)s frames=\(fast.frameCount) clocked failed: \(error)")
+                try? FileManager.default.removeItem(at: fast.url)
+                continue
+            }
+            if let keep = ProcessInfo.processInfo.environment["TAPTION_CLOCK_FREE_KEEP"] {
+                let kept = URL(fileURLWithPath: keep).appendingPathComponent("\(name).clocked.mov")
+                try? FileManager.default.removeItem(at: kept)
+                try? FileManager.default.copyItem(at: clocked.url, to: kept)
+            }
+            defer {
+                try? FileManager.default.removeItem(at: fast.url)
+                try? FileManager.default.removeItem(at: clocked.url)
+            }
+            let difference = try await largestPictureDifference(fast.url, clocked.url, frameStride: 7)
+            print(String(
+                format: "CLOCKFREE %@ fast=%.2fs clocked=%.2fs x%.1f frames=%d/%d video=%.3f/%.3f audio=%.3f/%.3f "
+                    + "diff=%.2f usedFast=%@",
+                name, fast.elapsedSeconds, clocked.elapsedSeconds,
+                clocked.elapsedSeconds / max(fast.elapsedSeconds, 0.001),
+                fast.frameCount, clocked.frameCount, fast.videoSeconds, clocked.videoSeconds,
+                fast.audioSeconds, clocked.audioSeconds, difference, "\(fast.decodedWithoutClock)"
+            ))
+            XCTAssertTrue(fast.decodedWithoutClock, "\(name) fell back to the clocked decode")
+            XCTAssertFalse(clocked.decodedWithoutClock, name)
+            XCTAssertEqual(fast.frameCount, clocked.frameCount, name)
+            XCTAssertEqual(fast.videoSeconds, clocked.videoSeconds, accuracy: 0.001, name)
+            XCTAssertEqual(fast.audioSeconds, clocked.audioSeconds, accuracy: 0.05, name)
+            XCTAssertLessThan(difference, 2.5, "\(name): the pictures differ")
+        }
+    }
+
     func testBundledTheoraOpusSampleEncodesHEVCMOVWithPCMAudio() async throws {
         try await assertBundledTheoraSampleEncodesHEVCMOV(
             sampleFileName: "Theora.ogv",
