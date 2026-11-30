@@ -326,3 +326,11 @@ struct FolderEncodingBatch {
         }
     }
 }
+
+/// Clear All removes finished videos that were not saved yet. With any of those in the queue the user is asked
+/// first; an empty or fully saved queue is cleared at once.
+enum HomeClearAllPolicy {
+    static func needsConfirmation(unsavedOutputCount: Int) -> Bool {
+        unsavedOutputCount > 0
+    }
+}

@@ -14,6 +14,7 @@ struct AppEnvironment {
     var rewardedAdProvider: RewardedAdProviding
     var starWalletStore: StarWalletManaging
     var starEarningService: StarEarningServing
+    var starChargeJournal: StarChargeJournaling
     var sessionEndAdProvider: SessionEndAdProviding
     var backgroundCoordinator: BackgroundEncodingCoordinating
     var liveActivityCoordinator: EncodingLiveActivityCoordinating
@@ -36,6 +37,7 @@ struct AppEnvironment {
         rewardedAdProvider: RewardedAdProviding,
         starWalletStore: StarWalletManaging,
         starEarningService: StarEarningServing,
+        starChargeJournal: StarChargeJournaling = InMemoryStarChargeJournal(),
         sessionEndAdProvider: SessionEndAdProviding,
         backgroundCoordinator: BackgroundEncodingCoordinating,
         liveActivityCoordinator: EncodingLiveActivityCoordinating = NoopEncodingLiveActivityCoordinator(),
@@ -56,6 +58,7 @@ struct AppEnvironment {
         self.rewardedAdProvider = rewardedAdProvider
         self.starWalletStore = starWalletStore
         self.starEarningService = starEarningService
+        self.starChargeJournal = starChargeJournal
         self.sessionEndAdProvider = sessionEndAdProvider
         self.backgroundCoordinator = backgroundCoordinator
         self.liveActivityCoordinator = liveActivityCoordinator
@@ -93,6 +96,7 @@ struct AppEnvironment {
                 walletStore: starWalletStore,
                 rewardedAdProvider: rewardedAdProvider
             ),
+            starChargeJournal: UserDefaultsStarChargeJournal(),
             sessionEndAdProvider: AdMobSessionEndAdProvider(configuration: adMobConfiguration),
             backgroundCoordinator: UIApplicationBackgroundEncodingCoordinator(),
             liveActivityCoordinator: ActivityKitEncodingLiveActivityCoordinator(),

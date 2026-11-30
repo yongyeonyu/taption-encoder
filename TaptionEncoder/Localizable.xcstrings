@@ -1956,6 +1956,23 @@
         }
       }
     },
+    "Converted videos that are not saved will be deleted. Stars used for them are not returned.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Converted videos that are not saved will be deleted. Stars used for them are not returned."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장하지 않은 변환 영상이 삭제됩니다. 사용한 별은 돌려받지 못합니다."
+          }
+        }
+      }
+    },
     "Copy": {
       "extractionState": "manual",
       "localizations": {
@@ -2088,6 +2105,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 삭제"
+          }
+        }
+      }
+    },
+    "Delete and Clear All": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete and Clear All"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제하고 모두 지우기"
+          }
+        }
+      }
+    },
+    "Delete videos that are not saved yet?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete videos that are not saved yet?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 저장하지 않은 영상을 삭제할까요?"
           }
         }
       }
@@ -5624,6 +5675,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "별 오류"
+          }
+        }
+      }
+    },
+    "Stars are kept on this device and do not move to another device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stars are kept on this device and do not move to another device."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "별은 이 기기에 저장되며 다른 기기로 옮겨지지 않습니다."
           }
         }
       }

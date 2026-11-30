@@ -280,6 +280,131 @@ extension CodecRoutePlannerTests {
         }
     }
 
+    /// A Star is charged when a conversion starts. However that conversion ends, the Star is accounted for:
+    /// finished or cancelled by the user it stays spent, stopped by the system or lost with the app it comes
+    /// back, once. A conversion that died with the app used to keep the Star.
+    @MainActor
+    func testAChargedStarIsAccountedForHoweverTheConversionEnds() async throws {
+        enum Ending: CaseIterable { case appKilled, appKilledAfterFinishing, systemStop, userCancel }
+        let directory = try makeEvidenceDirectory(named: "ChargedStar")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("source.mp4")
+        try Data("source".utf8).write(to: sourceURL)
+
+        for ending in Ending.allCases {
+            let wallet = FakeStarWalletStore(snapshot: makeStarWalletSnapshot(balance: 1))
+            let journal = InMemoryStarChargeJournal()
+            let pendingStore = FakePendingSaveStore()
+            let background = ExpiringBackgroundCoordinator()
+            let viewModel = HomeViewModel(environment: makeHomeViewModelTestEnvironment(
+                pendingSaveStore: pendingStore,
+                encoderService: CancellableEncoderService(),
+                starWalletStore: wallet,
+                starChargeJournal: journal,
+                backgroundCoordinator: background
+            ))
+            await viewModel.refreshStarsIfNeeded()
+            viewModel.startFilesFlow(url: sourceURL)
+            try await waitForReadyToStartState(in: viewModel)
+            viewModel.startPreparedEncoding()
+            try await waitForCondition(timeout: 5) {
+                if case .encoding = viewModel.state { return journal.activeCharge != nil }
+                return false
+            }
+            let charged = await wallet.currentSnapshot().balance
+            XCTAssertEqual(charged, 0, "\(ending)")
+            let charge = try XCTUnwrap(journal.activeCharge)
+
+            var expected = 0
+            switch ending {
+            case .userCancel:
+                viewModel.cancel()
+                try await waitForCondition(timeout: 5) { viewModel.state == .cancelled }
+            case .systemStop:
+                expected = 1
+                let planID = charge.planID
+                background.expire(planID: planID)
+                try await waitForCondition(timeout: 5) { viewModel.state == .cancelled }
+                try await waitForCondition(timeout: 5) { viewModel.starWalletSnapshot.balance == 1 }
+            case .appKilled, .appKilledAfterFinishing:
+                // The next launch finds what the last one left: the journal, the wallet and the saved list.
+                let left = InMemoryStarChargeJournal()
+                left.activeCharge = charge
+                if ending == .appKilledAfterFinishing {
+                    var finished = try makeStoredPendingState(in: directory)
+                    finished.planID = charge.planID
+                    try await pendingStore.savePendingState(finished)
+                } else {
+                    expected = 1
+                }
+                let relaunched = HomeViewModel(environment: makeHomeViewModelTestEnvironment(
+                    pendingSaveStore: pendingStore, starWalletStore: wallet, starChargeJournal: left
+                ))
+                await relaunched.refreshStarsIfNeeded()
+                await relaunched.refreshStarsIfNeeded()
+                XCTAssertEqual(relaunched.starWalletSnapshot.balance, expected, "\(ending)")
+                XCTAssertNil(left.activeCharge, "\(ending)")
+                XCTAssertTrue(left.owedCredits.isEmpty, "\(ending)")
+                let again = HomeViewModel(environment: makeHomeViewModelTestEnvironment(
+                    pendingSaveStore: pendingStore, starWalletStore: wallet, starChargeJournal: left
+                ))
+                await again.refreshStarsIfNeeded()
+                viewModel.cancel()
+                try await waitForCondition(timeout: 5) { viewModel.state == .cancelled }
+            }
+            await viewModel.refreshStarsIfNeeded()
+            let stored = await wallet.currentSnapshot().balance
+            XCTAssertEqual(stored, expected, "\(ending)")
+            XCTAssertNil(journal.activeCharge, "\(ending)")
+            XCTAssertTrue(journal.owedCredits.isEmpty, "\(ending)")
+            viewModel.reset()
+        }
+    }
+
+    /// A Star still owed when the app ends is written by the next launch, and what the journal holds survives
+    /// being stored and read back.
+    @MainActor
+    func testAnOwedStarOutlivesTheApp() async throws {
+        let suite = "OwedStar-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var random = PropertyRandom(seed: 0x0ED5)
+
+        for _ in 0..<50 {
+            let owed = (0..<random.int(0...4)).map { _ in
+                OwedStarCredit(kind: random.int(0...1) == 0 ? .refund : .adReward, source: "video \(random.int(0...99))")
+            }
+            let charge = random.int(0...1) == 0 ? nil : StarChargeRecord(planID: UUID(), sourceName: "running")
+            let written = UserDefaultsStarChargeJournal(defaults: defaults)
+            written.owedCredits = owed
+            written.activeCharge = charge
+            let read = UserDefaultsStarChargeJournal(defaults: defaults)
+            XCTAssertEqual(read.owedCredits, owed)
+            XCTAssertEqual(read.activeCharge, charge)
+
+            let wallet = FakeStarWalletStore(snapshot: makeStarWalletSnapshot(balance: 0))
+            let relaunched = HomeViewModel(environment: makeHomeViewModelTestEnvironment(
+                pendingSaveStore: FakePendingSaveStore(), starWalletStore: wallet, starChargeJournal: read
+            ))
+            await relaunched.refreshStarsIfNeeded()
+            await relaunched.refreshStarsIfNeeded()
+            let expected = owed.count + (charge == nil ? 0 : 1)
+            let stored = await wallet.currentSnapshot().balance
+            XCTAssertEqual(stored, expected)
+            XCTAssertTrue(UserDefaultsStarChargeJournal(defaults: defaults).owedCredits.isEmpty)
+            XCTAssertNil(UserDefaultsStarChargeJournal(defaults: defaults).activeCharge)
+        }
+    }
+
+    /// Clear All asks first exactly when a finished video is not saved yet.
+    func testClearAllAsksOnlyWhenAVideoIsNotSavedYet() {
+        checkProperty(runs: 200, seed: 0xC1EA) { random in
+            let count = random.int(0...50)
+            return HomeClearAllPolicy.needsConfirmation(unsavedOutputCount: count) == (count > 0)
+                ? nil : "\(count) unsaved"
+        }
+    }
+
     private func makeStoredPendingState(in directory: URL) throws -> TaptionPendingSaveState {
         let temporaryURL = directory.appendingPathComponent("\(UUID().uuidString)_done.mp4")
         try Data("finished video".utf8).write(to: temporaryURL)
@@ -371,4 +496,15 @@ private actor UnansweringEncoder: EncoderServicing {
             usedBackend: .customSoftware, usedMode: .software
         )
     }
+}
+
+/// A background coordinator whose time the test can take away, as iOS does.
+private final class ExpiringBackgroundCoordinator: BackgroundEncodingCoordinating, @unchecked Sendable {
+    private var handler: (@MainActor (UUID) -> Void)?
+    var support: TaptionBackgroundEncodingSupport { .unavailableKeepAppOpen }
+    func beginBackgroundEncoding(plan: TaptionEncodingPlan) async throws {}
+    func updateBackgroundEncoding(planID: UUID, snapshot: TaptionBackgroundEncodingSnapshot) async {}
+    func endBackgroundEncoding(planID: UUID) async {}
+    func setExpirationHandler(_ handler: (@MainActor (UUID) -> Void)?) { self.handler = handler }
+    @MainActor func expire(planID: UUID) { handler?(planID) }
 }

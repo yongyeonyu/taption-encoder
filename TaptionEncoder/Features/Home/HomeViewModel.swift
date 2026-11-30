@@ -14,12 +14,6 @@ private struct ActiveEncodingRun {
     let review: PreparedEncodingReview
 }
 
-private struct OwedStarCredit: Equatable {
-    enum Kind: Equatable { case refund, adReward }
-    var kind: Kind
-    var source: String
-}
-
 private struct ActiveStarCharge: Equatable {
     /// The conversion that paid. A run that reports back late must not touch a newer run of the same file.
     var planID: UUID
@@ -151,12 +145,25 @@ final class HomeViewModel: ObservableObject {
     private var importBrowserCurrentURL: URL?
     private var importBrowserHistory: [URL] = []
     private var importBrowserSelectedFileURLs: Set<URL> = []
-    private var activeStarCharge: ActiveStarCharge?
+    private var activeStarCharge: ActiveStarCharge? {
+        didSet {
+            environment.starChargeJournal.activeCharge = activeStarCharge.map {
+                StarChargeRecord(planID: $0.planID, sourceName: $0.sourceName)
+            }
+        }
+    }
+    /// The charge the last run of the app left behind: its conversion never reported an end.
+    private var interruptedStarCharge: StarChargeRecord?
+    private var settlingStarCreditIDs: Set<UUID> = []
+    /// Set when the system, not the user, ends the running conversion.
+    private var encodingStoppedBySystem = false
     /// The conversion that owns the screen. A task that outlived it (released by the cancel watchdog, Reset or a
     /// failure) may still return later; it then cleans up after itself and leaves the screen alone.
     private var activeEncodingRun: ActiveEncodingRun?
     /// Stars the wallet could not take back or add when they were due. Written again when Stars are next read.
-    private var owedStarCredits: [OwedStarCredit] = []
+    private var owedStarCredits: [OwedStarCredit] = [] {
+        didSet { environment.starChargeJournal.owedCredits = owedStarCredits }
+    }
 
     private static let currentBuildPreviewBlockedVideoCodecs: Set<TaptionVideoCodec> = [
         .losslessJPEG,
@@ -210,6 +217,8 @@ final class HomeViewModel: ObservableObject {
         self.importBrowserFiles = []
         self.folderPreviewContext = nil
         self.batteryEncodingAlert = nil
+        self.interruptedStarCharge = environment.starChargeJournal.activeCharge
+        self.owedStarCredits = environment.starChargeJournal.owedCredits
         observeBatteryPowerChanges()
         environment.backgroundCoordinator.setExpirationHandler { [weak self] planID in
             // iOS took the background time away (or the user stopped it from the system UI).
@@ -219,6 +228,8 @@ final class HomeViewModel: ObservableObject {
                 category: .encoding,
                 metadata: ["plan": planID.uuidString]
             )
+            // Not the user's choice, so the Star goes back.
+            self?.encodingStoppedBySystem = true
             self?.cancel()
         }
         AppLogger.info(
@@ -1051,6 +1062,7 @@ final class HomeViewModel: ObservableObject {
         if !hasLoadedStarWallet {
             hasLoadedStarWallet = true
         }
+        await refundInterruptedStarChargeIfNeeded()
         await settleOwedStarCredits()
         starWalletSnapshot = await environment.starWalletStore.currentSnapshot()
         applyFolderStarBudgetToCurrentBatchIfReady()
@@ -1137,17 +1149,31 @@ final class HomeViewModel: ObservableObject {
         guard let chargedSource = activeStarCharge else {
             return
         }
+        // Owed first, charge cleared second: stopping between the two must not lose the Star.
+        owedStarCredits.append(OwedStarCredit(kind: .refund, source: chargedSource.sourceName))
         activeStarCharge = nil
         Task { @MainActor [weak self] in
-            await self?.creditOwedStar(OwedStarCredit(kind: .refund, source: chargedSource.sourceName))
+            await self?.settleOwedStarCredits()
         }
     }
 
-    /// Writes a Star the user is owed. A write that still fails after its retries is kept and tried again the
-    /// next time Stars are read, so a locked Keychain or a full disk does not cost the user the Star.
-    @discardableResult
-    private func creditOwedStar(_ credit: OwedStarCredit) async -> Bool {
+    /// Writes the Stars the user is owed. One whose write still fails after its retries stays owed, also across
+    /// launches, and is tried again the next time Stars are read, so a locked Keychain or a full disk does not
+    /// cost the user the Star.
+    private func settleOwedStarCredits() async {
+        for credit in owedStarCredits where !settlingStarCreditIDs.contains(credit.id) {
+            settlingStarCreditIDs.insert(credit.id)
+            let isPaid = await writeOwedStar(credit)
+            settlingStarCreditIDs.remove(credit.id)
+            if isPaid {
+                owedStarCredits.removeAll { $0.id == credit.id }
+            }
+        }
+    }
+
+    private func writeOwedStar(_ credit: OwedStarCredit) async -> Bool {
         let wallet = environment.starWalletStore
+        let metadata = ["kind": credit.kind.rawValue, "source": credit.source]
         do {
             starWalletSnapshot = try await StarCreditRetry.run {
                 switch credit.kind {
@@ -1158,34 +1184,39 @@ final class HomeViewModel: ObservableObject {
             AppLogger.info(
                 "Owed Star written",
                 category: .encoding,
-                metadata: [
-                    "kind": credit.kind == .refund ? "refund" : "ad_reward",
-                    "source": credit.source,
-                    "balance": "\(starWalletSnapshot.balance)"
-                ]
+                metadata: metadata.merging(["balance": "\(starWalletSnapshot.balance)"]) { $1 }
             )
             return true
         } catch {
-            owedStarCredits.append(credit)
             AppLogger.error(
                 "Owed Star could not be written; kept for the next attempt",
                 category: .encoding,
-                metadata: [
-                    "kind": credit.kind == .refund ? "refund" : "ad_reward",
-                    "source": credit.source,
-                    "error": error.localizedDescription
-                ]
+                metadata: metadata.merging(["error": error.localizedDescription]) { $1 }
             )
             return false
         }
     }
 
-    private func settleOwedStarCredits() async {
-        let owed = owedStarCredits
-        owedStarCredits = []
-        for credit in owed {
-            await creditOwedStar(credit)
+    /// A conversion that was charged and then ended with the app, by a crash or because the system stopped it,
+    /// gets its Star back. If its video was finished and still waits to be saved, the Star was well spent.
+    private func refundInterruptedStarChargeIfNeeded() async {
+        guard let charge = interruptedStarCharge else {
+            return
         }
+        interruptedStarCharge = nil
+        let waiting = (try? await environment.pendingSaveStore.loadPendingStates()) ?? []
+        if activeStarCharge == nil {
+            environment.starChargeJournal.activeCharge = nil
+        }
+        guard !waiting.contains(where: { $0.planID == charge.planID }) else {
+            return
+        }
+        AppLogger.warning(
+            "A conversion ended with the app; its Star is refunded",
+            category: .encoding,
+            metadata: ["source": charge.sourceName, "plan": charge.planID.uuidString]
+        )
+        owedStarCredits.append(OwedStarCredit(kind: .refund, source: charge.sourceName))
     }
 
     func handleFolderPickerSelection(urls: [URL]) {
@@ -3650,6 +3681,11 @@ final class HomeViewModel: ObservableObject {
         savePendingJob(job)
     }
 
+    /// Finished videos that are not saved yet. Clear All removes them, so the screen asks first.
+    var unsavedOutputCount: Int {
+        pendingSaveQueue.count
+    }
+
     func reset() {
         guard state.canReset else {
             AppLogger.info("Reset ignored because state cannot reset", category: .ui)
@@ -4467,6 +4503,7 @@ final class HomeViewModel: ObservableObject {
         }
 
         let runID = UUID()
+        encodingStoppedBySystem = false
         activeEncodingRun = ActiveEncodingRun(id: runID, review: review)
         activeTask = Task(priority: taskPriority(for: context.optimizationProfile)) { [weak self] in
             guard let self else {
@@ -4815,7 +4852,13 @@ final class HomeViewModel: ObservableObject {
         activeEncodingRun = nil
         stopResourceMonitoring()
         endEncodingAdSuppressionIfNeeded()
-        clearActiveStarCharge(for: review)
+        // Cancel is the user's choice and keeps the Star spent; a stop by the system returns it.
+        if encodingStoppedBySystem {
+            refundActiveStarChargeIfNeeded(for: review)
+        } else {
+            clearActiveStarCharge(for: review)
+        }
+        encodingStoppedBySystem = false
         markBatchItem(
             review.source.url,
             videoInfo: review.videoInfo,
@@ -5823,9 +5866,9 @@ final class HomeViewModel: ObservableObject {
         // The debit may have committed while Reset/source replacement cancelled
         // its caller. Compensate in a fresh, non-cancelled task; never clear the
         // active charge or encoder handle belonging to a newer operation.
-        let credit = OwedStarCredit(kind: .refund, source: review.source.displayName)
+        owedStarCredits.append(OwedStarCredit(kind: .refund, source: review.source.displayName))
         await Task { @MainActor [weak self] in
-            _ = await self?.creditOwedStar(credit)
+            await self?.settleOwedStarCredits()
         }.value
     }
 

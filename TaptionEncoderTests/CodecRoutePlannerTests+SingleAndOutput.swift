@@ -894,7 +894,10 @@ extension CodecRoutePlannerTests {
         XCTAssertFalse(sourceActionBarText.contains("title: \"Reset\""))
         // Reset left the menu (2026-11-16): Clear All above the list does the same.
         XCTAssertFalse(homeViewText.contains("Label(\"Reset\", systemImage: \"arrow.counterclockwise\")"))
-        XCTAssertTrue(homeViewText.contains("Button(\"Clear All\", action: resetHome)"))
+        // Clear All asks before it deletes videos that are not saved yet (owner's decision, 2026-11-30).
+        XCTAssertTrue(homeViewText.contains("Button(\"Clear All\", action: requestClearAll)"))
+        XCTAssertTrue(homeViewText.contains("HomeClearAllPolicy.needsConfirmation(unsavedOutputCount: viewModel.unsavedOutputCount)"))
+        XCTAssertTrue(homeViewText.contains("Button(\"Delete and Clear All\", role: .destructive, action: resetHome)"))
         XCTAssertTrue(homeViewText.contains("HomeImportBrowserView("))
         XCTAssertFalse(homeViewText.contains("onRequestLocationAccess:"))
         XCTAssertFalse(homeViewText.contains("requestImportBrowserLocationAccess(for:"))

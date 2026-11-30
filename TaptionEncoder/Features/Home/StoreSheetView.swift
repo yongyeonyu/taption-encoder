@@ -218,6 +218,8 @@ struct StoreSheetView: View {
     private var policyFooter: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Restore Purchases brings back Unlimited on this Apple ID. Star packs are used up as you convert and are not restored.")
+            Text("Stars are kept on this device and do not move to another device.")
+                .accessibilityIdentifier("store.starsStayOnDevice")
         }
         .font(.footnote)
         .foregroundStyle(TaptionTheme.mutedText)

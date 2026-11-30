@@ -63,6 +63,7 @@ struct HomeView: View {
     @State private var activeSystemDocumentPicker: HomeSystemDocumentPickerMode?
     @StateObject private var documentPickerHandoff = HomeDocumentPickerHandoff()
     @State private var isPhotosPickerPresented = false
+    @State private var isConfirmingClearAll = false
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var photoImportTask: Task<Void, Never>?
     @State private var isPhotoLibraryBrowserPresented = false
@@ -514,12 +515,23 @@ struct HomeView: View {
                 .font(.system(size: 20 * metrics.contentScale, weight: .semibold))
                 .foregroundStyle(TaptionTheme.primaryText)
             Spacer()
-            Button("Clear All", action: resetHome)
+            Button("Clear All", action: requestClearAll)
                 .font(.system(size: 14 * metrics.contentScale))
                 .foregroundStyle(TaptionTheme.mutedText)
                 .disabled(!viewModel.state.canReset)
                 .accessibilityIdentifier("queue.clearAll")
                 .frame(minWidth: 60, minHeight: 44)
+                .confirmationDialog(
+                    "Delete videos that are not saved yet?",
+                    isPresented: $isConfirmingClearAll,
+                    titleVisibility: .visible
+                ) {
+                    Button("Delete and Clear All", role: .destructive, action: resetHome)
+                        .accessibilityIdentifier("queue.clearAll.confirm")
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Converted videos that are not saved will be deleted. Stars used for them are not returned.")
+                }
         }
         .padding(.top, 4 * metrics.contentScale)
     }
@@ -730,6 +742,15 @@ struct HomeView: View {
         ) else { return }
         schedule.markShown()
         activeMenuSheet = .starPromotion
+    }
+
+    /// Clear All also removes finished videos that are not saved, so it asks before it does.
+    private func requestClearAll() {
+        if HomeClearAllPolicy.needsConfirmation(unsavedOutputCount: viewModel.unsavedOutputCount) {
+            isConfirmingClearAll = true
+        } else {
+            resetHome()
+        }
     }
 
     private func resetHome() {

@@ -216,6 +216,64 @@ struct StarEarningResult: Equatable {
     var snapshot: StarWalletSnapshot
 }
 
+/// The Star taken for the conversion that is running.
+struct StarChargeRecord: Codable, Equatable {
+    var planID: UUID
+    var sourceName: String
+}
+
+/// A Star the user is owed and has not received yet.
+struct OwedStarCredit: Codable, Equatable {
+    enum Kind: String, Codable { case refund, adReward }
+    var id = UUID()
+    var kind: Kind
+    var source: String
+}
+
+/// What must outlive the process about Stars in flight: the charge of the running conversion, so a crash or a
+/// system stop is refunded on the next launch, and the Stars owed after writes that failed.
+protocol StarChargeJournaling: AnyObject {
+    var activeCharge: StarChargeRecord? { get set }
+    var owedCredits: [OwedStarCredit] { get set }
+}
+
+final class InMemoryStarChargeJournal: StarChargeJournaling {
+    var activeCharge: StarChargeRecord?
+    var owedCredits: [OwedStarCredit] = []
+}
+
+final class UserDefaultsStarChargeJournal: StarChargeJournaling {
+    private let defaults: UserDefaults
+    private let chargeKey = "com.taption.encoder.stars.activeCharge"
+    private let owedKey = "com.taption.encoder.stars.owedCredits"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    var activeCharge: StarChargeRecord? {
+        get { read(StarChargeRecord.self, key: chargeKey) }
+        set { write(newValue, key: chargeKey) }
+    }
+
+    var owedCredits: [OwedStarCredit] {
+        get { read([OwedStarCredit].self, key: owedKey) ?? [] }
+        set { write(newValue.isEmpty ? nil : newValue, key: owedKey) }
+    }
+
+    private func read<Value: Decodable>(_ type: Value.Type, key: String) -> Value? {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
+    }
+
+    private func write<Value: Encodable>(_ value: Value?, key: String) {
+        guard let value, let data = try? JSONEncoder().encode(value) else {
+            defaults.removeObject(forKey: key)
+            return
+        }
+        defaults.set(data, forKey: key)
+    }
+}
+
 /// The rewarded ad was watched to the end, but the Star could not be written.
 struct StarEarningRewardNotSaved: Error {
     static let source = "rewarded_ad"

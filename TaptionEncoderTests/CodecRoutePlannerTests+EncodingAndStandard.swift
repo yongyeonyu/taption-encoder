@@ -707,6 +707,7 @@ extension CodecRoutePlannerTests {
         rewardedAdProvider: RewardedAdProviding = FakeRewardedAdProvider(),
         sessionEndAdProvider: SessionEndAdProviding = FakeSessionEndAdProvider(),
         starWalletStore: StarWalletManaging = FakeStarWalletStore(),
+        starChargeJournal: StarChargeJournaling = InMemoryStarChargeJournal(),
         backgroundCoordinator: BackgroundEncodingCoordinating = FakeBackgroundEncodingCoordinator()
     ) -> AppEnvironment {
         let configuration = AppConfiguration()
@@ -730,6 +731,7 @@ extension CodecRoutePlannerTests {
             rewardedAdProvider: rewardedAdProvider,
             starWalletStore: starWalletStore,
             starEarningService: starEarningService,
+            starChargeJournal: starChargeJournal,
             sessionEndAdProvider: sessionEndAdProvider,
             backgroundCoordinator: backgroundCoordinator,
             projectDocumentStore: FakeProjectFileStore()
