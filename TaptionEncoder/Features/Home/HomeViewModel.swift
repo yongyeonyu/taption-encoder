@@ -10,7 +10,8 @@ enum PendingSaveConflictResolution: Equatable {
 }
 
 private struct ActiveStarCharge: Equatable {
-    var sourceURL: URL
+    /// The conversion that paid. A run that reports back late must not touch a newer run of the same file.
+    var planID: UUID
     var sourceName: String
 }
 
@@ -1089,17 +1090,21 @@ final class HomeViewModel: ObservableObject {
         rewardedAdStatePollingTask = nil
     }
 
-    private func clearActiveStarCharge(for source: HomeSelectedSource) {
-        guard activeStarCharge?.sourceURL == source.url else {
+    private func clearActiveStarCharge(for review: PreparedEncodingReview) {
+        guard activeStarCharge?.planID == review.job.plan.id else {
             return
         }
         activeStarCharge = nil
     }
 
-    private func refundActiveStarChargeIfNeeded(for source: HomeSelectedSource) {
-        guard activeStarCharge?.sourceURL == source.url else {
+    private func refundActiveStarChargeIfNeeded(for review: PreparedEncodingReview) {
+        guard activeStarCharge?.planID == review.job.plan.id else {
             return
         }
+        refundActiveStarCharge()
+    }
+
+    private func refundActiveStarCharge() {
         let chargedSource = activeStarCharge
         activeStarCharge = nil
         Task { @MainActor [weak self] in
@@ -3696,7 +3701,8 @@ final class HomeViewModel: ObservableObject {
         selectionInspectionTask?.cancel()
         selectionInspectionTask = nil
         currentReview = nil
-        activeStarCharge = nil
+        // The failure ends whatever was being converted, so its Star goes back.
+        refundActiveStarCharge()
         shouldAutoResumeBatchAfterStarEarn = false
         resetMultiFileEncodingDecision()
         endEncodingActivity(
@@ -4617,7 +4623,7 @@ final class HomeViewModel: ObservableObject {
             result: result,
             optimizationProfile: optimizationProfile
         )
-        clearActiveStarCharge(for: review.source)
+        clearActiveStarCharge(for: review)
         let pendingJob = PendingSaveJob(
             sourceName: review.source.displayName,
             state: restorablePendingState
@@ -4686,7 +4692,7 @@ final class HomeViewModel: ObservableObject {
         )
         stopResourceMonitoring()
         endEncodingAdSuppressionIfNeeded()
-        clearActiveStarCharge(for: review.source)
+        clearActiveStarCharge(for: review)
         markBatchItem(
             review.source.url,
             videoInfo: review.videoInfo,
@@ -4731,7 +4737,7 @@ final class HomeViewModel: ObservableObject {
         )
         stopResourceMonitoring()
         endEncodingAdSuppressionIfNeeded()
-        refundActiveStarChargeIfNeeded(for: review.source)
+        refundActiveStarChargeIfNeeded(for: review)
         let failure = HomeErrorPresenter.error(
             title: String(localized: "Encoding failed"),
             summary: String(localized: "The app could not finish encoding this video."),
@@ -5797,7 +5803,7 @@ final class HomeViewModel: ObservableObject {
             }
             starWalletSnapshot = chargedSnapshot
             activeStarCharge = ActiveStarCharge(
-                sourceURL: review.source.url,
+                planID: review.job.plan.id,
                 sourceName: review.source.displayName
             )
             shouldAutoResumeBatchAfterStarEarn = false

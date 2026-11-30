@@ -50,12 +50,16 @@ struct StarWalletSnapshot: Codable, Equatable {
     var purchaseGrants: [String: Int] = [:]
     /// Refunds already applied, so a redelivered revocation takes Stars back only once.
     var revokedTransactionIDs: [UInt64] = []
+    /// The pack each recently spent Star came from, newest last, "" for a Star that was not bought. A failure
+    /// refund puts the Star back into that pack.
+    var spentStarPacks: [String] = []
 
     static let creditedTransactionLimit = 2_000
+    static let spentStarHistoryLimit = 20
 
     private enum CodingKeys: String, CodingKey {
         case balance, totalEarned, totalSpent, totalPurchased, sequence, lastUpdatedAt, events
-        case creditedTransactionIDs, purchaseGrants, revokedTransactionIDs
+        case creditedTransactionIDs, purchaseGrants, revokedTransactionIDs, spentStarPacks
     }
 
     static let empty = StarWalletSnapshot(
@@ -90,6 +94,7 @@ extension StarWalletSnapshot {
         creditedTransactionIDs = try container.decodeIfPresent([UInt64].self, forKey: .creditedTransactionIDs) ?? []
         purchaseGrants = try container.decodeIfPresent([String: Int].self, forKey: .purchaseGrants) ?? [:]
         revokedTransactionIDs = try container.decodeIfPresent([UInt64].self, forKey: .revokedTransactionIDs) ?? []
+        spentStarPacks = try container.decodeIfPresent([String].self, forKey: .spentStarPacks) ?? []
     }
 
     /// Applies one purchase unless its transaction was already credited. Returns the Stars added.
@@ -128,7 +133,20 @@ extension StarWalletSnapshot {
             let used = min(left, remaining)
             remaining -= used
             purchaseGrants[key] = left - used > 0 ? left - used : nil
+            spentStarPacks.append(contentsOf: repeatElement(key, count: max(used, 0)))
         }
+        spentStarPacks.append(contentsOf: repeatElement("", count: max(remaining, 0)))
+        spentStarPacks = Array(spentStarPacks.suffix(Self.spentStarHistoryLimit))
+    }
+
+    /// Returns the most recently spent Star to the pack it came from, unless that pack has been refunded since.
+    mutating func restoreSpentStarToItsPack() {
+        guard let key = spentStarPacks.popLast(),
+              let transactionID = UInt64(key),
+              !revokedTransactionIDs.contains(transactionID) else {
+            return
+        }
+        purchaseGrants[key, default: 0] += 1
     }
 
     /// Applies an App Store refund of a Star pack: takes back only what is still unused,
@@ -281,6 +299,9 @@ actor FakeStarWalletStore: StarWalletManaging {
             note: note,
             createdAt: now
         )
+        if kind == .failureRefund {
+            snapshot.restoreSpentStarToItsPack()
+        }
         snapshot.balance = max(snapshot.balance + delta, 0)
         snapshot.sequence += 1
         snapshot.lastUpdatedAt = now
@@ -545,6 +566,9 @@ actor StarWalletStore: StarWalletManaging {
         snapshot.sequence += 1
         snapshot.lastUpdatedAt = now
         snapshot.balance = max(snapshot.balance + delta, 0)
+        if kind == .failureRefund {
+            snapshot.restoreSpentStarToItsPack()
+        }
         if delta > 0 {
             snapshot.totalEarned += delta
         } else if delta < 0 {
@@ -657,8 +681,28 @@ actor StarWalletStore: StarWalletManaging {
             )
         }
         try encryptedData.write(to: fileURL, options: [.atomic])
-        try syncIntegrityMetadataIfNeeded(snapshot: snapshot, encryptedData: encryptedData, force: true)
-        try secureStore.saveLastWalletSnapshot(snapshot)
+        // The change is made once the file holds it. Reporting a failure from here on would leave a change on disk
+        // that the caller believes never happened, so the Keychain copies are caught up by the next load instead.
+        do {
+            try syncIntegrityMetadataIfNeeded(snapshot: snapshot, encryptedData: encryptedData, force: true)
+        } catch {
+            // Metadata left from the previous file could reject this one.
+            try? secureStore.clearIntegrityMetadata()
+            logMirrorFailure(error)
+        }
+        do {
+            try secureStore.saveLastWalletSnapshot(snapshot)
+        } catch {
+            logMirrorFailure(error)
+        }
+    }
+
+    private func logMirrorFailure(_ error: Error) {
+        AppLogger.warning(
+            "Stars wallet saved, but its Keychain copy was not updated",
+            category: .app,
+            metadata: ["error": error.localizedDescription]
+        )
     }
 
     private func validateIntegrity(
