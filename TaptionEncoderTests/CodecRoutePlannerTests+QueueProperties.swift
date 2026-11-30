@@ -176,6 +176,110 @@ extension CodecRoutePlannerTests {
         }
     }
 
+    /// A Star the user is owed, a refund or an ad reward, is paid exactly once however many times the wallet
+    /// refuses the write first. The refund used to be attempted once and then forgotten, and a reward whose write
+    /// failed was lost with the ad already watched.
+    @MainActor
+    func testAStarOwedAfterFailedWritesIsPaidExactlyOnce() async throws {
+        let directory = try makeEvidenceDirectory(named: "OwedStar")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("source.mp4")
+        try Data("source".utf8).write(to: sourceURL)
+
+        // One refusal is settled by the immediate retries, four only when Stars are read again.
+        for failures in [1, 4] {
+            for owesReward in [false, true] {
+                let wallet = RefusingStarWallet(balance: owesReward ? 0 : 1, failures: failures)
+                let viewModel = HomeViewModel(environment: makeHomeViewModelTestEnvironment(
+                    pendingSaveStore: FakePendingSaveStore(),
+                    encoderService: FailingEncoderService(),
+                    starWalletStore: wallet
+                ))
+                await viewModel.refreshStarsIfNeeded()
+                if owesReward {
+                    viewModel.watchAdForStar()
+                } else {
+                    viewModel.startFilesFlow(url: sourceURL)
+                    try await waitForReadyToStartState(in: viewModel)
+                    viewModel.startPreparedEncoding()
+                    try await waitForCondition(timeout: 5) {
+                        if case .failed = viewModel.state { return true }
+                        return false
+                    }
+                }
+                let label = "\(owesReward ? "reward" : "refund") after \(failures) refused writes"
+                // Each read of the Stars tries what is still owed again.
+                for _ in 0..<100 where viewModel.starWalletSnapshot.balance != 1 {
+                    try await Task.sleep(nanoseconds: 200_000_000)
+                    await viewModel.refreshStarsIfNeeded()
+                }
+                try await waitForCondition(timeout: 10) { viewModel.starWalletSnapshot.balance == 1 }
+                await viewModel.refreshStarsIfNeeded()
+                await viewModel.refreshStarsIfNeeded()
+                XCTAssertEqual(viewModel.starWalletSnapshot.balance, 1, label)
+                let stored = await wallet.currentSnapshot().balance
+                XCTAssertEqual(stored, 1, label)
+                let attempts = await wallet.creditAttempts()
+                XCTAssertEqual(attempts, failures + 1, label)
+                viewModel.reset()
+            }
+        }
+    }
+
+    /// When Cancel is not answered in time the screen is released. Whatever the abandoned conversion does
+    /// afterwards, finish or fail, it must not touch the video the user has opened since, must not save its own
+    /// output and must not move a Star.
+    @MainActor
+    func testAConversionReleasedByTheCancelWatchdogLeavesTheNextVideoAlone() async throws {
+        let previousSeconds = HomeViewModel.cancelWatchdogSeconds
+        HomeViewModel.cancelWatchdogSeconds = 0.2
+        defer { HomeViewModel.cancelWatchdogSeconds = previousSeconds }
+        let directory = try makeEvidenceDirectory(named: "CancelWatchdog")
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        for (run, endsInFailure) in [false, true].enumerated() {
+            let first = directory.appendingPathComponent("first\(run).mp4")
+            let second = directory.appendingPathComponent("second\(run).mp4")
+            try Data("source".utf8).write(to: first)
+            try Data("source".utf8).write(to: second)
+            let encoder = UnansweringEncoder()
+            let wallet = FakeStarWalletStore(snapshot: makeStarWalletSnapshot(balance: 3))
+            let pendingStore = FakePendingSaveStore()
+            let viewModel = HomeViewModel(environment: makeHomeViewModelTestEnvironment(
+                pendingSaveStore: pendingStore,
+                encoderService: encoder,
+                starWalletStore: wallet
+            ))
+            await viewModel.refreshStarsIfNeeded()
+            viewModel.startFilesFlow(url: first)
+            try await waitForReadyToStartState(in: viewModel)
+            viewModel.startPreparedEncoding()
+            for _ in 0..<500 where !(await encoder.isWaiting) { try await Task.sleep(nanoseconds: 20_000_000) }
+            viewModel.cancel()
+            try await waitForCondition(timeout: 5) { viewModel.state == .cancelled }
+
+            viewModel.reset()
+            viewModel.startFilesFlow(url: second)
+            try await waitForReadyToStartState(in: viewModel)
+            let before = viewModel.state
+            let balance = viewModel.starWalletSnapshot.balance
+
+            await encoder.finish(failing: endsInFailure)
+            try await Task.sleep(nanoseconds: 600_000_000)
+
+            XCTAssertEqual(viewModel.state, before, "ended in failure: \(endsInFailure)")
+            XCTAssertTrue(viewModel.pendingSaveQueue.isEmpty)
+            let stored = await wallet.currentSnapshot().balance
+            XCTAssertEqual(stored, balance, "ended in failure: \(endsInFailure)")
+            let pending = try await pendingStore.loadPendingStates()
+            XCTAssertTrue(pending.isEmpty)
+            if let output = await encoder.outputURL {
+                XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+            }
+            viewModel.reset()
+        }
+    }
+
     private func makeStoredPendingState(in directory: URL) throws -> TaptionPendingSaveState {
         let temporaryURL = directory.appendingPathComponent("\(UUID().uuidString)_done.mp4")
         try Data("finished video".utf8).write(to: temporaryURL)
@@ -192,4 +296,79 @@ extension CodecRoutePlannerTests {
 private struct ProUnlockedStoreForQueueProperties: LifetimeUnlockStoring {
     var isUnlocked: Bool { true }
     func setUnlocked(_ unlocked: Bool) {}
+}
+
+/// A wallet whose next writes of an owed Star are refused, as a locked Keychain or a full disk refuses them.
+private actor RefusingStarWallet: StarWalletManaging {
+    private let store: FakeStarWalletStore
+    private var failuresLeft: Int
+    private var attempts = 0
+
+    init(balance: Int, failures: Int) {
+        store = FakeStarWalletStore(snapshot: StarWalletSnapshot(
+            balance: balance, totalEarned: balance, totalSpent: 0, totalPurchased: 0,
+            sequence: 0, lastUpdatedAt: Date(), events: []
+        ))
+        failuresLeft = failures
+    }
+
+    func creditAttempts() -> Int { attempts }
+
+    private func refuseIfNeeded() throws {
+        attempts += 1
+        if failuresLeft > 0 {
+            failuresLeft -= 1
+            throw NSError(domain: NSOSStatusErrorDomain, code: -25308)
+        }
+    }
+
+    func currentSnapshot() async -> StarWalletSnapshot { await store.currentSnapshot() }
+    func consumeStar(source: String) async throws -> StarWalletSnapshot { try await store.consumeStar(source: source) }
+    func earnStar(source: String) async throws -> StarWalletSnapshot {
+        try refuseIfNeeded()
+        return try await store.earnStar(source: source)
+    }
+    func refundStar(source: String) async throws -> StarWalletSnapshot {
+        try refuseIfNeeded()
+        return try await store.refundStar(source: source)
+    }
+    func creditPurchase(product: StoreProduct, transactionID: UInt64) async throws -> Int {
+        try await store.creditPurchase(product: product, transactionID: transactionID)
+    }
+    func revokePurchase(transactionID: UInt64) async throws -> Int {
+        try await store.revokePurchase(transactionID: transactionID)
+    }
+}
+
+/// An encoder that does not answer Cancel: it ends only when the test lets it, with a finished file or an error.
+private actor UnansweringEncoder: EncoderServicing {
+    private var continuation: CheckedContinuation<Bool, Never>?
+    private(set) var outputURL: URL?
+    var isWaiting: Bool { continuation != nil }
+
+    func finish(failing: Bool) {
+        continuation?.resume(returning: failing)
+        continuation = nil
+    }
+
+    func encode(
+        plan: TaptionEncodingPlan,
+        progress: @escaping (TaptionEncodingProgress) -> Void
+    ) async throws -> TaptionEncodingResult {
+        guard let temporaryOutputURL = plan.temporaryOutputURL else {
+            throw TaptionVideoCoreError.missingTemporaryOutputURL
+        }
+        progress(TaptionEncodingProgress(stage: .encoding, fractionCompleted: 0.1))
+        let failing = await withCheckedContinuation { continuation = $0 }
+        if failing { throw TaptionVideoCoreError.exportFailed("Synthetic late failure.") }
+        try FileManager.default.createDirectory(
+            at: temporaryOutputURL.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try Data("encoded".utf8).write(to: temporaryOutputURL)
+        outputURL = temporaryOutputURL
+        return TaptionEncodingResult(
+            planID: plan.id, temporaryOutputURL: temporaryOutputURL, finalOutputURL: plan.finalOutputURL,
+            usedBackend: .customSoftware, usedMode: .software
+        )
+    }
 }

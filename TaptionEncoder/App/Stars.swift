@@ -216,6 +216,34 @@ struct StarEarningResult: Equatable {
     var snapshot: StarWalletSnapshot
 }
 
+/// The rewarded ad was watched to the end, but the Star could not be written.
+struct StarEarningRewardNotSaved: Error {
+    static let source = "rewarded_ad"
+    var underlying: Error
+}
+
+/// A Star the user is owed is written again when the write fails. A failed write changes nothing
+/// (`StarWalletStore` commits with the file), so repeating it cannot add the Star twice.
+enum StarCreditRetry {
+    static let delays: [Duration] = [.milliseconds(300), .seconds(2)]
+
+    static func run(
+        delays: [Duration] = StarCreditRetry.delays,
+        _ write: () async throws -> StarWalletSnapshot
+    ) async throws -> StarWalletSnapshot {
+        var remaining = delays[...]
+        while true {
+            do {
+                return try await write()
+            } catch {
+                guard let delay = remaining.popFirst() else { throw error }
+                // A cancelled caller still owes the Star, so the wait is skipped rather than given up.
+                try? await Task.sleep(for: delay)
+            }
+        }
+    }
+}
+
 struct DefaultStarEarningService: StarEarningServing {
     var walletStore: any StarWalletManaging
     var rewardedAdProvider: any RewardedAdProviding
@@ -236,8 +264,15 @@ struct DefaultStarEarningService: StarEarningServing {
         let adResult = await rewardedAdProvider.showRewardedAd()
         switch adResult {
         case .earnedReward:
-            let snapshot = try await walletStore.earnStar(source: "rewarded_ad")
-            return StarEarningResult(adResult: adResult, snapshot: snapshot)
+            do {
+                let snapshot = try await StarCreditRetry.run {
+                    try await walletStore.earnStar(source: StarEarningRewardNotSaved.source)
+                }
+                return StarEarningResult(adResult: adResult, snapshot: snapshot)
+            } catch {
+                // The ad was watched to the end. The caller keeps the reward and writes it later.
+                throw StarEarningRewardNotSaved(underlying: error)
+            }
         case .closedWithoutReward, .unavailable:
             return StarEarningResult(
                 adResult: adResult,

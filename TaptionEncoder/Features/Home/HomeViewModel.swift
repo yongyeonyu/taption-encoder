@@ -9,6 +9,17 @@ enum PendingSaveConflictResolution: Equatable {
     case saveAsUnique
 }
 
+private struct ActiveEncodingRun {
+    let id: UUID
+    let review: PreparedEncodingReview
+}
+
+private struct OwedStarCredit: Equatable {
+    enum Kind: Equatable { case refund, adReward }
+    var kind: Kind
+    var source: String
+}
+
 private struct ActiveStarCharge: Equatable {
     /// The conversion that paid. A run that reports back late must not touch a newer run of the same file.
     var planID: UUID
@@ -141,6 +152,11 @@ final class HomeViewModel: ObservableObject {
     private var importBrowserHistory: [URL] = []
     private var importBrowserSelectedFileURLs: Set<URL> = []
     private var activeStarCharge: ActiveStarCharge?
+    /// The conversion that owns the screen. A task that outlived it (released by the cancel watchdog, Reset or a
+    /// failure) may still return later; it then cleans up after itself and leaves the screen alone.
+    private var activeEncodingRun: ActiveEncodingRun?
+    /// Stars the wallet could not take back or add when they were due. Written again when Stars are next read.
+    private var owedStarCredits: [OwedStarCredit] = []
 
     private static let currentBuildPreviewBlockedVideoCodecs: Set<TaptionVideoCodec> = [
         .losslessJPEG,
@@ -1035,6 +1051,7 @@ final class HomeViewModel: ObservableObject {
         if !hasLoadedStarWallet {
             hasLoadedStarWallet = true
         }
+        await settleOwedStarCredits()
         starWalletSnapshot = await environment.starWalletStore.currentSnapshot()
         applyFolderStarBudgetToCurrentBatchIfReady()
         await refreshRewardedAdState(startPollingIfNeeded: true)
@@ -1117,34 +1134,57 @@ final class HomeViewModel: ObservableObject {
     }
 
     private func refundActiveStarCharge() {
-        let chargedSource = activeStarCharge
+        guard let chargedSource = activeStarCharge else {
+            return
+        }
         activeStarCharge = nil
         Task { @MainActor [weak self] in
-            guard let self, let chargedSource else {
-                return
+            await self?.creditOwedStar(OwedStarCredit(kind: .refund, source: chargedSource.sourceName))
+        }
+    }
+
+    /// Writes a Star the user is owed. A write that still fails after its retries is kept and tried again the
+    /// next time Stars are read, so a locked Keychain or a full disk does not cost the user the Star.
+    @discardableResult
+    private func creditOwedStar(_ credit: OwedStarCredit) async -> Bool {
+        let wallet = environment.starWalletStore
+        do {
+            starWalletSnapshot = try await StarCreditRetry.run {
+                switch credit.kind {
+                case .refund: return try await wallet.refundStar(source: credit.source)
+                case .adReward: return try await wallet.earnStar(source: credit.source)
+                }
             }
-            do {
-                starWalletSnapshot = try await environment.starWalletStore.refundStar(
-                    source: chargedSource.sourceName
-                )
-                AppLogger.info(
-                    "Consumed star refunded after terminal encoding failure",
-                    category: .encoding,
-                    metadata: [
-                        "source": chargedSource.sourceName,
-                        "balance": "\(starWalletSnapshot.balance)"
-                    ]
-                )
-            } catch {
-                AppLogger.error(
-                    "Consumed star refund failed after terminal encoding failure",
-                    category: .encoding,
-                    metadata: [
-                        "source": chargedSource.sourceName,
-                        "error": error.localizedDescription
-                    ]
-                )
-            }
+            AppLogger.info(
+                "Owed Star written",
+                category: .encoding,
+                metadata: [
+                    "kind": credit.kind == .refund ? "refund" : "ad_reward",
+                    "source": credit.source,
+                    "balance": "\(starWalletSnapshot.balance)"
+                ]
+            )
+            return true
+        } catch {
+            owedStarCredits.append(credit)
+            AppLogger.error(
+                "Owed Star could not be written; kept for the next attempt",
+                category: .encoding,
+                metadata: [
+                    "kind": credit.kind == .refund ? "refund" : "ad_reward",
+                    "source": credit.source,
+                    "error": error.localizedDescription
+                ]
+            )
+            return false
+        }
+    }
+
+    private func settleOwedStarCredits() async {
+        let owed = owedStarCredits
+        owedStarCredits = []
+        for credit in owed {
+            await creditOwedStar(credit)
         }
     }
 
@@ -3202,6 +3242,10 @@ final class HomeViewModel: ObservableObject {
         } catch {
             isWatchingStarAd = false
             selectAfterStarURL = nil
+            if error is StarEarningRewardNotSaved {
+                // The ad was watched; the Star is written the next time Stars are read.
+                owedStarCredits.append(OwedStarCredit(kind: .adReward, source: StarEarningRewardNotSaved.source))
+            }
             AppLogger.error(
                 "Watch ad for star failed",
                 category: .ads,
@@ -3624,6 +3668,7 @@ final class HomeViewModel: ObservableObject {
         selectionInspectionTask?.cancel()
         selectionInspectionTask = nil
         currentReview = nil
+        activeEncodingRun = nil
         standaloneSelectedQueueIDs.removeAll()
         activeStarCharge = nil
         shouldAutoResumeBatchAfterStarEarn = false
@@ -3676,7 +3721,7 @@ final class HomeViewModel: ObservableObject {
 
     /// How long `.cancelling` may last before the screen is released. An encoder that never reports back
     /// (a writer stuck in finishWriting) must not leave the app with no way out.
-    static let cancelWatchdogSeconds: Double = 30
+    static var cancelWatchdogSeconds: Double = 30
 
     private func armCancelWatchdog() {
         cancelWatchdogTask?.cancel()
@@ -3685,6 +3730,10 @@ final class HomeViewModel: ObservableObject {
             do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
             guard let self, case .cancelling = self.state else { return }
             AppLogger.error("Cancel watchdog fired; forcing the cancelled state", category: .encoding)
+            if let run = self.activeEncodingRun {
+                self.finishCancelledEncodingRun(review: run.review)
+                return
+            }
             self.activeTask = nil
             self.state = .cancelled
         }
@@ -3734,6 +3783,7 @@ final class HomeViewModel: ObservableObject {
         selectionInspectionTask?.cancel()
         selectionInspectionTask = nil
         currentReview = nil
+        activeEncodingRun = nil
         // The failure ends whatever was being converted, so its Star goes back.
         refundActiveStarCharge()
         shouldAutoResumeBatchAfterStarEarn = false
@@ -4416,6 +4466,8 @@ final class HomeViewModel: ObservableObject {
             return
         }
 
+        let runID = UUID()
+        activeEncodingRun = ActiveEncodingRun(id: runID, review: review)
         activeTask = Task(priority: taskPriority(for: context.optimizationProfile)) { [weak self] in
             guard let self else {
                 return
@@ -4436,6 +4488,7 @@ final class HomeViewModel: ObservableObject {
                     backgroundTaskCompletionPolicy: .callerManaged,
                     progress: makeEncodingProgressHandler(
                         review: review,
+                        runID: runID,
                         trace: context.trace
                     )
                 )
@@ -4445,6 +4498,7 @@ final class HomeViewModel: ObservableObject {
                 try await finishEncoding(
                     result,
                     review: review,
+                    runID: runID,
                     optimizationProfile: context.optimizationProfile,
                     trace: context.trace
                 )
@@ -4452,6 +4506,7 @@ final class HomeViewModel: ObservableObject {
             } catch is CancellationError {
                 await handleEncodingCancellation(
                     review: review,
+                    runID: runID,
                     retainedBackgroundPlanID: retainedBackgroundPlanID,
                     trace: context.trace
                 )
@@ -4459,6 +4514,7 @@ final class HomeViewModel: ObservableObject {
                 await handleEncodingTaskFailure(
                     error,
                     review: review,
+                    runID: runID,
                     retainedBackgroundPlanID: retainedBackgroundPlanID,
                     trace: context.trace,
                     logMessage: "Encoding task failed with TaptionVideoCoreError"
@@ -4467,6 +4523,7 @@ final class HomeViewModel: ObservableObject {
                 await handleEncodingTaskFailure(
                     error,
                     review: review,
+                    runID: runID,
                     retainedBackgroundPlanID: retainedBackgroundPlanID,
                     trace: context.trace,
                     logMessage: "Encoding task failed"
@@ -4544,6 +4601,7 @@ final class HomeViewModel: ObservableObject {
     /// encode call site stays readable and the first-progress lock keeps its single instance.
     private func makeEncodingProgressHandler(
         review: PreparedEncodingReview,
+        runID: UUID,
         trace: TaptionEncodingPerformanceTrace
     ) -> (TaptionEncodingProgress) -> Void {
         var lastLoggedProgressBucket = -1
@@ -4575,6 +4633,7 @@ final class HomeViewModel: ObservableObject {
                 // Applying it then would bring back the Cancel button or strand the screen.
                 guard let self,
                       case .encoding = self.state,
+                      self.activeEncodingRun?.id == runID,
                       self.currentReview?.job.plan.id == review.job.plan.id else {
                     return
                 }
@@ -4615,12 +4674,13 @@ final class HomeViewModel: ObservableObject {
     private func finishEncoding(
         _ result: TaptionEncodingResult,
         review: PreparedEncodingReview,
+        runID: UUID,
         optimizationProfile: TaptionEncodingOptimizationProfile,
         trace: TaptionEncodingPerformanceTrace
     ) async throws {
         activeBackgroundSavePlanIDs.insert(result.planID)
 
-        if Task.isCancelled {
+        if Task.isCancelled || activeEncodingRun?.id != runID {
             // The core already persisted this output as a pending save. Drop it, or the
             // cancelled job comes back as a pending save on the next launch.
             await discardCancelledResult(result)
@@ -4642,6 +4702,11 @@ final class HomeViewModel: ObservableObject {
             pendingState,
             source: review.source
         )
+        // Cancel can arrive during the wait above. The video must then not be saved after all.
+        if Task.isCancelled || activeEncodingRun?.id != runID {
+            await discardCancelledResult(result)
+            throw CancellationError()
+        }
 
         let completedProgress = completedProgressSnapshot(label: codecPathTitle(mode: result.usedMode))
         AppLogger.info(
@@ -4693,6 +4758,7 @@ final class HomeViewModel: ObservableObject {
             endEncodingActivity(statusText: String(localized: "Ready to save"), fractionCompleted: 1)
         }
         activeTask = nil
+        activeEncodingRun = nil
         state = .pendingSave(pendingJob)
         trace.finish("pending_save_started", metadata: ["pendingSave": pendingJob.id.uuidString])
         let didStartImmediateSave = requestSaveDestinationIfNeeded(for: pendingJob)
@@ -4718,17 +4784,35 @@ final class HomeViewModel: ObservableObject {
 
     private func handleEncodingCancellation(
         review: PreparedEncodingReview,
+        runID: UUID,
         retainedBackgroundPlanID: UUID?,
         trace: TaptionEncodingPerformanceTrace
     ) async {
         if let retainedBackgroundPlanID {
             await completeBackgroundSaveLease(planID: retainedBackgroundPlanID)
         }
+        guard activeEncodingRun?.id == runID else {
+            AppLogger.warning(
+                "A conversion that no longer owns the screen ended",
+                category: .encoding,
+                metadata: ["name": review.source.displayName]
+            )
+            trace.finish("cancelled_late")
+            return
+        }
         AppLogger.warning(
             "Encoding task cancelled",
             category: .encoding,
             metadata: ["name": review.source.displayName]
         )
+        finishCancelledEncodingRun(review: review)
+        trace.finish("cancelled")
+    }
+
+    /// Leaves the screen in the cancelled state. Shared by the task that ends after Cancel and by the watchdog
+    /// that stops waiting for it.
+    private func finishCancelledEncodingRun(review: PreparedEncodingReview) {
+        activeEncodingRun = nil
         stopResourceMonitoring()
         endEncodingAdSuppressionIfNeeded()
         clearActiveStarCharge(for: review)
@@ -4747,13 +4831,13 @@ final class HomeViewModel: ObservableObject {
         folderBatch = nil
         stopSecurityScopedAccess()
         requestSessionEndAd(reason: .cancelledEncoding)
-        trace.finish("cancelled")
     }
 
     /// Shared by the typed and the untyped failure paths, which differed only in their log line.
     private func handleEncodingTaskFailure(
         _ error: Error,
         review: PreparedEncodingReview,
+        runID: UUID,
         retainedBackgroundPlanID: UUID?,
         trace: TaptionEncodingPerformanceTrace,
         logMessage: String
@@ -4761,6 +4845,16 @@ final class HomeViewModel: ObservableObject {
         if let retainedBackgroundPlanID {
             await completeBackgroundSaveLease(planID: retainedBackgroundPlanID)
         }
+        guard activeEncodingRun?.id == runID else {
+            AppLogger.warning(
+                "A conversion that no longer owns the screen failed",
+                category: .encoding,
+                metadata: ["name": review.source.displayName, "error": error.localizedDescription]
+            )
+            trace.finish("failed_late", metadata: ["error": error.localizedDescription])
+            return
+        }
+        activeEncodingRun = nil
         logCodecBenchmarkProbeTerminalIfNeeded(
             status: "encode_failed",
             sourceName: review.source.displayName,
@@ -5729,20 +5823,10 @@ final class HomeViewModel: ObservableObject {
         // The debit may have committed while Reset/source replacement cancelled
         // its caller. Compensate in a fresh, non-cancelled task; never clear the
         // active charge or encoder handle belonging to a newer operation.
-        let wallet = environment.starWalletStore
-        let refund = Task {
-            _ = try await wallet.refundStar(source: review.source.displayName)
-            return await wallet.currentSnapshot()
-        }
-        do {
-            starWalletSnapshot = try await refund.value
-            AppLogger.info("Abandoned encoding start Star refunded", category: .encoding,
-                           metadata: ["source": review.source.displayName])
-        } catch {
-            AppLogger.error("Abandoned encoding start Star refund failed", category: .encoding,
-                            metadata: ["source": review.source.displayName,
-                                       "error": error.localizedDescription])
-        }
+        let credit = OwedStarCredit(kind: .refund, source: review.source.displayName)
+        await Task { @MainActor [weak self] in
+            _ = await self?.creditOwedStar(credit)
+        }.value
     }
 
     private func performEncodingStart(
