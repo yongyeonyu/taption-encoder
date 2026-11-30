@@ -744,6 +744,9 @@ struct HomeView: View {
         activeSystemDocumentPicker = .outputFolder
             return
         }
+        // A Photos video that is still loading belongs to the screen this conversion replaces.
+        photoImportTask?.cancel()
+        selectedPhotoItem = nil
         viewModel.startPreparedEncoding()
     }
 
@@ -899,7 +902,9 @@ struct HomeView: View {
             category: .photosImport,
             metadata: ["error": message]
         )
-        viewModel.fail(message: message)
+        if viewModel.state.canSelectSource {
+            viewModel.fail(message: message)
+        }
         selectedPhotoItem = nil
     }
 
@@ -911,11 +916,14 @@ struct HomeView: View {
             category: .photosImport,
             metadata: ["error": error.localizedDescription]
         )
-        viewModel.fail(
-            error: error,
-            summary: String(localized: "The selected Photos video could not be imported."),
-            recovery: String(localized: "Choose the video again from Photos, then try importing it one more time.")
-        )
+        // A failed import must not stop a conversion that is already running.
+        if viewModel.state.canSelectSource {
+            viewModel.fail(
+                error: error,
+                summary: String(localized: "The selected Photos video could not be imported."),
+                recovery: String(localized: "Choose the video again from Photos, then try importing it one more time.")
+            )
+        }
         selectedPhotoItem = nil
     }
 

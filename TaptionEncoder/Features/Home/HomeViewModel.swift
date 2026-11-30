@@ -982,18 +982,30 @@ final class HomeViewModel: ObservableObject {
         }
         hasRestoredPendingSaves = true
         AppLogger.info("Restore pending saves requested", category: .saving)
+        // The jobs are read before anything that waits on the network, so they are on screen before the user
+        // can start something else.
+        await restorePendingSaveJobs()
         await environment.sessionEndAdProvider.preloadSessionEndAd()
         await refreshStarsIfNeeded()
+    }
 
+    private func restorePendingSaveJobs() async {
         do {
             let pendingStates = try await environment.pendingSaveStore.loadPendingStates()
             let restorableStates = restorablePendingStates(pendingStates)
-            beginRestoredPendingSaveAccessIfNeeded(for: restorableStates)
             let jobs = restorableStates.map(makePendingSaveJob(from:))
             guard let firstJob = jobs.first else {
                 AppLogger.info("No pending save found", category: .saving)
                 return
             }
+            // A job started meanwhile keeps the screen and its file access; the restored saves wait behind it.
+            guard state == .idle else {
+                let newer = pendingSaveQueue
+                pendingSaveQueue = (jobs.filter { job in !newer.contains { $0.id == job.id } } + newer)
+                    .sorted { $0.state.createdAt < $1.state.createdAt }
+                return
+            }
+            beginRestoredPendingSaveAccessIfNeeded(for: restorableStates)
             pendingSaveQueue = jobs
             AppLogger.warning(
                 "Pending save queue restored",
@@ -1744,6 +1756,11 @@ final class HomeViewModel: ObservableObject {
             category: .photosImport,
             metadata: ["name": displayName]
         )
+        // A picker import can finish after a conversion has started, and must not take its place.
+        guard state.canSelectSource else {
+            AppLogger.info("Photos video ignored because another job is running", category: .photosImport)
+            return
+        }
         guard canStartNewSourceFlow() else {
             return
         }
@@ -1904,7 +1921,8 @@ final class HomeViewModel: ObservableObject {
     }
 
     func moveQueueFiles(draggedID: String, before targetID: String) {
-        guard !state.isBusy else {
+        // A finished video that is not saved yet belongs to the current queue position, so the queue holds still.
+        guard !state.isBusy, pendingSaveQueue.isEmpty else {
             return
         }
         guard var batch = folderBatch,
@@ -1948,6 +1966,7 @@ final class HomeViewModel: ObservableObject {
 
     func finishQueueMove() {
         guard !state.isBusy,
+              pendingSaveQueue.isEmpty,
               var batch = folderBatch else {
             return
         }
@@ -1975,6 +1994,10 @@ final class HomeViewModel: ObservableObject {
     func deleteQueueFile(id: String) {
         guard !state.isBusy else {
             AppLogger.info("Queue delete ignored because encoder is busy", category: .ui)
+            return
+        }
+        guard pendingSaveQueue.isEmpty else {
+            AppLogger.info("Queue delete ignored until the pending save is done", category: .ui)
             return
         }
 
@@ -2086,8 +2109,7 @@ final class HomeViewModel: ObservableObject {
         cutPreparation = CutPreparationProgress(done: 0, total: ranges.count)
         let exporter = environment.videoCoreServices.trimExporter
         let baseName = target.sourceURL.deletingPathExtension().lastPathComponent
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("taption-cuts", isDirectory: true)
+        let directory = Self.cutCopiesRootDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         AppLogger.info("Cut cards requested", category: .ui, metadata: ["name": target.displayName, "cuts": "\(ranges.count)"])
         cutPreparationDirectory = directory
@@ -2171,6 +2193,17 @@ final class HomeViewModel: ObservableObject {
     private func cutCardSourceStillQueued(_ url: URL) -> Bool {
         if let batch = folderBatch { return batch.fileURLs.contains(url) }
         return standaloneTrimSourceURL(forCardID: url.absoluteString) == url
+    }
+
+    static var cutCopiesRootDirectory: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("taption-cuts", isDirectory: true)
+    }
+
+    /// Whether the app may delete the folder this file is in without being asked.
+    static func isInDisposableFolder(_ url: URL) -> Bool {
+        let path = url.standardizedFileURL.path
+        return [cutCopiesRootDirectory, VideoMerger.workingDirectory]
+            .contains { path.hasPrefix($0.standardizedFileURL.path + "/") }
     }
 
     private func removeCutCopies(of urls: [URL]) {
@@ -4042,6 +4075,12 @@ final class HomeViewModel: ObservableObject {
            let fileName = job.plan.finalOutputURL?.lastPathComponent {
             job.plan.finalOutputURL = mergedSource.outputFolderURL.appendingPathComponent(fileName)
         }
+        // Cut copies and merged files sit in temporary folders the app empties, and an output saved beside one
+        // would be deleted with it.
+        if let plannedURL = job.plan.finalOutputURL, Self.isInDisposableFolder(plannedURL) {
+            job.plan.finalOutputURL = TaptionEncoderStorageLocations.exportedVideosDirectoryURL
+                .appendingPathComponent(plannedURL.lastPathComponent)
+        }
         AppLogger.info(
             "Prepare encoding job created",
             category: .mediaInspection,
@@ -5148,10 +5187,10 @@ final class HomeViewModel: ObservableObject {
         )
         await completeBackgroundSaveLease(planID: job.state.planID)
 
-        if folderBatch != nil,
-           handleFolderItemEncoded() {
+        if folderBatch != nil {
+            // Cleared before the next item starts: its preparation takes the handle, and Cancel needs it.
             activeTask = nil
-            return
+            if handleFolderItemEncoded() { return }
         }
 
         let displayName = completedOutputURL.lastPathComponent

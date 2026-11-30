@@ -89,7 +89,10 @@ actor FilePendingSaveStore: PendingSaveStoring {
     }
 
     func loadPendingStates() async throws -> [TaptionPendingSaveState] {
-        let states = try loadStoredStates()
+        var damage: Error?
+        let states = try loadStoredStates(damage: &damage)
+        // Nothing could be recovered from a damaged list, which the caller has to hear about.
+        if let damage, states.isEmpty { throw damage }
         var recoveredCount = 0
         var missingCount = 0
         var validStates: [TaptionPendingSaveState] = []
@@ -136,7 +139,9 @@ actor FilePendingSaveStore: PendingSaveStoring {
     /// after a save) leaves a file in the recovery folder that nothing points at. It can be gigabytes and the user
     /// cannot see it. Only files from an earlier launch go; one written by this launch may be a running encode.
     private func removeOrphanedOutputs(namedBy states: [TaptionPendingSaveState]) {
-        guard let orphanedOutputCutoff else { return }
+        // A list that could not be read may have named any of these files.
+        guard let orphanedOutputCutoff,
+              !FileManager.default.fileExists(atPath: damagedListURL.path) else { return }
         let limit = orphanedOutputCutoff.addingTimeInterval(-Self.orphanedOutputMargin)
         let referenced = Set(states.map { $0.temporaryOutputURL.lastPathComponent })
         let manifestName = fileURL.lastPathComponent
@@ -170,18 +175,47 @@ actor FilePendingSaveStore: PendingSaveStoring {
     }
 
     private func loadStoredStates() throws -> [TaptionPendingSaveState] {
+        var damage: Error?
+        return try loadStoredStates(damage: &damage)
+    }
+
+    private func loadStoredStates(damage: inout Error?) throws -> [TaptionPendingSaveState] {
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             return []
         }
 
+        // A file that cannot be read at all (the device is locked, the disk fails) still throws.
         let data = try Data(contentsOf: fileURL)
-        guard !data.isEmpty else {
-            return []
+        do {
+            return try JSONDecoder.taptionPendingSaveDecoder.decode([TaptionPendingSaveState].self, from: data)
+        } catch {
+            damage = error
+            return try replaceDamagedList(data, error: error)
         }
-        return try JSONDecoder.taptionPendingSaveDecoder.decode(
-            [TaptionPendingSaveState].self,
-            from: data
+    }
+
+    private var damagedListURL: URL {
+        fileURL.appendingPathExtension("damaged")
+    }
+
+    /// A list that cannot be decoded must not stay: every later save would fail, and a failed save removes the video
+    /// just converted. The file is set aside, and the entries that still decode make the new list.
+    private func replaceDamagedList(_ data: Data, error: Error) throws -> [TaptionPendingSaveState] {
+        let entries = (try? JSONSerialization.jsonObject(with: data)) as? [Any] ?? []
+        let readable = entries.compactMap { entry -> TaptionPendingSaveState? in
+            guard JSONSerialization.isValidJSONObject(entry),
+                  let entryData = try? JSONSerialization.data(withJSONObject: entry) else { return nil }
+            return try? JSONDecoder.taptionPendingSaveDecoder.decode(TaptionPendingSaveState.self, from: entryData)
+        }
+        try? FileManager.default.removeItem(at: damagedListURL)
+        try FileManager.default.moveItem(at: fileURL, to: damagedListURL)
+        try writeStates(readable)
+        AppLogger.error(
+            "Pending save list was damaged and has been set aside",
+            category: .saving,
+            metadata: ["error": error.localizedDescription, "recovered": "\(readable.count)"]
         )
+        return readable
     }
 
     private func writeStates(_ states: [TaptionPendingSaveState]) throws {
