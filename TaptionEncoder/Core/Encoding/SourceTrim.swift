@@ -389,12 +389,11 @@ struct AVFoundationSourceTrimExporter: TaptionSourceTrimExporting {
             output.audioMix = audioMix
             reader.add(output)
             audioOutput = output
-            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-                AVFormatIDKey: kAudioFormatMPEG4AAC,
-                AVSampleRateKey: sampleRate,
-                AVNumberOfChannelsKey: channels,
-                AVEncoderBitRateKey: channels == 1 ? 96_000 : 160_000
-            ])
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: TaptionAACWriterSettings.outputSettings(
+                sourceSampleRate: Double(sampleRate),
+                channelCount: Int(channels),
+                requestedBitrate: channels == 1 ? 96_000 : 160_000
+            ))
             input.expectsMediaDataInRealTime = false
             writer.add(input)
             audioInput = input

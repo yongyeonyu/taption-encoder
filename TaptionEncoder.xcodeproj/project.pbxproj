@@ -143,6 +143,7 @@
 		422032FAF2EAD1BC1F369BF5 /* QueuePreviewPlaybackMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = F710316FDA271A279ED4DDBF /* QueuePreviewPlaybackMath.swift */; };
 		CC3EF6679EC602C3D4114787 /* QueuePreviewModalPresenters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2346EAA2C9CF4A6E90AC739F /* QueuePreviewModalPresenters.swift */; };
 		B85C13A667EB4B66F41E9CFA /* RefactoringRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65DE4842C427DC26E8786ADD /* RefactoringRegressionTests.swift */; };
+		D1A7F0C2B94E4E10A5C30005 /* EncodingPropertyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A7F0C2B94E4E10A5C30006 /* EncodingPropertyTests.swift */; };
 		D1A7F0C2B94E4E10A5C30003 /* StarWalletPropertyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A7F0C2B94E4E10A5C30004 /* StarWalletPropertyTests.swift */; };
 		D1A7F0C2B94E4E10A5C30001 /* PropertySupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A7F0C2B94E4E10A5C30002 /* PropertySupport.swift */; };
 		7C3D91E2A4B6F8051D2E3A48 /* HomeScreenReviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C3D91E2A4B6F8051D2E3A47 /* HomeScreenReviewTests.swift */; };
@@ -327,6 +328,7 @@
 		F710316FDA271A279ED4DDBF /* QueuePreviewPlaybackMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoder/Features/Preview/QueuePreviewPlaybackMath.swift; sourceTree = SOURCE_ROOT; };
 		2346EAA2C9CF4A6E90AC739F /* QueuePreviewModalPresenters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoder/Features/Preview/QueuePreviewModalPresenters.swift; sourceTree = SOURCE_ROOT; };
 		65DE4842C427DC26E8786ADD /* RefactoringRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoderTests/RefactoringRegressionTests.swift; sourceTree = SOURCE_ROOT; };
+		D1A7F0C2B94E4E10A5C30006 /* EncodingPropertyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TaptionEncoderTests/EncodingPropertyTests.swift"; sourceTree = SOURCE_ROOT; };
 		D1A7F0C2B94E4E10A5C30004 /* StarWalletPropertyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoderTests/StarWalletPropertyTests.swift; sourceTree = SOURCE_ROOT; };
 		D1A7F0C2B94E4E10A5C30002 /* PropertySupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoderTests/PropertySupport.swift; sourceTree = SOURCE_ROOT; };
 		7C3D91E2A4B6F8051D2E3A47 /* HomeScreenReviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoderTests/HomeScreenReviewTests.swift; sourceTree = SOURCE_ROOT; };
@@ -768,6 +770,7 @@
 			isa = PBXGroup;
 			children = (
 				65DE4842C427DC26E8786ADD /* RefactoringRegressionTests.swift */,
+				D1A7F0C2B94E4E10A5C30006 /* EncodingPropertyTests.swift */,
 				D1A7F0C2B94E4E10A5C30004 /* StarWalletPropertyTests.swift */,
 				D1A7F0C2B94E4E10A5C30002 /* PropertySupport.swift */,
 				7C3D91E2A4B6F8051D2E3A47 /* HomeScreenReviewTests.swift */,
@@ -1118,6 +1121,7 @@
 			files = (
 				8A2B3C4D5E6F701000000001 /* CodecRoutePlannerTests.swift in Sources */,
 				B85C13A667EB4B66F41E9CFA /* RefactoringRegressionTests.swift in Sources */,
+				D1A7F0C2B94E4E10A5C30005 /* EncodingPropertyTests.swift in Sources */,
 				D1A7F0C2B94E4E10A5C30003 /* StarWalletPropertyTests.swift in Sources */,
 				D1A7F0C2B94E4E10A5C30001 /* PropertySupport.swift in Sources */,
 				7C3D91E2A4B6F8051D2E3A48 /* HomeScreenReviewTests.swift in Sources */,

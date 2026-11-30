@@ -852,12 +852,11 @@ enum HW_AppleHEVCCodecAlgorithm {
         case let .reencode(_, sampleRate, channelCount):
             audioInput = AVAssetWriterInput(
                 mediaType: .audio,
-                outputSettings: [
-                    AVFormatIDKey: kAudioFormatMPEG4AAC,
-                    AVNumberOfChannelsKey: channelCount,
-                    AVSampleRateKey: sampleRate,
-                    AVEncoderBitRateKey: min(max(channelCount * 96_000, 96_000), 512_000)
-                ]
+                outputSettings: TaptionAACWriterSettings.outputSettings(
+                    sourceSampleRate: sampleRate,
+                    channelCount: channelCount,
+                    requestedBitrate: min(max(channelCount * 96_000, 96_000), 512_000)
+                )
             )
         }
         if let audioInput {
@@ -1242,6 +1241,7 @@ enum HW_AppleHEVCCodecAlgorithm {
                     try Task.checkCancellation()
                     while !writerInput.isReadyForMoreMediaData {
                         try Task.checkCancellation()
+                        if let stopped = writer.errorIfNoLongerWriting { throw stopped }
                         try await Task.sleep(nanoseconds: 5_000_000)
                     }
                     guard let pixelBufferPool = writerAdaptor.pixelBufferPool else {
@@ -1285,6 +1285,7 @@ enum HW_AppleHEVCCodecAlgorithm {
                     try Task.checkCancellation()
                     while !writerInput.isReadyForMoreMediaData {
                         try Task.checkCancellation()
+                        if let stopped = writer.errorIfNoLongerWriting { throw stopped }
                         try await Task.sleep(nanoseconds: 5_000_000)
                     }
                     guard let pixelBufferPool = writerAdaptor.pixelBufferPool else {

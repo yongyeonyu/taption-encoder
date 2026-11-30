@@ -669,7 +669,9 @@ enum TaptionSourcePreservingExecutionAudit {
                let actualSampleRate = firstAudioTrack.sampleRate {
                 metadata["expectedAudioSampleRate"] = "\(Int(expectedSampleRate.rounded()))"
                 metadata["actualAudioSampleRate"] = "\(Int(actualSampleRate.rounded()))"
-                if abs(actualSampleRate - expectedSampleRate) > 1 {
+                // An AAC output re-encoded from a rate AAC does not have carries the nearest one it does.
+                if abs(actualSampleRate - expectedSampleRate) > 1,
+                   abs(actualSampleRate - TaptionAACWriterSettings.sampleRate(for: expectedSampleRate)) > 1 {
                     failures.append("audio sample rate expected \(Int(expectedSampleRate)) Hz but got \(Int(actualSampleRate)) Hz")
                 }
             }

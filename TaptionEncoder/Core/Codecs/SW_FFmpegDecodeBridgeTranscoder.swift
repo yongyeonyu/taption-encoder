@@ -611,6 +611,7 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
             }
             writer.add(audioInput)
             audioContext = try SW_AV1AudioWriterContext(
+                writer: writer,
                 audioInput: audioInput,
                 configuration: audioConfiguration,
                 maximumPendingSampleBufferCount: optimizationProfile.softwareAudioPipelineDepth,

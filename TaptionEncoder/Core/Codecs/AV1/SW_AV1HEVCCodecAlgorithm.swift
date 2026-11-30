@@ -306,16 +306,11 @@ struct SW_AV1NativeAudioEncodingConfiguration {
                 AVEncoderBitDepthHintKey: 16
             ]
         default:
-            return [
-                AVFormatIDKey: kAudioFormatMPEG4AAC,
-                AVSampleRateKey: sampleRate,
-                AVNumberOfChannelsKey: channelCount,
-                AVEncoderBitRateKey: Self.encodableAACBitrate(
-                    targetBitrate,
-                    sampleRate: sampleRate,
-                    channelCount: channelCount
-                )
-            ]
+            return TaptionAACWriterSettings.outputSettings(
+                sourceSampleRate: sampleRate,
+                channelCount: channelCount,
+                requestedBitrate: targetBitrate
+            )
         }
     }
 
@@ -613,6 +608,8 @@ extension SW_AV1HEVCTranscoder {
 
     /// Runs the conversion again with a fresh decoder when it produced no frames, and more slowly when a source
     /// without sound came out cut short.
+    private static let stoppedSettleSeconds: TimeInterval = 0.1
+
     private static func transcodeRetrying(
         sourceURL: URL,
         configuration: SW_AV1HEVCTranscodeConfiguration,
@@ -759,6 +756,7 @@ extension SW_AV1HEVCTranscoder {
 
             writer.add(audioInput)
             audioContext = try SW_AV1AudioWriterContext(
+                writer: writer,
                 audioInput: audioInput,
                 configuration: audioConfiguration,
                 maximumPendingSampleBufferCount: configuration.optimizationProfile
@@ -974,6 +972,10 @@ extension SW_AV1HEVCTranscoder {
                     && !audioDidWriteSamples
                     && idleDuration > max(2.0, settleDuration)
                 let audioReadyToFinish = audioDidDrain || (audioDidWriteSamples && idleDuration > settleDuration)
+                // A stopped player hands nothing more over, so only what is already on its way is waited for.
+                if state == libvlc_Stopped, idleDuration > stoppedSettleSeconds {
+                    break
+                }
                 if (state == libvlc_Stopped || state == libvlc_Stopping),
                    (audioReadyToFinish || audioNoSampleWaitExceeded),
                    idleDuration > max(0.5, configuration.frameDuration.seconds * 6) {

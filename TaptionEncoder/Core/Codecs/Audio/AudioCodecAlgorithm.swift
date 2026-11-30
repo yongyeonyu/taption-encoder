@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 
 struct TaptionAudioCodecAlgorithmDescriptor: Equatable {
@@ -125,6 +126,32 @@ enum TaptionSourcePreservingAudioOptionsResolver {
             return 48_000
         }
         return sourceSampleRate
+    }
+}
+
+/// What `AVAssetWriter` takes for AAC. A rate outside this list raises an exception that ends the app, and a bitrate
+/// the encoder does not offer for the rate fails the write. The writer resamples the samples it is given.
+enum TaptionAACWriterSettings {
+    static let sampleRates: [Double] = [8_000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000]
+
+    /// The source's own rate when AAC has it, otherwise the next one up, and never above 48 kHz.
+    static func sampleRate(for sourceRate: Double) -> Double {
+        guard sourceRate.isFinite, sourceRate > 0 else { return 48_000 }
+        return sampleRates.first { $0 >= sourceRate } ?? 48_000
+    }
+
+    static func outputSettings(sourceSampleRate: Double, channelCount: Int, requestedBitrate: Int) -> [String: Any] {
+        let rate = sampleRate(for: sourceSampleRate)
+        return [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: rate,
+            AVNumberOfChannelsKey: channelCount,
+            AVEncoderBitRateKey: SW_AV1NativeAudioEncodingConfiguration.encodableAACBitrate(
+                requestedBitrate,
+                sampleRate: rate,
+                channelCount: channelCount
+            )
+        ]
     }
 }
 

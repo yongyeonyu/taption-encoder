@@ -1,0 +1,346 @@
+import AVFoundation
+import XCTest
+@testable import Taption_Encoder
+
+/// Properties behind bugs fixed in timing, AAC settings, AVI headers and the cut list.
+final class EncodingPropertyTests: XCTestCase {
+    // MARK: AAC
+
+    /// Whatever rate a source has, the settings the app builds are taken by `AVAssetWriter`, the samples are written,
+    /// and the sound keeps its length. A rate AAC does not have used to end the app.
+    func testAnySourceSampleRateCanBeWrittenAsAAC() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AACProperty-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let usual: [Double] = [
+            6_000, 7_350, 8_000, 11_000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 37_800, 44_100, 48_000,
+            64_000, 88_200, 96_000, 176_400, 192_000
+        ]
+        var random = PropertyRandom(seed: 0xAAC)
+        let rates = usual + (0..<30).map { _ in Double(random.int(4_000...384_000)) }
+
+        for (index, rate) in rates.enumerated() {
+            let channels = 1 + index % 2
+            let requested = random.element(of: [8_000, 64_000, 96_000, 160_000, 192_000, 512_000])
+            let url = directory.appendingPathComponent("\(index).m4a")
+            let writer = try AVAssetWriter(outputURL: url, fileType: .m4a)
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: TaptionAACWriterSettings.outputSettings(
+                sourceSampleRate: rate,
+                channelCount: channels,
+                requestedBitrate: requested
+            ))
+            input.expectsMediaDataInRealTime = false
+            writer.add(input)
+            XCTAssertTrue(writer.startWriting(), "\(rate) Hz, \(channels) ch")
+            writer.startSession(atSourceTime: .zero)
+            let frames = max(Int(rate / 4), 1)
+            let sample = try Self.silence(frames: frames, sampleRate: rate, channels: channels)
+            while !input.isReadyForMoreMediaData, writer.status == .writing {
+                try await Task.sleep(nanoseconds: 1_000_000)
+            }
+            let appended = input.append(sample)
+            input.markAsFinished()
+            await writer.finishWriting()
+            guard appended, writer.status == .completed else {
+                return XCTFail("\(rate) Hz, \(channels) ch, \(requested) bps: \(String(describing: writer.error))")
+            }
+            let seconds = try await AVURLAsset(url: url).load(.duration).seconds
+            XCTAssertEqual(seconds, Double(frames) / rate, accuracy: 0.01, "\(rate) Hz")
+        }
+    }
+
+    func testAACSampleRateIsSupportedAndKeepsSupportedRates() {
+        checkProperty { random in
+            let source = random.hostileDouble(ordinary: 1...400_000)
+            let rate = TaptionAACWriterSettings.sampleRate(for: source)
+            guard TaptionAACWriterSettings.sampleRates.contains(rate) else { return "\(source) gave \(rate)" }
+            if TaptionAACWriterSettings.sampleRates.contains(source), rate != source { return "\(source) changed" }
+            return TaptionAACWriterSettings.sampleRate(for: rate) == rate ? nil : "not stable at \(source)"
+        }
+    }
+
+    private static func silence(frames: Int, sampleRate: Double, channels: Int) throws -> CMSampleBuffer {
+        var stream = AudioStreamBasicDescription(
+            mSampleRate: sampleRate,
+            mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: UInt32(2 * channels),
+            mFramesPerPacket: 1,
+            mBytesPerFrame: UInt32(2 * channels),
+            mChannelsPerFrame: UInt32(channels),
+            mBitsPerChannel: 16,
+            mReserved: 0
+        )
+        var format: CMAudioFormatDescription?
+        CMAudioFormatDescriptionCreate(
+            allocator: nil, asbd: &stream, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil,
+            extensions: nil, formatDescriptionOut: &format
+        )
+        let length = frames * 2 * channels
+        var block: CMBlockBuffer?
+        CMBlockBufferCreateWithMemoryBlock(
+            allocator: nil, memoryBlock: nil, blockLength: length, blockAllocator: nil, customBlockSource: nil,
+            offsetToData: 0, dataLength: length, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block
+        )
+        CMBlockBufferFillDataBytes(with: 0, blockBuffer: try XCTUnwrap(block), offsetIntoDestination: 0, dataLength: length)
+        var sample: CMSampleBuffer?
+        CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+            allocator: nil, dataBuffer: try XCTUnwrap(block), formatDescription: try XCTUnwrap(format),
+            sampleCount: frames, presentationTimeStamp: .zero, packetDescriptions: nil, sampleBufferOut: &sample
+        )
+        return try XCTUnwrap(sample)
+    }
+
+    /// A writer that stops (the disk fills, the system takes it away) leaves its inputs never ready again. The
+    /// conversion has to hear about it instead of waiting for them.
+    func testAStoppedWriterNeverLeavesAConversionWaiting() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("StoppedWriter-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let audioWriter = try AVAssetWriter(outputURL: directory.appendingPathComponent("a.m4a"), fileType: .m4a)
+        let audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: TaptionAACWriterSettings.outputSettings(
+            sourceSampleRate: 44_100, channelCount: 2, requestedBitrate: 128_000
+        ))
+        audioInput.expectsMediaDataInRealTime = true
+        audioWriter.add(audioInput)
+        let audio = try SW_AV1AudioWriterContext(
+            writer: audioWriter,
+            audioInput: audioInput,
+            configuration: SW_AV1NativeAudioEncodingConfiguration(
+                sourceTrack: TaptionAudioTrackInfo(codec: .aac),
+                outputCodec: .aac, sampleRate: 44_100, channelCount: 2, targetBitrate: 128_000
+            )
+        )
+        defer { audio.requestCancellation() }
+
+        let size = CGSize(width: 160, height: 96)
+        let videoWriter = try AVAssetWriter(outputURL: directory.appendingPathComponent("v.mov"), fileType: .mov)
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: 160, AVVideoHeightKey: 96
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: videoInput, sourcePixelBufferAttributes: nil)
+        videoWriter.add(videoInput)
+        let video = SW_AV1FrameWriterContext(
+            writer: videoWriter, videoInput: videoInput, adaptor: adaptor, targetSize: size, decodeSize: nil, scaleMode: .fit,
+            frameDuration: CMTime(value: 1, timescale: 30), expectedFrameCount: 30,
+            limitsToExpectedFrameCount: true, allowsLegacyFrameHoldToPreserveDuration: false,
+            progressHandler: { _ in }
+        )
+        defer { video.requestCancellation() }
+
+        for writer in [audioWriter, videoWriter] {
+            XCTAssertTrue(writer.startWriting())
+            writer.startSession(atSourceTime: .zero)
+            writer.cancelWriting()
+        }
+        var pixelBuffer: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 160, 96, kCVPixelFormatType_32BGRA, nil, &pixelBuffer)
+        let samples = [Int16](repeating: 0, count: 2_048)
+        samples.withUnsafeBytes {
+            audio.appendAudioSamples($0.baseAddress!, sampleCount: 1_024, ptsMicroseconds: 0)
+        }
+        video.appendDecodedPixelBuffer(try XCTUnwrap(pixelBuffer))
+
+        for _ in 0..<500 where audio.snapshotError() == nil || video.snapshotError() == nil {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertNotNil(audio.snapshotError(), "the sound is still waiting")
+        XCTAssertNotNil(video.snapshotError(), "the picture is still waiting")
+    }
+
+    // MARK: Frame timing
+
+    func testFrameDurationStaysWithinTwoTenthsOfAPercentAndKeepsNTSCExact() {
+        for base: Int32 in [24, 30, 48, 60, 120, 240] {
+            let duration = SW_FrameTiming.frameDuration(framesPerSecond: Double(base) * 1_000 / 1_001)
+            XCTAssertEqual(duration.value, 1_001)
+            XCTAssertEqual(duration.timescale, base * 1_000)
+        }
+        checkProperty { random in
+            let rate = random.double(1...240)
+            let seconds = SW_FrameTiming.frameDuration(framesPerSecond: rate).seconds
+            return abs(seconds * rate - 1) < 0.002 ? nil : "\(rate) fps gave \(seconds) s"
+        }
+        checkProperty { random in
+            let rate = random.element(of: [Double.nan, .infinity, -.infinity, 0, -1, 29.97, 1e6])
+            let duration = SW_FrameTiming.frameDuration(framesPerSecond: rate)
+            return duration.isValid && duration.seconds > 0 ? nil : "\(rate) gave \(duration)"
+        }
+    }
+
+    func testFrameTimesRiseByExactlyOneFrame() {
+        checkProperty { random in
+            let duration = SW_FrameTiming.frameDuration(framesPerSecond: random.double(1...240))
+            let index = random.int(0...10_000_000)
+            let step = SW_FrameTiming.presentationTime(frameIndex: index + 1, frameDuration: duration)
+                - SW_FrameTiming.presentationTime(frameIndex: index, frameDuration: duration)
+            return step == duration ? nil : "frame \(index) of \(duration.seconds) s stepped \(step.seconds)"
+        }
+    }
+
+    func testACompletePictureIsNeverCutShortAndLongerOutputNeverBecomesSo() {
+        checkProperty { random in
+            let source = random.hostileDouble(ordinary: 0.1...100_000)
+            if SW_FrameTiming.isVideoCutShort(writtenSeconds: source, sourceSeconds: source), source.isFinite {
+                return "complete \(source) s called cut short"
+            }
+            let shorter = random.double(0...100_000)
+            let longer = shorter + random.double(0...1_000)
+            if !SW_FrameTiming.isVideoCutShort(writtenSeconds: shorter, sourceSeconds: source),
+               SW_FrameTiming.isVideoCutShort(writtenSeconds: longer, sourceSeconds: source) {
+                return "\(shorter) s passed but \(longer) s did not, source \(source)"
+            }
+            return nil
+        }
+    }
+
+    func testTheSourcePictureNeverOutlastsItsContainer() {
+        checkProperty { random in
+            let container = random.double(0...100_000)
+            let result = SW_FrameTiming.sourceVideoSeconds(
+                containerSeconds: container,
+                videoTrackSeconds: random.bool() ? random.hostileDouble(ordinary: 0...200_000) : nil,
+                sourceHasAudio: random.bool(),
+                latestNewPictureEndSeconds: random.double(0...200_000)
+            )
+            return result <= container && result >= 0 ? nil : "\(result) of \(container)"
+        }
+    }
+
+    func testFrameHoldIsBounded() {
+        checkProperty { random in
+            let decoded = random.hostileInt(ordinary: 0...10_000_000)
+            let duration = SW_FrameTiming.frameDuration(framesPerSecond: random.double(1...240))
+            let held = SW_FrameTiming.maximumHeldFrameCount(decodedFrameCount: decoded, frameDuration: duration)
+            let limit = max(Int((2 / duration.seconds).rounded()), max(decoded, 0) / 10)
+            return held == limit ? nil : "\(held) frames held after \(decoded)"
+        }
+    }
+
+    func testDecimationKeepsExactlyOneFramePerOutputSlot() {
+        checkProperty(runs: 500) { random in
+            let ratio = random.double(0.01...1)
+            let count = random.int(1...2_000)
+            let kept = (0..<count).filter { SW_AV1FrameWriterContext.keepsDecodedFrame(index: $0, ratio: ratio) }.count
+            let slots = Int((Double(count - 1) * ratio).rounded(.down)) + 1
+            return kept == slots ? nil : "\(kept) kept of \(count) at \(ratio), \(slots) slots"
+        }
+    }
+
+    // MARK: libvlc's repeated pictures
+
+    func testRepeatedPicturesNeverAddMoreFramesThanTimePassed() {
+        checkProperty { random in
+            let frame = 1 / random.double(1...120)
+            var filter = SW_VLCRepeatedPictureFilter(frameDurationSeconds: frame)
+            let first = Int64(random.int(300...100_000))
+            var clock = first
+            var written = filter.frameCount(isSamePictureAsBefore: false, mediaTimeMilliseconds: clock)
+            if written != 1 { return "a new picture counted \(written)" }
+            let mostAtOnce = max(Int((1 / frame).rounded(.up)), 1)
+            for _ in 0..<random.int(0...60) {
+                // Mostly the pace of a held picture, sometimes a jump of the clock.
+                clock += Int64(random.int(0...9) == 0 ? random.int(1_000...600_000) : random.int(0...200))
+                let reading = random.int(0...9) == 0 ? Int64(random.element(of: [0, -1])) : clock
+                let added = filter.frameCount(isSamePictureAsBefore: true, mediaTimeMilliseconds: reading)
+                if added < 0 || added > mostAtOnce { return "one delivery added \(added)" }
+                written += added
+            }
+            let due = Int((Double(clock - first) / 1_000 + 0.02) / frame) + 1
+            return written <= due ? nil : "\(written) frames for \(due) frame times"
+        }
+    }
+
+    // MARK: AVI headers
+
+    func testAnAVIHeaderNeverGivesAnUnusableDuration() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AVIProperty-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let avi = directory.appendingPathComponent("a.avi")
+        let divx = directory.appendingPathComponent("a.divx")
+
+        try checkProperty(runs: 600) { random in
+            let field: (inout PropertyRandom) -> UInt32 = { random in
+                random.bool() ? UInt32(random.int(0...100_000)) : random.element(of: [0, 1, 0x7FFF_FFFF, 0xFFFF_FFFF])
+            }
+            var data = Self.aviHeader(scale: field(&random), rate: field(&random), totalFrames: field(&random))
+            if random.int(0...3) == 0 {
+                for _ in 0..<random.int(1...8) {
+                    data[random.int(0...(data.count - 1))] = random.bytes(count: 1)[0]
+                }
+            }
+            if random.int(0...5) == 0 {
+                data = data.prefix(random.int(0...data.count))
+            }
+            try data.write(to: avi)
+            try data.write(to: divx)
+            let parsed: Double? = random.bool() ? nil : random.double(0...10_000)
+            let video = AVIOpenDMLHeader.correctedDuration(parsed, sourceURL: avi)
+            let both = AVIOpenDMLHeader.durationIncludingAudio(video, sourceURL: avi)
+            for value in [video, both].compactMap({ $0 }) where !(value >= 0 && value <= 7 * 24 * 3_600) {
+                return "duration \(value)"
+            }
+            let sameAsDivX = AVIOpenDMLHeader.correctedDuration(parsed, sourceURL: divx)
+            return video == sameAsDivX ? nil : "\(String(describing: video)) as .avi, \(String(describing: sameAsDivX)) as .divx"
+        }
+    }
+
+    private static func aviHeader(scale: UInt32, rate: UInt32, totalFrames: UInt32) -> Data {
+        func word(_ value: UInt32) -> Data {
+            Data((0..<4).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) })
+        }
+        func chunk(_ id: String, _ body: Data) -> Data {
+            Data(id.utf8) + word(UInt32(body.count)) + body
+        }
+        var stream = Data("vids".utf8) + Data(count: 16)
+        stream += word(scale) + word(rate) + Data(count: 28)
+        let list = chunk("LIST", Data("strl".utf8) + chunk("strh", stream))
+            + chunk("LIST", Data("odml".utf8) + chunk("dmlh", word(totalFrames)))
+        let header = chunk("LIST", Data("hdrl".utf8) + list)
+        return chunk("RIFF", Data("AVI ".utf8) + header)
+    }
+
+    // MARK: Cut list
+
+    func testAnyEditSequenceLeavesAContiguousCutListWithSomethingKept() {
+        checkProperty(runs: 3_000) { random in
+            let duration = random.double(0...600)
+            var cuts = TaptionCutList(duration: duration)
+            var history: [String] = ["duration \(duration)"]
+            for _ in 0..<random.int(1...40) {
+                let time = random.hostileDouble(ordinary: -10...(duration + 10))
+                let index = random.int(-1...(cuts.segments.count))
+                switch random.int(0...6) {
+                case 0: cuts.moveStart(to: time); history.append("start \(time)")
+                case 1: cuts.moveEnd(to: time); history.append("end \(time)")
+                case 2: cuts.moveBoundary(at: index, to: time); history.append("boundary \(index) \(time)")
+                case 3: cuts.split(at: time); history.append("split \(time)")
+                case 4: cuts.setDeleted(true, at: index); history.append("delete \(index)")
+                case 5: cuts.setDeleted(false, at: index); history.append("restore \(index)")
+                default: cuts.reset(); history.append("reset")
+                }
+                let segments = cuts.segments
+                if segments.isEmpty { return "no segments: \(history)" }
+                if cuts.keptSegmentCount < 1 { return "nothing kept: \(history)" }
+                if cuts.start < 0 || cuts.end > duration { return "outside the video: \(history)" }
+                if segments.contains(where: { !($0.end >= $0.start) }) { return "reversed segment: \(history)" }
+                if zip(segments, segments.dropFirst()).contains(where: { $0.end != $1.start }) {
+                    return "gap or overlap: \(history)"
+                }
+                let joined = cuts.joinedRanges()
+                if !joined.isEmpty, abs(joined.reduce(0) { $0 + $1.duration } - cuts.keptDuration) > 1e-6 {
+                    return "joined output differs from what is kept: \(history)"
+                }
+                if cuts.separateRanges().count != cuts.keptSegmentCount { return "separate count: \(history)" }
+                if cuts.collapsedToTrim().needsCutEditing { return "free edit still cuts: \(history)" }
+            }
+            return nil
+        }
+    }
+}

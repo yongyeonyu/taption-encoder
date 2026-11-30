@@ -7,6 +7,18 @@ import CoreVideo
 import Darwin
 import Foundation
 
+extension AVAssetWriter {
+    /// Why no input of this writer will be ready again, or nil while it is still writing.
+    nonisolated var errorIfNoLongerWriting: Error? {
+        guard status != .writing else { return nil }
+        return error ?? NSError(
+            domain: "TaptionEncoder",
+            code: -122,
+            userInfo: [NSLocalizedDescriptionKey: "The video file writer stopped before the conversion finished."]
+        )
+    }
+}
+
 private final class SW_SendableSampleBufferBox: @unchecked Sendable {
     let sampleBuffer: CMSampleBuffer
 
@@ -16,6 +28,7 @@ private final class SW_SendableSampleBufferBox: @unchecked Sendable {
 }
 
 final class SW_AV1AudioWriterContext: @unchecked Sendable {
+    private let writer: AVAssetWriter
     private let audioInput: AVAssetWriterInput
     let sampleRate: Int
     let channelCount: Int
@@ -39,11 +52,13 @@ final class SW_AV1AudioWriterContext: @unchecked Sendable {
     nonisolated(unsafe) private var cancellationRequested = false
 
     init(
+        writer: AVAssetWriter,
         audioInput: AVAssetWriterInput,
         configuration: SW_AV1NativeAudioEncodingConfiguration,
         maximumPendingSampleBufferCount: Int = 1,
         backpressureSleepMicroseconds: UInt32 = 2_000
     ) throws {
+        self.writer = writer
         self.audioInput = audioInput
         self.sampleRate = max(Int(configuration.sampleRate.rounded()), 8_000)
         self.channelCount = max(configuration.channelCount, 1)
@@ -175,6 +190,12 @@ final class SW_AV1AudioWriterContext: @unchecked Sendable {
                 backpressureWaitMicrosecondsStorage += Int64(backpressureSleepMicroseconds)
                 stateLock.unlock()
                 if cancelled {
+                    return
+                }
+                if let stopped = writer.errorIfNoLongerWriting {
+                    stateLock.lock()
+                    pendingError = pendingError ?? stopped
+                    stateLock.unlock()
                     return
                 }
                 usleep(backpressureSleepMicroseconds)
@@ -887,6 +908,12 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
                 if cancelled {
                     return
                 }
+                if let stopped = writer.errorIfNoLongerWriting {
+                    stateLock.lock()
+                    pendingError = pendingError ?? stopped
+                    stateLock.unlock()
+                    return
+                }
                 usleep(backpressureSleepMicroseconds)
             }
 
@@ -1027,6 +1054,12 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
                     let pending = pendingError
                     stateLock.unlock()
                     return pending
+                }
+                if let stopped = writer.errorIfNoLongerWriting {
+                    stateLock.lock()
+                    pendingError = pendingError ?? stopped
+                    stateLock.unlock()
+                    return stopped
                 }
                 if ProcessInfo.processInfo.systemUptime - holdStartedAt > frameHoldTimeout {
                     return nil

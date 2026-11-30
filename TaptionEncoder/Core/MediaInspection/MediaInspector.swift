@@ -437,9 +437,11 @@ struct AVFoundationMediaInspector: MediaInspecting {
 enum AVIOpenDMLHeader {
     /// Real header lists are a few kilobytes; the cap keeps a damaged size field from reading the whole file.
     private static let maximumHeaderListBytes = 4 * 1_024 * 1_024
+    /// A week. A damaged header can claim billions of years, and sizes worked out from that stop the app.
+    private static let longestBelievableSeconds: TimeInterval = 7 * 24 * 3_600
 
     static func correctedDuration(_ parsedDuration: TimeInterval?, sourceURL: URL) -> TimeInterval? {
-        guard sourceURL.pathExtension.lowercased() == "avi",
+        guard TaptionVideoContainer.inferred(from: sourceURL) == .avi,
               let totalDuration = totalDuration(of: sourceURL),
               totalDuration > (parsedDuration ?? 0) else {
             return parsedDuration
@@ -451,11 +453,13 @@ enum AVIOpenDMLHeader {
     /// sound, so the longer length is the one the output has to match. A stream that claims more sound than the file
     /// has bytes for, at the stream's own byte rate, is not believed.
     static func durationIncludingAudio(_ parsedDuration: TimeInterval?, sourceURL: URL) -> TimeInterval? {
-        guard sourceURL.pathExtension.lowercased() == "avi",
+        guard TaptionVideoContainer.inferred(from: sourceURL) == .avi,
               let parsedDuration,
               let fileSize = (try? sourceURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
               let audioSeconds = header(of: sourceURL)?.audioStreams
-                  .filter({ $0.seconds * Double($0.bytesPerSecond) <= Double(fileSize) })
+                  .filter({
+                      $0.seconds <= longestBelievableSeconds && $0.seconds * Double($0.bytesPerSecond) <= Double(fileSize)
+                  })
                   .map(\.seconds)
                   .max(),
               // A shorter overhang already passes the output check, and encoder padding reaches this far.
@@ -480,7 +484,8 @@ enum AVIOpenDMLHeader {
               let secondsPerFrame = header.secondsPerFrame, secondsPerFrame > 0 else {
             return nil
         }
-        return Double(totalFrames) * secondsPerFrame
+        let seconds = Double(totalFrames) * secondsPerFrame
+        return seconds <= longestBelievableSeconds ? seconds : nil
     }
 
     private static func header(of url: URL) -> Header? {
