@@ -112,7 +112,8 @@ extension CodecRoutePlannerTests {
             cuts: cuts,
             mode: .separate
         )
-        try await waitForCondition(timeout: 30) {
+        // Cutting a 4 second video took over 30 s once, on a Mac loaded by other projects' builds.
+        try await waitForCondition(timeout: 180) {
             viewModel.state.preparedEncodingReview?.source.url.lastPathComponent == "trip 1.mov"
         }
 
