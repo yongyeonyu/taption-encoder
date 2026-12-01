@@ -78,10 +78,10 @@ struct EncodingProgressView: View {
             .padding(8)
             .background(TaptionTheme.elevatedSurface)
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                     .stroke(TaptionTheme.border, lineWidth: 1)
             )
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         } else if isCompletedState {
             Text(resolvedDetailText)
                 .font(contentScale < 0.9 ? .caption2 : .caption)
@@ -149,10 +149,10 @@ struct EncodingProgressView: View {
             .buttonStyle(.plain)
             .background(TaptionTheme.accent)
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                     .stroke(TaptionTheme.accent.opacity(0.65), lineWidth: 1)
             )
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         } else if showsSaveAction {
             Button {
                 onSave()
@@ -166,10 +166,10 @@ struct EncodingProgressView: View {
             .buttonStyle(.plain)
             .background(TaptionTheme.accent)
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                     .stroke(TaptionTheme.accent.opacity(0.65), lineWidth: 1)
             )
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         } else if !state.isBusy {
             Button {} label: {
                 Label(startActionTitle, systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
@@ -183,10 +183,10 @@ struct EncodingProgressView: View {
             .buttonStyle(.plain)
             .background(TaptionTheme.accent.opacity(0.35))
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                     .stroke(Color.white.opacity(0.06), lineWidth: 1)
             )
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
             .disabled(true)
             .opacity(0.8)
         } else {
@@ -202,10 +202,10 @@ struct EncodingProgressView: View {
             .buttonStyle(.plain)
             .background(TaptionTheme.elevatedSurface)
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                     .stroke(state.canCancel ? TaptionTheme.focusBorder : Color.white.opacity(0.06), lineWidth: 1)
             )
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
             .disabled(!state.canCancel)
             .opacity(state.canCancel ? 1 : 0.48)
         }
@@ -224,10 +224,10 @@ struct EncodingProgressView: View {
         .buttonStyle(.plain)
         .background(canWatchAd ? TaptionTheme.accent : TaptionTheme.elevatedSurface)
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                 .stroke(canWatchAd ? TaptionTheme.accent.opacity(0.65) : Color.white.opacity(0.06), lineWidth: 1)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         .disabled(!canWatchAd)
         .opacity(canWatchAd ? 1 : 0.58)
     }
@@ -314,10 +314,10 @@ private struct EncodingResourceUsageWidget: View {
         .padding(.vertical, 8 * contentScale)
         .background(TaptionTheme.elevatedSurface)
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                 .stroke(TaptionTheme.accent.opacity(0.18), lineWidth: 1)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
     }
 
     private func iconName(for warning: EncodingRuntimeWarning) -> String {
@@ -354,7 +354,10 @@ private struct EncodingCoreUsageRow: View {
             Text("C\(core.index + 1)")
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(TaptionTheme.mutedText)
-                .frame(width: max(20, 22 * contentScale), alignment: .leading)
+                // "C10" and up must not wrap either.
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(minWidth: max(20, 22 * contentScale), alignment: .leading)
 
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
@@ -370,7 +373,10 @@ private struct EncodingCoreUsageRow: View {
             Text(core.percentText)
                 .font(.caption2.monospacedDigit().weight(.semibold))
                 .foregroundStyle(Color.white.opacity(0.78))
-                .frame(width: max(32, 34 * contentScale), alignment: .trailing)
+                // "100%" must stay on one line at larger text sizes; the bar gives up the width.
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(minWidth: max(32, 34 * contentScale), alignment: .trailing)
         }
         .frame(minHeight: 14 * contentScale)
     }

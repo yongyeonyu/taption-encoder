@@ -27,7 +27,7 @@ struct EncoderPathInfoView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10 * contentScale)
         .background(Color.secondary.opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }

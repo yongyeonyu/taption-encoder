@@ -81,7 +81,7 @@ struct TrimEditorView: View {
             TrimPlayerView(player: model.player)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.black)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
                 .onTapGesture { model.togglePlayback() }
                 .accessibilityLabel(target.displayName)
 
@@ -159,7 +159,7 @@ struct TrimEditorView: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(TaptionTheme.primaryText)
                 .frame(width: 44, height: 36)
-                .background(TaptionTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(TaptionTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         }
         .accessibilityLabel(label)
         .accessibilityIdentifier(id)
@@ -234,7 +234,7 @@ struct TrimEditorView: View {
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(isEnabled ? TaptionTheme.primaryText : TaptionTheme.disabledText)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(TaptionTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(TaptionTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)

@@ -1281,7 +1281,7 @@ struct HomeView: View {
                     .accessibilityIdentifier("button.cancelCutPreparation")
             }
             .padding(24)
-            .background(TaptionTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(TaptionTheme.elevatedSurface, in: RoundedRectangle(cornerRadius: TaptionRadius.large, style: .continuous))
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("cutPreparation")
@@ -1412,7 +1412,7 @@ struct HomeView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 7)
                             .background(isSelected ? TaptionTheme.accent : TaptionTheme.elevatedSurface)
-                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.control, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .disabled(!viewModel.canChangeOutputSelection)
@@ -1549,7 +1549,7 @@ struct HomeView: View {
                         ? TaptionTheme.accent
                         : TaptionTheme.elevatedSurface
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.control, style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(preset == .manual && !viewModel.canUseManualOutputSize)
@@ -1647,10 +1647,10 @@ struct HomeView: View {
         .frame(minHeight: max(metrics.controlHeight, 52 * metrics.contentScale))
         .background(TaptionTheme.elevatedSurface)
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                 .stroke(isEnabled ? TaptionTheme.focusBorder : Color.white.opacity(0.06), lineWidth: 1)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         .opacity(isEnabled ? 1 : 0.48)
     }
 

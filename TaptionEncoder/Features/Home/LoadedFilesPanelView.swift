@@ -300,7 +300,7 @@ private struct EncodingFileCardView: View {
                 .opacity(cardOpacity)
             deleteSwipeTrashOverlay
         }
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
             .simultaneousGesture(swipeGesture)
             .onTapGesture {
                 guard !isSwipeGestureActive, abs(swipeOffset) < 1 else {
@@ -559,7 +559,7 @@ private struct EncodingFileCardView: View {
         .padding(.horizontal, 14 * contentScale)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(swipeBackgroundColor.opacity(0.16 + 0.24 * progress))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         .opacity(progress)
     }
 
@@ -568,12 +568,11 @@ private struct EncodingFileCardView: View {
         let progress = min(1, max(0, swipeOffset) / actionThreshold)
         if swipeOffset > 0 {
             Image(systemName: "trash.fill")
-                .font(.system(size: max(24, 32 * contentScale), weight: .bold))
+                .font(.system(size: max(24, 32 * contentScale), weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: max(48, 58 * contentScale), height: max(48, 58 * contentScale))
                 .background(deleteColor)
                 .clipShape(Circle())
-                .shadow(color: deleteColor.opacity(0.35), radius: 8, x: 0, y: 2)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .padding(.leading, 14 * contentScale)
                 .opacity(progress)
@@ -584,7 +583,7 @@ private struct EncodingFileCardView: View {
 
     private func swipeActionLabel(icon: String, text: String, color: Color) -> some View {
         Label(text, systemImage: icon)
-            .font(contentScale < 0.9 ? .caption.weight(.bold) : .subheadline.weight(.bold))
+            .font(contentScale < 0.9 ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
             .foregroundStyle(color)
             .labelStyle(.iconOnly)
             .frame(width: 34 * contentScale, height: 34 * contentScale)
@@ -595,17 +594,17 @@ private struct EncodingFileCardView: View {
     @ViewBuilder
     private var groupStackLayer: some View {
         if isGroupPressAnchor && selectedGroupCount > 1 {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                 .fill(TaptionTheme.selectedSurface.opacity(0.64))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                         .stroke(TaptionTheme.accent.opacity(0.34), lineWidth: 1)
                 )
                 .offset(x: -7 * contentScale, y: -7 * contentScale)
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                 .fill(TaptionTheme.selectedSurface.opacity(0.42))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                         .stroke(TaptionTheme.accent.opacity(0.22), lineWidth: 1)
                 )
                 .offset(x: -13 * contentScale, y: -13 * contentScale)
@@ -618,7 +617,7 @@ private struct EncodingFileCardView: View {
                 .frame(width: 300 * contentScale)
             if file.isMultiSelected && selectedGroupCount > 1 {
                 Text("\(selectedGroupCount)")
-                    .font(.caption.bold())
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(TaptionTheme.accentButtonText)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
@@ -649,10 +648,10 @@ private struct EncodingFileCardView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(cardBackground)
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                 .stroke(cardBorder, lineWidth: 1)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
     }
 
     private var visualSwipeIntent: QueueCardSwipeIntent {
@@ -1021,7 +1020,7 @@ struct FolderPreviewBrowserView: View {
             .buttonStyle(.plain)
             .foregroundStyle(Color.black.opacity(0.88))
             .background(Color.white)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         }
         .padding(12)
         .background(TaptionTheme.surface)
@@ -1090,7 +1089,7 @@ struct HomeImportBrowserView: View {
     private var header: some View {
         ZStack {
             Text(navigationTitle)
-                .font(.title2.weight(.bold))
+                .font(TaptionType.screenTitle)
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -1129,7 +1128,7 @@ struct HomeImportBrowserView: View {
             .disabled(!canImport)
             .foregroundStyle(canImport ? TaptionTheme.accentButtonText : TaptionTheme.mutedText)
             .background(canImport ? TaptionTheme.accent : TaptionTheme.elevatedSurface)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         }
         .padding(12)
         .background(
@@ -1293,7 +1292,7 @@ private struct HomeImportBrowserEmptyTileView: View {
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
 
             Text(title)
-                .font(.callout.weight(.bold))
+                .font(.callout.weight(.semibold))
                 .foregroundStyle(TaptionTheme.primaryText)
                 .lineLimit(2)
                 .minimumScaleFactor(0.76)
@@ -1301,7 +1300,7 @@ private struct HomeImportBrowserEmptyTileView: View {
                 .frame(height: 40, alignment: .top)
 
             Text(statusText)
-                .font(.caption2.weight(.bold))
+                .font(.caption2.weight(.semibold))
                 .foregroundStyle(TaptionTheme.mutedText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.78)
@@ -1321,7 +1320,7 @@ private struct HomeImportBrowserFolderTileView: View {
                     .frame(height: 82)
 
                 Text(folder.folderName)
-                    .font(.callout.weight(.bold))
+                    .font(.callout.weight(.semibold))
                     .foregroundStyle(TaptionTheme.primaryText)
                     .lineLimit(2)
                     .minimumScaleFactor(0.76)
@@ -1329,7 +1328,7 @@ private struct HomeImportBrowserFolderTileView: View {
                     .frame(height: 40, alignment: .top)
 
                 Text(folder.detailText)
-                    .font(.caption2.weight(.bold))
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(TaptionTheme.mutedText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
@@ -1354,7 +1353,7 @@ private struct HomeImportBrowserFileTileView: View {
                     canAttemptThumbnail: true
                 )
                 .frame(height: 82)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
                 .overlay(alignment: .topTrailing) {
                     if file.isSelected {
                         Image(systemName: "checkmark.circle.fill")
@@ -1364,12 +1363,12 @@ private struct HomeImportBrowserFileTileView: View {
                     }
                 }
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                         .stroke(file.isSelected ? TaptionTheme.accent : TaptionTheme.accent.opacity(0.18), lineWidth: file.isSelected ? 2 : 1)
                 )
 
                 Text(file.fileName)
-                    .font(.callout.weight(.bold))
+                    .font(.callout.weight(.semibold))
                     .foregroundStyle(isSelectable ? TaptionTheme.primaryText : TaptionTheme.mutedText)
                     .lineLimit(2)
                     .minimumScaleFactor(0.76)
@@ -1377,7 +1376,7 @@ private struct HomeImportBrowserFileTileView: View {
                     .frame(height: 40, alignment: .top)
 
                 Text(file.detailText)
-                    .font(.caption2.weight(.bold))
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(TaptionTheme.mutedText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
@@ -1427,10 +1426,10 @@ private struct FolderPreviewTileView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(file.isSelected ? TaptionTheme.selectedSurface : TaptionTheme.elevatedSurface)
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                     .stroke(file.isSelected ? Color.white.opacity(0.36) : TaptionTheme.focusBorder, lineWidth: 1)
             )
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1892,7 +1891,7 @@ private struct FolderQueueSummaryView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(8 * contentScale)
         .background(Color.secondary.opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -1936,7 +1935,7 @@ private struct VideoInfoSummaryView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10 * contentScale)
         .background(Color.secondary.opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 

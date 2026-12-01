@@ -21,10 +21,10 @@ struct OutputSummaryView: View {
         .padding(10 * contentScale)
         .background(TaptionTheme.elevatedSurface)
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                 .stroke(TaptionTheme.border, lineWidth: 1)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
     }
 
     private func codecLine(_ text: String) -> some View {

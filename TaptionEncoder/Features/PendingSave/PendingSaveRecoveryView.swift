@@ -23,10 +23,10 @@ struct PendingSaveRecoveryView: View {
                 .buttonStyle(.plain)
                 .background(TaptionTheme.accent)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                         .stroke(TaptionTheme.accent.opacity(0.65), lineWidth: 1)
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
 
                 Button {
                     onReset()
@@ -39,10 +39,10 @@ struct PendingSaveRecoveryView: View {
                 .buttonStyle(.plain)
                 .background(TaptionTheme.elevatedSurface)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                         .stroke(TaptionTheme.focusBorder, lineWidth: 1)
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
             }
         }
     }

@@ -150,7 +150,7 @@ struct VideoFolderAccessSettingsView: View {
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(TaptionTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+                    .background(TaptionTheme.surface, in: RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("folderAccess.connected")
                 }
@@ -215,9 +215,9 @@ private struct WebsiteSupportContentView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(TaptionTheme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                 .stroke(TaptionTheme.border, lineWidth: 1)
         )
     }
@@ -295,9 +295,9 @@ private struct BatterySettingsSheetContentView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(TaptionTheme.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                         .stroke(TaptionTheme.border, lineWidth: 1)
                 )
 
@@ -331,7 +331,7 @@ private struct BatterySettingsSheetContentView: View {
                         Spacer()
                         Text("\(BatteryEncodingSettings.maximumLimitPercent)%")
                     }
-                    .font(.caption)
+                    .font(TaptionType.numericCaption)
                     .foregroundStyle(TaptionTheme.mutedText)
 
                     Text("Encoding cannot start at or below the selected battery level.")
@@ -342,9 +342,9 @@ private struct BatterySettingsSheetContentView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(TaptionTheme.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                         .stroke(TaptionTheme.border, lineWidth: 1)
                 )
 
@@ -365,9 +365,9 @@ private struct BatterySettingsSheetContentView: View {
                 .tint(TaptionTheme.accent)
                 .padding(14)
                 .background(TaptionTheme.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                         .stroke(TaptionTheme.border, lineWidth: 1)
                 )
             }
@@ -486,9 +486,9 @@ private struct OpenSourceNoticeRow: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(TaptionTheme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                 .stroke(TaptionTheme.border, lineWidth: 1)
         )
     }
@@ -507,7 +507,7 @@ private struct SheetInfoCard: View {
             ForEach(rows, id: \.0) { row in
                 HStack(alignment: .top, spacing: 10) {
                     Text(row.0)
-                        .font(.caption.weight(.bold))
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(TaptionTheme.accent)
                         .frame(width: 52, alignment: .leading)
 
@@ -521,9 +521,9 @@ private struct SheetInfoCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(TaptionTheme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
                 .stroke(TaptionTheme.border, lineWidth: 1)
         )
     }
