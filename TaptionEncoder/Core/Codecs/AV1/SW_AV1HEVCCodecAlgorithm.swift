@@ -1221,6 +1221,7 @@ extension SW_AV1HEVCTranscoder {
                     "heldFrames": "\(clockFreeFeed?.heldFrameCount ?? 0)",
                     "color": clockFreeFeed?.colorConversionDescription ?? "none",
                     "packetizer": clockFreeFeed?.videoPacketizer ?? "unknown",
+                    "startLead": clockFreeFeed?.startLeadDescription ?? "none",
                     "expectedFrames": "\(configuration.expectedFrameCount)"
                 ]
             )

@@ -1448,6 +1448,62 @@ enum SW_ClockFreeDecode {
 
 /// Which output frame each decoded picture belongs to, from its time stamp alone.
 ///
+/// Where the picture and the sound start in the output when one of them starts later in the source. Both are
+/// written from zero, so without this the later one would be moved to the start and the two would drift apart by
+/// the gap for the whole video.
+enum SW_StreamStart {
+    /// A gap longer than this is taken for a broken time stamp, not a real start.
+    static let maximumLeadSeconds = 10.0
+    /// How long the first picture or sound waits for the other stream to say where it starts.
+    static let waitSeconds = 2.0
+
+    /// The seconds by which `later` starts after `earlier`, or 0 when it does not or the gap is not believable.
+    static func leadSeconds(of later: Int64, after earlier: Int64?) -> Double {
+        guard let earlier else {
+            return 0
+        }
+        let gap = (Double(later) - Double(earlier)) / 1_000_000
+        guard gap.isFinite, gap > 0, gap <= maximumLeadSeconds else {
+            return 0
+        }
+        return gap
+    }
+
+    /// Copies of the first picture shown before it, for a picture that starts after the sound.
+    static func leadingPictureSlots(
+        firstPictureMicroseconds: Int64,
+        firstSoundMicroseconds: Int64?,
+        frameDurationSeconds: Double
+    ) -> Int {
+        let gap = leadSeconds(of: firstPictureMicroseconds, after: firstSoundMicroseconds)
+        guard gap > 0, frameDurationSeconds.isFinite, frameDurationSeconds > 0 else {
+            return 0
+        }
+        return wholeCount((gap / frameDurationSeconds).rounded())
+    }
+
+    /// Samples of silence written before the first sound, for sound that starts after the picture.
+    static func leadingSilenceSamples(
+        firstSoundMicroseconds: Int64,
+        firstPictureMicroseconds: Int64?,
+        sampleRate: Int
+    ) -> Int {
+        let gap = leadSeconds(of: firstSoundMicroseconds, after: firstPictureMicroseconds)
+        guard gap > 0, sampleRate > 0 else {
+            return 0
+        }
+        return wholeCount((gap * Double(sampleRate)).rounded())
+    }
+
+    /// A count that cannot trap: anything not a believable whole number of frames or samples is 0.
+    private static func wholeCount(_ value: Double) -> Int {
+        guard value.isFinite, value > 0, value < 100_000_000 else {
+            return 0
+        }
+        return Int(value)
+    }
+}
+
 /// Progress over several attempts at one conversion. A new attempt continues from what the failed one showed
 /// instead of starting the bar again at the beginning, so the bar never moves backwards.
 final class SW_ProgressAcrossAttempts: @unchecked Sendable {
@@ -1525,6 +1581,13 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
     nonisolated(unsafe) private var conversionStorage: vImage_YpCbCrToARGB?
     nonisolated(unsafe) private var colorConversionStorage: SW_ClockFreeDecode.ColorConversion?
     nonisolated(unsafe) private var firstPictureDifferenceStorage = 0.0
+    private let startCondition = NSCondition()
+    nonisolated(unsafe) private var firstPictureMicrosecondsStorage: Int64?
+    nonisolated(unsafe) private var firstSoundMicrosecondsStorage: Int64?
+    nonisolated(unsafe) private var soundStartedStorage = false
+    nonisolated(unsafe) private var leadingPictureSlotsStorage = 0
+    nonisolated(unsafe) private var leadingSilenceSamplesStorage = 0
+    private let frameDurationSeconds: Double
     private let referenceFirstPicture: CVPixelBuffer
     let width: Int
     let height: Int
@@ -1547,6 +1610,45 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
         width = Int(format.width)
         height = Int(format.height)
         slots = SW_ClockFreeFrameSlots(frameDurationSeconds: sourceFrameDurationSeconds)
+        frameDurationSeconds = sourceFrameDurationSeconds
+    }
+
+    /// Notes where one stream starts and waits, at most `SW_StreamStart.waitSeconds`, for the other to say where
+    /// it starts, so that the later one can be placed after the gap. A picture waits only when there is sound.
+    private nonisolated func noteStart(pictureMicroseconds: Int64? = nil, soundMicroseconds: Int64? = nil)
+        -> (picture: Int64?, sound: Int64?) {
+        startCondition.lock()
+        defer { startCondition.unlock() }
+        if let pictureMicroseconds {
+            firstPictureMicrosecondsStorage = firstPictureMicrosecondsStorage ?? pictureMicroseconds
+        }
+        if let soundMicroseconds {
+            firstSoundMicrosecondsStorage = firstSoundMicrosecondsStorage ?? soundMicroseconds
+        }
+        startCondition.broadcast()
+        let deadline = Date().addingTimeInterval(SW_StreamStart.waitSeconds)
+        while Date() < deadline {
+            let waitingForSound = pictureMicroseconds != nil && audio != nil && firstSoundMicrosecondsStorage == nil
+            let waitingForPicture = soundMicroseconds != nil && firstPictureMicrosecondsStorage == nil
+            guard waitingForSound || waitingForPicture else {
+                break
+            }
+            _ = startCondition.wait(until: deadline)
+        }
+        return (firstPictureMicrosecondsStorage, firstSoundMicrosecondsStorage)
+    }
+
+    /// How the later stream was moved: "picture +N frames", "sound +N samples" or "none".
+    nonisolated var startLeadDescription: String {
+        lock.lock()
+        defer { lock.unlock() }
+        if leadingPictureSlotsStorage > 0 {
+            return "picture +\(leadingPictureSlotsStorage) frames"
+        }
+        if leadingSilenceSamplesStorage > 0 {
+            return "sound +\(leadingSilenceSamplesStorage) samples"
+        }
+        return "none"
     }
 
     deinit {
@@ -1686,7 +1788,14 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
         var conversion = conversionStorage
         lock.unlock()
 
+        var leadingSlots = 0
         if isFirstPicture {
+            let start = noteStart(pictureMicroseconds: ptsMicroseconds)
+            leadingSlots = SW_StreamStart.leadingPictureSlots(
+                firstPictureMicroseconds: ptsMicroseconds,
+                firstSoundMicroseconds: start.sound,
+                frameDurationSeconds: frameDurationSeconds
+            )
             conversion = chooseConversion(forFirstPicture: bytes)
         }
         guard var conversion else {
@@ -1700,6 +1809,16 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
         guard let pixelBuffer = convert(bytes, with: &conversion) else {
             fail("No buffer for a decoded picture.")
             return
+        }
+        if leadingSlots > 0 {
+            // The picture starts after the sound: its first picture covers the gap, as a player shows it.
+            lock.lock()
+            heldFrameCountStorage += leadingSlots
+            leadingPictureSlotsStorage = leadingSlots
+            lock.unlock()
+            for _ in 0..<leadingSlots {
+                video.appendDecodedPixelBuffer(pixelBuffer)
+            }
         }
 
         lock.lock()
@@ -1802,7 +1921,47 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
             fail("The decoder handed over \(channels) channels at \(rate) Hz and \(bitsPerSample) bits.")
             return
         }
+        lock.lock()
+        let isFirstSound = !soundStartedStorage
+        soundStartedStorage = true
+        lock.unlock()
+        if isFirstSound {
+            let start = noteStart(soundMicroseconds: ptsMicroseconds)
+            let silence = SW_StreamStart.leadingSilenceSamples(
+                firstSoundMicroseconds: ptsMicroseconds,
+                firstPictureMicroseconds: start.picture,
+                sampleRate: rate
+            )
+            if silence > 0 {
+                lock.lock()
+                leadingSilenceSamplesStorage = silence
+                lock.unlock()
+                appendSilence(sampleCount: silence, channels: channels, rate: rate, endingAt: ptsMicroseconds)
+            }
+        }
         audio.appendAudioSamples(UnsafeRawPointer(bytes), sampleCount: sampleCount, ptsMicroseconds: ptsMicroseconds)
+    }
+
+    /// Writes `sampleCount` samples of silence that end where the first sound begins, for sound that starts after
+    /// the picture.
+    private nonisolated func appendSilence(sampleCount: Int, channels: Int, rate: Int, endingAt endMicroseconds: Int64) {
+        guard let audio else {
+            return
+        }
+        let chunk = 4_096
+        let silence = [Int16](repeating: 0, count: chunk * channels)
+        var written = 0
+        silence.withUnsafeBytes { buffer in
+            guard let base = buffer.baseAddress else {
+                return
+            }
+            while written < sampleCount {
+                let count = min(chunk, sampleCount - written)
+                let pts = endMicroseconds - Int64(sampleCount - written) * 1_000_000 / Int64(rate)
+                audio.appendAudioSamples(base, sampleCount: UInt32(count), ptsMicroseconds: pts)
+                written += count
+            }
+        }
     }
 
     nonisolated func releasePictures() {

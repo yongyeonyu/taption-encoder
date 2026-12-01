@@ -376,6 +376,58 @@ final class EncodingPropertyTests: XCTestCase {
         }
     }
 
+    /// When one stream starts later, only that one is moved, by the gap: the picture by whole frames, the sound by
+    /// samples. A stream that does not start later, an unknown start or an unbelievable gap moves nothing.
+    func testTheLaterStreamIsMovedByTheGap() {
+        checkProperty { random in
+            let base = Int64(random.int(-1_000_000_000...1_000_000_000))
+            let gapMicroseconds = Int64(random.int(-12_000_000...12_000_000))
+            let picture = base + gapMicroseconds
+            let frameDuration = random.element(of: [1.0 / 24, 1.0 / 25, 1.0 / 30, 1.0 / 60, 1.001 / 30])
+            let rate = random.element(of: [8_000, 22_050, 44_100, 48_000, 96_000])
+            let slots = SW_StreamStart.leadingPictureSlots(
+                firstPictureMicroseconds: picture, firstSoundMicroseconds: base, frameDurationSeconds: frameDuration
+            )
+            let silence = SW_StreamStart.leadingSilenceSamples(
+                firstSoundMicroseconds: base, firstPictureMicroseconds: picture, sampleRate: rate
+            )
+            let gap = Double(gapMicroseconds) / 1_000_000
+            if slots > 0 && silence > 0 {
+                return "both moved for gap \(gap)"
+            }
+            if gap > 0, gap <= SW_StreamStart.maximumLeadSeconds {
+                guard abs(Double(slots) * frameDuration - gap) <= frameDuration / 2 + 1e-9, silence == 0 else {
+                    return "picture \(gap) s late got \(slots) frames, \(silence) samples"
+                }
+            } else if -gap > 0, -gap <= SW_StreamStart.maximumLeadSeconds {
+                guard abs(Double(silence) / Double(rate) + gap) <= 1 / Double(rate), slots == 0 else {
+                    return "sound \(-gap) s late got \(silence) samples, \(slots) frames"
+                }
+            } else if slots != 0 || silence != 0 {
+                return "gap \(gap) moved \(slots) frames, \(silence) samples"
+            }
+            // An unknown other start, or hostile numbers, move nothing and never trap.
+            guard SW_StreamStart.leadingPictureSlots(
+                      firstPictureMicroseconds: picture, firstSoundMicroseconds: nil, frameDurationSeconds: frameDuration
+                  ) == 0,
+                  SW_StreamStart.leadingSilenceSamples(
+                      firstSoundMicroseconds: base, firstPictureMicroseconds: nil, sampleRate: rate
+                  ) == 0 else {
+                return "moved without the other start"
+            }
+            let hostile = SW_StreamStart.leadingPictureSlots(
+                firstPictureMicroseconds: random.element(of: [Int64.max, Int64.min, 0]),
+                firstSoundMicroseconds: random.element(of: [Int64.max, Int64.min, 0]),
+                frameDurationSeconds: random.hostileDouble(ordinary: 0.001...1)
+            ) + SW_StreamStart.leadingSilenceSamples(
+                firstSoundMicroseconds: random.element(of: [Int64.max, Int64.min, 0]),
+                firstPictureMicroseconds: random.element(of: [Int64.max, Int64.min, 0]),
+                sampleRate: random.hostileInt(ordinary: 1...192_000)
+            )
+            return hostile >= 0 ? nil : "negative move \(hostile)"
+        }
+    }
+
     /// An interlaced source is recognised by the deinterlace filter the clocked output loads for it.
     func testTheDeinterlaceFilterIsReadFromLibvlcLog() {
         XCTAssertEqual(SW_VLCModuleLog.videoFilterName(inLogLine: "using video filter module \"deinterlace\""), "deinterlace")
