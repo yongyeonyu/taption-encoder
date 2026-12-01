@@ -1290,7 +1290,7 @@ enum SW_ClockFreeDecode {
         let sourceShare = frameDurationSeconds / max(sourceFrameDurationSeconds ?? frameDurationSeconds, 0.000_1)
         let expectedPictures = Double(expectedFrameCount) * sourceShare
         if expectedFrameCount > 0, Double(decodedPictureCount) < expectedPictures * minimumShare - 2 {
-            throw failure("Only \(decodedPictureCount) of about \(Int(expectedPictures)) pictures were decoded.")
+            throw failure("Only \(decodedPictureCount) of about \(Int(expectedPictures)) frames were covered.")
         }
         if let audioSampleCount, let audioSampleRate, durationSeconds.isFinite, durationSeconds > 0 {
             let expectedSamples = durationSeconds * Double(audioSampleRate)
@@ -1309,11 +1309,61 @@ enum SW_ClockFreeDecode {
 
     /// How much of the end of a file is played at the clock to fetch its last picture.
     static let lastPicturePlaybackSeconds = 1.0
-    static let capturedPictureTimeoutSeconds = 20.0
+    /// A full disk fails the clocked decode the same way, so it is not a reason to convert all over again.
+    static func isOutOfStorage(_ error: Error) -> Bool {
+        var current: NSError? = error as NSError
+        var depth = 0
+        while let error = current, depth < 8 {
+            switch (error.domain, error.code) {
+            case (NSCocoaErrorDomain, CocoaError.Code.fileWriteOutOfSpace.rawValue),
+                 (AVFoundationErrorDomain, AVError.Code.diskFull.rawValue),
+                 (NSPOSIXErrorDomain, Int(ENOSPC)):
+                return true
+            default:
+                current = error.userInfo[NSUnderlyingErrorKey] as? NSError
+                depth += 1
+            }
+        }
+        return false
+    }
+
+    /// The first picture comes within moments of the start; past this a clock-free run is not worth waiting for,
+    /// and the clocked decode starts at once. The last picture needs a seek and a second of playback.
+    static func capturedPictureTimeoutSeconds(for which: CapturedPicture) -> Double {
+        which == .first ? 8.0 : 20.0
+    }
 
     /// The largest mean difference, 0...255, at which the first picture decoded without the clock still counts as
     /// the picture the clocked decode shows.
     static let maximumFirstPictureDifference = 5.0
+
+    /// Conversions this close to the best match count as a tie: a black or grey picture looks the same under BT.601
+    /// and BT.709, so noise must not decide the matrix for the whole video.
+    static let colorTieMargin = 0.5
+
+    /// libvlc's own choice for a stream that does not say (`video_format_AdjustColorSpace`): BT.709 above 576
+    /// lines, BT.601 otherwise, video range.
+    static func defaultColorConversion(height: Int) -> ColorConversion {
+        ColorConversion(usesBT709: height > 576, isFullRange: false)
+    }
+
+    /// The conversion to use, given how far each candidate's first picture is from the clocked one: among those
+    /// within `colorTieMargin` of the closest, the one nearest `preferred` (matrix first, then range); nil when
+    /// none is close enough.
+    static func pickColorConversion(
+        _ candidates: [(color: ColorConversion, difference: Double)],
+        preferred: ColorConversion
+    ) -> (color: ColorConversion, difference: Double)? {
+        guard let closest = candidates.map(\.difference).min(), closest <= maximumFirstPictureDifference else {
+            return nil
+        }
+        func rank(_ color: ColorConversion) -> Int {
+            (color.usesBT709 == preferred.usesBT709 ? 0 : 2) + (color.isFullRange == preferred.isFullRange ? 0 : 1)
+        }
+        return candidates
+            .filter { $0.difference <= min(closest + colorTieMargin, maximumFirstPictureDifference) }
+            .min { (rank($0.color), $0.difference) < (rank($1.color), $1.difference) }
+    }
 
     /// How a decoded YUV picture becomes RGB. libvlc's stream output does not say which a stream needs, and its own
     /// conversion gets the range wrong for some decoders, so the one that reproduces the clocked picture is taken.
@@ -1398,6 +1448,31 @@ enum SW_ClockFreeDecode {
 
 /// Which output frame each decoded picture belongs to, from its time stamp alone.
 ///
+/// Progress over several attempts at one conversion. A new attempt continues from what the failed one showed
+/// instead of starting the bar again at the beginning, so the bar never moves backwards.
+final class SW_ProgressAcrossAttempts: @unchecked Sendable {
+    private let lock = NSLock()
+    private var base = 0.0
+    private var reached = 0.0
+
+    /// The overall fraction for `fraction` of the current attempt.
+    func overall(_ fraction: Double) -> Double {
+        let clamped = fraction.isFinite ? min(max(fraction, 0), 1) : 0
+        lock.lock()
+        defer { lock.unlock() }
+        reached = max(reached, clamped >= 1 ? 1 : min(base + (1 - base) * clamped, 1))
+        return reached
+    }
+
+    /// Starts the next attempt where the bar stands now.
+    func startNextAttempt() -> Double {
+        lock.lock()
+        defer { lock.unlock() }
+        base = reached
+        return reached
+    }
+}
+
 /// A decoder that is not paced by a clock hands over every picture once, as fast as it can. The frame rate of the
 /// output is constant, so a picture that comes later than one frame after the one before it leaves slots that the
 /// earlier picture fills. No picture is dropped: one that comes early takes the next free slot, and the gap after
@@ -1675,20 +1750,22 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
     /// Takes the conversion under which the first picture is the one the clocked decode shows, and fails when none
     /// is: then the two decodes do not show the same picture and this one must not be used.
     private nonisolated func chooseConversion(forFirstPicture bytes: UnsafeMutablePointer<UInt8>) -> vImage_YpCbCrToARGB? {
-        var best: (color: SW_ClockFreeDecode.ColorConversion, conversion: vImage_YpCbCrToARGB, difference: Double)?
+        var candidates: [(color: SW_ClockFreeDecode.ColorConversion, conversion: vImage_YpCbCrToARGB, difference: Double)] = []
         for color in SW_ClockFreeDecode.ColorConversion.all {
             guard var conversion = color.makeConversion(),
                   let picture = convert(bytes, with: &conversion) else {
                 continue
             }
-            let difference = SW_ClockFreeDecode.meanDifference(picture, referenceFirstPicture)
-            if difference < (best?.difference ?? .infinity) {
-                best = (color, conversion, difference)
-            }
+            candidates.append((color, conversion, SW_ClockFreeDecode.meanDifference(picture, referenceFirstPicture)))
         }
-        guard let best, best.difference <= SW_ClockFreeDecode.maximumFirstPictureDifference else {
+        guard let picked = SW_ClockFreeDecode.pickColorConversion(
+                  candidates.map { ($0.color, $0.difference) },
+                  preferred: SW_ClockFreeDecode.defaultColorConversion(height: height)
+              ),
+              let best = candidates.first(where: { $0.color == picked.color }) else {
             fail(String(
-                format: "The first picture differs from the clocked decode by %.1f.", best?.difference ?? 255
+                format: "The first picture differs from the clocked decode by %.1f.",
+                candidates.map(\.difference).min() ?? 255
             ))
             return nil
         }
@@ -1738,6 +1815,58 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
 private nonisolated func swClockFreeFeed(_ data: UnsafeMutableRawPointer?) -> SW_ClockFreeDecodeFeed? {
     guard let data else { return nil }
     return Unmanaged<SW_ClockFreeDecodeFeed>.fromOpaque(data).takeUnretainedValue()
+}
+
+/// Notes which modules libvlc loads while the first picture is played at the clock. The clocked video output
+/// deinterlaces an interlaced source on its own; the stream output would keep the combing, and deinterlacing there
+/// for every file changed progressive pictures and lost the last one, so an interlaced source stays on the clock.
+final class SW_VLCModuleLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var videoFilters: [String] = []
+
+    /// Reads "using video filter module "deinterlace"" out of libvlc's log.
+    nonisolated static func videoFilterName(inLogLine line: String) -> String? {
+        guard let range = line.range(of: "using video filter module \"") else {
+            return nil
+        }
+        let name = line[range.upperBound...].prefix { $0 != "\"" }
+        return name.isEmpty ? nil : String(name)
+    }
+
+    fileprivate nonisolated func noteLogLine(_ line: String) {
+        guard let name = Self.videoFilterName(inLogLine: line) else {
+            return
+        }
+        lock.lock()
+        videoFilters.append(name)
+        lock.unlock()
+    }
+
+    nonisolated var deinterlaced: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return videoFilters.contains("deinterlace")
+    }
+
+    /// The caller keeps this object alive until it calls `libvlc_log_unset`.
+    nonisolated func startReading(of instance: OpaquePointer) {
+        libvlc_log_set(instance, swVLCModuleLogCallback, Unmanaged.passUnretained(self).toOpaque())
+    }
+}
+
+private nonisolated func swVLCModuleLogCallback(
+    data: UnsafeMutableRawPointer?,
+    level _: Int32,
+    context _: OpaquePointer?,
+    format: UnsafePointer<CChar>?,
+    arguments: CVaListPointer?
+) {
+    guard let data, let format, let arguments, strstr(format, "module") != nil else {
+        return
+    }
+    var buffer = [CChar](repeating: 0, count: 256)
+    vsnprintf(&buffer, buffer.count, format, arguments)
+    Unmanaged<SW_VLCModuleLog>.fromOpaque(data).takeUnretainedValue().noteLogLine(String(cString: buffer))
 }
 
 private nonisolated func swClockFreeLogCallback(

@@ -565,15 +565,24 @@ extension CodecRoutePlannerTests {
     /// same order, and sound of the same length as the clocked decode gives.
     func testDecodingWithoutTheClockGivesWhatTheClockedDecodeGives() async throws {
         // Theora goes through a packetizer of its own and is where libvlc's own colour conversion went wrong;
-        // HuffYUV goes through the `copy` packetizer, which keeps the last picture back.
-        var sources = ["Theora.ogv", "HuffYUV.avi"]
+        // HuffYUV and VP8 go through the `copy` packetizer, which keeps the last picture back.
+        var sources = ["Theora.ogv", "HuffYUV.avi", "VP8.webm"]
             .map { bundledTestVideosURL().appendingPathComponent($0) }
-        // More files, for measuring: TEST_RUNNER_TAPTION_CLOCK_FREE_SAMPLES=<folder>.
+        // More files, for measuring: TEST_RUNNER_TAPTION_CLOCK_FREE_SAMPLES=<folder>. On a device, where the
+        // app's folder is not known beforehand, a relative folder is looked for in the app's Documents.
         if let folder = ProcessInfo.processInfo.environment["TAPTION_CLOCK_FREE_SAMPLES"] {
+            let folderURL = folder.hasPrefix("/")
+                ? URL(fileURLWithPath: folder)
+                : FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                    .appendingPathComponent(folder, isDirectory: true)
             let extra = try FileManager.default.contentsOfDirectory(
-                at: URL(fileURLWithPath: folder), includingPropertiesForKeys: nil
+                at: folderURL, includingPropertiesForKeys: nil
             )
             sources = extra.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        } else if !sources.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) {
+            // The bundled samples live in the source tree, which only the simulator can read; a device run is given
+            // its files with TAPTION_CLOCK_FREE_SAMPLES.
+            throw XCTSkip("The bundled samples are not reachable here.")
         }
 
         for source in sources {

@@ -281,6 +281,114 @@ final class EncodingPropertyTests: XCTestCase {
         }
     }
 
+    /// A Theora file stores a repeated frame as an empty packet; its slots are covered by holding the picture
+    /// before, so a file with many of them is accepted, and a file that really ends early is not.
+    func testFramesHeldForEmptyPacketsCountAsDecoded() throws {
+        func validate(_ covered: Int) throws {
+            try SW_ClockFreeDecode.validate(
+                decodedPictureCount: covered, expectedFrameCount: 600, frameDurationSeconds: 0.1,
+                sourceFrameDurationSeconds: 0.1, audioSampleCount: nil, audioSampleRate: nil, durationSeconds: 60
+            )
+        }
+        // 567 pictures and 33 held frames, as the 64x48 Theora sample decodes on an iPhone 11 Pro.
+        XCTAssertNoThrow(try validate(567 + 33))
+        XCTAssertThrowsError(try validate(400))
+    }
+
+    /// A black or grey first picture matches BT.601 and BT.709 alike; then the stream's default is taken, never
+    /// whichever noise favours. A conversion clearly closer still wins, and none is taken when all are too far.
+    func testColourConversionTiesGoToTheStreamDefault() {
+        let all = SW_ClockFreeDecode.ColorConversion.all
+        checkProperty { random in
+            let preferred = SW_ClockFreeDecode.defaultColorConversion(height: random.int(1...4_320))
+            let base = random.double(0...6)
+            let candidates = all.map { ($0, base + random.double(0...1.5)) }
+            let closest = candidates.map(\.1).min() ?? .infinity
+            let picked = SW_ClockFreeDecode.pickColorConversion(candidates, preferred: preferred)
+            guard let picked else {
+                return closest > SW_ClockFreeDecode.maximumFirstPictureDifference
+                    ? nil : "nothing taken although \(closest) is close enough"
+            }
+            if picked.difference > SW_ClockFreeDecode.maximumFirstPictureDifference
+                || picked.difference > closest + SW_ClockFreeDecode.colorTieMargin {
+                return "took \(picked.color) at \(picked.difference), closest \(closest)"
+            }
+            if let preferredDifference = candidates.first(where: { $0.0 == preferred })?.1,
+               preferredDifference <= min(closest + SW_ClockFreeDecode.colorTieMargin,
+                                          SW_ClockFreeDecode.maximumFirstPictureDifference),
+               picked.color != preferred {
+                return "took \(picked.color) over the default \(preferred) in a tie"
+            }
+            return nil
+        }
+        // A neutral picture: the matrices tie exactly, the range does not.
+        let neutral = all.map { ($0, $0.isFullRange ? 3.0 : 0.4) }
+        XCTAssertEqual(
+            SW_ClockFreeDecode.pickColorConversion(neutral, preferred: .init(usesBT709: true, isFullRange: false))?.color,
+            .init(usesBT709: true, isFullRange: false)
+        )
+        XCTAssertEqual(
+            SW_ClockFreeDecode.pickColorConversion(neutral, preferred: .init(usesBT709: false, isFullRange: false))?.color,
+            .init(usesBT709: false, isFullRange: false)
+        )
+        XCTAssertEqual(SW_ClockFreeDecode.defaultColorConversion(height: 576).usesBT709, false)
+        XCTAssertEqual(SW_ClockFreeDecode.defaultColorConversion(height: 720).usesBT709, true)
+    }
+
+    /// A full disk fails the clocked decode just the same, so it ends the conversion instead of starting it again.
+    func testRunningOutOfStorageIsNotRetriedAtTheClock() {
+        let full: [NSError] = [
+            NSError(domain: NSCocoaErrorDomain, code: CocoaError.Code.fileWriteOutOfSpace.rawValue),
+            NSError(domain: AVFoundationErrorDomain, code: AVError.Code.diskFull.rawValue),
+            NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))
+        ]
+        for error in full {
+            XCTAssertTrue(SW_ClockFreeDecode.isOutOfStorage(error), "\(error)")
+            let wrapped = NSError(domain: AVFoundationErrorDomain, code: -11800, userInfo: [NSUnderlyingErrorKey: error])
+            XCTAssertTrue(SW_ClockFreeDecode.isOutOfStorage(wrapped), "\(wrapped)")
+        }
+        XCTAssertFalse(SW_ClockFreeDecode.isOutOfStorage(SW_ClockFreeDecode.failure("Only 3 of about 300 frames")))
+        XCTAssertFalse(SW_ClockFreeDecode.isOutOfStorage(NSError(domain: AVFoundationErrorDomain, code: -11800)))
+        XCTAssertFalse(SW_ClockFreeDecode.isOutOfStorage(CancellationError()))
+    }
+
+    /// However attempts fail and restart, the bar only moves forward, stays within 0...1 and ends full when the
+    /// last attempt finishes.
+    func testProgressNeverMovesBackAcrossAttempts() {
+        checkProperty { random in
+            let progress = SW_ProgressAcrossAttempts()
+            var last = 0.0
+            for _ in 0..<random.int(1...5) {
+                for _ in 0..<random.int(0...30) {
+                    let shown = progress.overall(random.hostileDouble(ordinary: 0...1))
+                    guard shown >= last, shown <= 1 else {
+                        return "went from \(last) to \(shown)"
+                    }
+                    last = shown
+                }
+                let restart = progress.startNextAttempt()
+                guard restart == last else {
+                    return "restarted at \(restart), not \(last)"
+                }
+            }
+            let end = progress.overall(1)
+            return end == 1 ? nil : "finished at \(end)"
+        }
+    }
+
+    /// An interlaced source is recognised by the deinterlace filter the clocked output loads for it.
+    func testTheDeinterlaceFilterIsReadFromLibvlcLog() {
+        XCTAssertEqual(SW_VLCModuleLog.videoFilterName(inLogLine: "using video filter module \"deinterlace\""), "deinterlace")
+        XCTAssertNil(SW_VLCModuleLog.videoFilterName(inLogLine: "using video packetizer module \"deinterlace\""))
+        XCTAssertNil(SW_VLCModuleLog.videoFilterName(inLogLine: "using video filter module \"\""))
+        XCTAssertNil(SW_VLCModuleLog.videoFilterName(inLogLine: "deinterlace"))
+        checkProperty(runs: 500) { random in
+            let line = String(decoding: random.bytes(count: random.int(0...80)), as: UTF8.self)
+            _ = SW_VLCModuleLog.videoFilterName(inLogLine: line)
+            return nil
+        }
+    }
+
     func testTheVideoPacketizerIsReadFromLibvlcLog() {
         XCTAssertEqual(
             SW_ClockFreeDecodeFeed.videoPacketizerName(inLogLine: "using video packetizer module \"copy\""),

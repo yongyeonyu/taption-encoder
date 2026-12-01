@@ -627,6 +627,7 @@ extension SW_AV1HEVCTranscoder {
         var slowerRates = slowerDecoderPlaybackRates(below: playbackRate, hasAudioOutput: hasAudioOutput)
         var canRetryWithoutFrames = true
         var usesClockFreeDecode = SW_ClockFreeDecode.isEnabled
+        let progressAcrossAttempts = SW_ProgressAcrossAttempts()
 
         while true {
             let attemptStartedAt = Date()
@@ -639,23 +640,24 @@ extension SW_AV1HEVCTranscoder {
                     playbackRate: playbackRate,
                     usesClockFreeDecode: usesClockFreeDecode
                 ) { fraction in
-                    let normalizedFraction = min(max(fraction, 0.02), 0.99)
+                    let attemptFraction = min(max(fraction, 0.02), 0.99)
+                    let normalizedFraction = min(max(progressAcrossAttempts.overall(attemptFraction), 0.02), 0.99)
                     let attemptElapsed = Date().timeIntervalSince(attemptStartedAt)
-                    let remaining = normalizedFraction > 0.02
-                        ? max(0, attemptElapsed * (1 - normalizedFraction) / normalizedFraction)
+                    let remaining = attemptFraction > 0.02
+                        ? max(0, attemptElapsed * (1 - attemptFraction) / attemptFraction)
                         : nil
                     progressEmitter.submit(TaptionEncodingProgress(
                         stage: .encoding,
                         fractionCompleted: normalizedFraction,
                         elapsedTime: Date().timeIntervalSince(startedAt),
                         estimatedRemainingTime: remaining,
-                        currentFrame: Int64((Double(configuration.expectedFrameCount) * normalizedFraction).rounded()),
+                        currentFrame: Int64((Double(configuration.expectedFrameCount) * attemptFraction).rounded()),
                         totalFrames: Int64(configuration.expectedFrameCount)
                     ))
                 }
             } catch is CancellationError {
                 throw CancellationError()
-            } catch where usesClockFreeDecode {
+            } catch where usesClockFreeDecode && !SW_ClockFreeDecode.isOutOfStorage(error) {
                 // Whatever went wrong without the clock, the paced decode below is the path proven on devices.
                 usesClockFreeDecode = false
                 AppLogger.warning(
@@ -686,7 +688,7 @@ extension SW_AV1HEVCTranscoder {
             }
             progressEmitter.submit(TaptionEncodingProgress(
                 stage: .preparing,
-                fractionCompleted: 0.02,
+                fractionCompleted: min(max(progressAcrossAttempts.startNextAttempt(), 0.02), 0.99),
                 elapsedTime: Date().timeIntervalSince(startedAt),
                 estimatedRemainingTime: nil
             ), force: true)
@@ -827,20 +829,37 @@ extension SW_AV1HEVCTranscoder {
         var preparedFeed: SW_ClockFreeDecodeFeed?
         if usesClockFreeDecode {
             do {
-                if let firstPicture = try await pictureAtThePlaybackClock(
-                    .first,
-                    instance: instance,
-                    sourceURL: sourceURL,
-                    context: context,
-                    videoOpaque: videoOpaque,
-                    durationSeconds: configuration.duration.seconds
-                ) {
-                    preparedFeed = SW_ClockFreeDecodeFeed(
-                        video: context,
-                        audio: audioContext,
-                        sourceFrameDurationSeconds: configuration.sourceFrameDurationSeconds,
-                        referenceFirstPicture: firstPicture
+                let moduleLog = SW_VLCModuleLog()
+                moduleLog.startReading(of: instance)
+                let firstPicture: CVPixelBuffer?
+                do {
+                    firstPicture = try await pictureAtThePlaybackClock(
+                        .first,
+                        instance: instance,
+                        sourceURL: sourceURL,
+                        context: context,
+                        videoOpaque: videoOpaque,
+                        durationSeconds: configuration.duration.seconds
                     )
+                } catch {
+                    libvlc_log_unset(instance)
+                    throw error
+                }
+                libvlc_log_unset(instance)
+                guard let firstPicture else {
+                    throw SW_ClockFreeDecode.failure("No first picture at the playback clock.")
+                }
+                guard !moduleLog.deinterlaced else {
+                    throw SW_ClockFreeDecode.failure("The source is interlaced; only the clocked output deinterlaces it.")
+                }
+                preparedFeed = SW_ClockFreeDecodeFeed(
+                    video: context,
+                    audio: audioContext,
+                    sourceFrameDurationSeconds: configuration.sourceFrameDurationSeconds,
+                    referenceFirstPicture: firstPicture
+                )
+                guard preparedFeed != nil else {
+                    throw SW_ClockFreeDecode.failure("The first picture does not fit the output size.")
                 }
             } catch {
                 libvlc_media_release(media)
@@ -980,6 +999,7 @@ extension SW_AV1HEVCTranscoder {
         var stopRequested = false
         var sawAnyFrame = false
         var lastObservedFrameCount = 0
+        var lastObservedAudioSampleCount: Int64 = 0
         var lastFrameProgressUptime = startUptime
         var expectedFrameReachedUptime: TimeInterval?
 
@@ -1004,6 +1024,19 @@ extension SW_AV1HEVCTranscoder {
                 lastObservedFrameCount = frameCount
                 lastFrameProgressUptime = ProcessInfo.processInfo.systemUptime
             }
+            // Without the clock the sound is decoded on its own thread and may still be behind the picture, so
+            // sound still arriving is progress too, and the sound must cover the picture before it counts as done.
+            let audioSampleCountNow = audioContext?.metricsSnapshot().sampleCount ?? 0
+            if usesClockFreeDecode, audioSampleCountNow != lastObservedAudioSampleCount {
+                lastObservedAudioSampleCount = audioSampleCountNow
+                lastFrameProgressUptime = ProcessInfo.processInfo.systemUptime
+            }
+            let clockFreeSoundCoversThePicture = usesClockFreeDecode
+                && SW_ClockFreeDecode.soundCoversThePicture(
+                    audioSampleCount: audioSampleCountNow,
+                    audioSampleRate: audioContext?.sampleRate ?? 0,
+                    durationSeconds: configuration.duration.seconds
+                )
 
             let audioDidDrainNow = audioContext?.didDrain ?? true
             let audioDidWriteSamplesNow = audioContext?.didWriteAnySamples ?? true
@@ -1014,17 +1047,14 @@ extension SW_AV1HEVCTranscoder {
                     expectedFrameReachedUptime = now
                 }
                 let waitedForAudio = now - (expectedFrameReachedUptime ?? now)
-                // Without the clock the sound is decoded on its own thread and may still be behind the picture.
-                let clockFreeAudioIsBehind = usesClockFreeDecode
-                    && !SW_ClockFreeDecode.soundCoversThePicture(
-                        audioSampleCount: audioContext?.metricsSnapshot().sampleCount ?? 0,
-                        audioSampleRate: audioContext?.sampleRate ?? 0,
-                        durationSeconds: configuration.duration.seconds
-                    )
-                let audioReadyForStop = audioContext == nil
-                    || (audioDidWriteSamplesNow && !clockFreeAudioIsBehind)
-                    || audioDidDrainNow
-                    || waitedForAudio > max(2.0, configuration.frameDuration.seconds * 12)
+                // Without the clock there is no wall-time wait: a sound shorter than the picture is waited out to
+                // the end of the stream, which comes quickly.
+                let audioReadyForStop = usesClockFreeDecode
+                    ? audioContext == nil || audioDidDrainNow || clockFreeSoundCoversThePicture
+                    : audioContext == nil
+                        || audioDidWriteSamplesNow
+                        || audioDidDrainNow
+                        || waitedForAudio > max(2.0, configuration.frameDuration.seconds * 12)
                 if audioReadyForStop,
                    !stopRequested {
                     stopRequested = true
@@ -1051,7 +1081,9 @@ extension SW_AV1HEVCTranscoder {
                 let audioNoSampleWaitExceeded = audioContext != nil
                     && !audioDidWriteSamples
                     && idleDuration > max(2.0, settleDuration)
-                let audioReadyToFinish = audioDidDrain || (audioDidWriteSamples && idleDuration > settleDuration)
+                let audioReadyToFinish = usesClockFreeDecode
+                    ? audioDidDrain || clockFreeSoundCoversThePicture
+                    : audioDidDrain || (audioDidWriteSamples && idleDuration > settleDuration)
                 // A stopped player hands nothing more over, so only what is already on its way is waited for.
                 if state == libvlc_Stopped, idleDuration > stoppedSettleSeconds {
                     break
@@ -1169,7 +1201,9 @@ extension SW_AV1HEVCTranscoder {
         }
         if usesClockFreeDecode {
             try SW_ClockFreeDecode.validate(
-                decodedPictureCount: clockFreeFeed?.decodedPictureCount ?? 0,
+                // A Theora file marks a repeated frame with an empty packet, which decodes to no picture; the
+                // picture before it is held over that slot, so the held frames count as covered.
+                decodedPictureCount: (clockFreeFeed?.decodedPictureCount ?? 0) + (clockFreeFeed?.heldFrameCount ?? 0),
                 expectedFrameCount: configuration.expectedFrameCount,
                 frameDurationSeconds: configuration.frameDuration.seconds,
                 sourceFrameDurationSeconds: configuration.sourceFrameDurationSeconds,
@@ -1339,8 +1373,18 @@ extension SW_AV1HEVCTranscoder {
         }
 
         let startedAt = ProcessInfo.processInfo.systemUptime
+        let timeoutSeconds = SW_ClockFreeDecode.capturedPictureTimeoutSeconds(for: which)
         var wasActive = false
-        while ProcessInfo.processInfo.systemUptime - startedAt < SW_ClockFreeDecode.capturedPictureTimeoutSeconds {
+        defer {
+            if ProcessInfo.processInfo.systemUptime - startedAt >= timeoutSeconds {
+                AppLogger.warning(
+                    "No \(which) picture at the playback clock within \(Int(timeoutSeconds)) s",
+                    category: .encoding,
+                    metadata: ["source": sourceURL.lastPathComponent]
+                )
+            }
+        }
+        while ProcessInfo.processInfo.systemUptime - startedAt < timeoutSeconds {
             try throwIfCancelled()
             let state = libvlc_media_player_get_state(player)
             if state == libvlc_Error {
