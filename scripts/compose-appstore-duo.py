@@ -34,9 +34,11 @@ def inner() -> Image.Image:
 def outer() -> Image.Image:
     shot = Image.open(CAP / "outer-list.png").convert("RGB")
     d = ImageDraw.Draw(shot)
-    bg, fill, ink = (15, 25, 30), (28, 43, 50), (143, 160, 170)
+    # fill is the unloaded slot colour measured on the inner panel; the bands cover the test
+    # banners measured on the 2026-12-02 capture (x 228-918, y 164-271 and 1807-1914) with 4 px spare.
+    bg, fill, ink = (15, 25, 30), (24, 41, 49), (143, 160, 170)
     font = ImageFont.truetype("/System/Library/Fonts/SFNS.ttf", 44)
-    for y0, y1 in ((166, 270), (1799, 1922)):
+    for y0, y1 in ((160, 275), (1803, 1918)):
         d.rectangle((216, y0, 930, y1), fill=bg)
         top, bottom = y0 + 4, y1 - 4
         d.rounded_rectangle((226, top, 920, bottom), 24, fill=fill)
