@@ -67,9 +67,23 @@ def _der_to_raw(der: bytes) -> bytes:
     return out
 
 
+_TOKEN: tuple[int, str] | None = None
+
+
 def token() -> str:
-    header = {"alg": "ES256", "kid": KEY_ID, "typ": "JWT"}
+    # Reuse the token for 10 of its 15 minutes. Signing forks openssl, and on a Mac whose process
+    # table is full ("fork: Resource temporarily unavailable") a fork per request killed uploads
+    # halfway through a locale.
+    global _TOKEN
     now = int(time.time())
+    if _TOKEN and now - _TOKEN[0] < 600:
+        return _TOKEN[1]
+    _TOKEN = (now, _sign_token(now))
+    return _TOKEN[1]
+
+
+def _sign_token(now: int) -> str:
+    header = {"alg": "ES256", "kid": KEY_ID, "typ": "JWT"}
     payload = {"iss": ISSUER, "iat": now, "exp": now + 900, "aud": "appstoreconnect-v1"}
     signing_input = (
         f"{_b64(json.dumps(header, separators=(',', ':')).encode())}."
