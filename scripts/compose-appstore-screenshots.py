@@ -57,8 +57,9 @@ FONTS = {
                reg=("path", "/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc")),
     "zh-Hans": dict(path=PINGFANG, bold=("style", "PingFang SC", "Semibold"), reg=("style", "PingFang SC", "Regular")),
     "zh-Hant": dict(path=PINGFANG, bold=("style", "PingFang TC", "Semibold"), reg=("style", "PingFang TC", "Regular")),
-    "ar-SA": dict(path="/System/Library/Fonts/SFArabic.ttf", bold=("name", "Bold"), reg=("name", "Regular"),
-                  rtl=True, lang="ar"),
+    # SF Arabic has no Latin letters, so a subtitle with "MP4 أو MOV" drew empty boxes; Arial has both.
+    "ar-SA": dict(path="/System/Library/Fonts/SFArabic.ttf", bold=("name", "Bold"),
+                  reg=("path", "/System/Library/Fonts/Supplemental/Arial.ttf"), rtl=True, lang="ar"),
     "hi": dict(path="/System/Library/Fonts/Kohinoor.ttc", bold=("index", 3), reg=("index", 0), lang="hi"),
     "th": dict(path="/System/Library/Fonts/Supplemental/SukhumvitSet.ttc", bold=("index", 5), reg=("index", 2),
                lang="th"),

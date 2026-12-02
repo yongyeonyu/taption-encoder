@@ -281,6 +281,13 @@ submitted, screenshots cannot be changed until the review ends.
   Browse → On My iPhone → BOKKI Encoder → Videos → Open → Import All. The first Open right after granting
   access silently fails; tap Folder again. `simctl addmedia` can hang under load.
 - Non-Unlimited launches show a full-screen test ad on the first Folder import; close it.
+  Open the **Videos** folder itself before Open: picking the `BOKKI Encoder` root fails with "This folder
+  does not contain supported video files" (the scan is not recursive).
+- The preview player (`s4` / `p4`) plays a 6-second clip and moves to the next video when it ends,
+  where it shows black at 00:00. Tool taps take a second or more each, so tap play then pause on the
+  centre button a few times to stop at about 00:01 with the frame and controls showing. The iPhone
+  composer has no slot for `s4`; if the live test banner fills the player's top slot, paste the unloaded
+  slot over it (box 141,24 to 1100,173, radius 22, fill 24,41,49) and redraw the status bar glyphs.
 - **Duo:** the device boots folded and `simctl` has no fold command, so pose changes go through the
   Simulator app. `simctl io <dev> screenshot --display=3` is the inner panel (2007 × 2853) and
   `--display=1` the outer (1398 × 2034); rotate the device to portrait first, or the capture comes out
