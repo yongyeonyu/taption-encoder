@@ -948,6 +948,7 @@ extension SW_AV1HEVCTranscoder {
                 av1SoftwareVLCCleanupCallback
             )
             if let audioContext, let audioOpaque {
+                audioContext.playbackOrigin = { [weak context] in context?.playbackOriginMicroseconds }
                 libvlc_audio_set_callbacks(
                     player,
                     av1SoftwareVLCAudioPlayCallback,
@@ -1224,6 +1225,13 @@ extension SW_AV1HEVCTranscoder {
                     "startLead": clockFreeFeed?.startLeadDescription ?? "none",
                     "expectedFrames": "\(configuration.expectedFrameCount)"
                 ]
+            )
+        }
+        if !usesClockFreeDecode, let audioContext {
+            AppLogger.info(
+                "Software \(sourceCodecLabel) clocked decode sound start",
+                category: .encoding,
+                metadata: ["source": sourceURL.lastPathComponent, "startLead": audioContext.startLeadDescription]
             )
         }
         try context.finishVideoInput()

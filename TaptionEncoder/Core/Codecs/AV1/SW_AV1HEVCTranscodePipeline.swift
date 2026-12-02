@@ -47,6 +47,16 @@ final class SW_AV1AudioWriterContext: @unchecked Sendable {
     nonisolated(unsafe) private var backpressureWaitCountStorage = 0
     nonisolated(unsafe) private var backpressureWaitMicrosecondsStorage: Int64 = 0
     nonisolated(unsafe) private var firstPTSMicrosecondsStorage: Int64?
+    nonisolated(unsafe) private var soundStartSettledStorage = false
+    nonisolated(unsafe) private var heldSoundStorage: [(bytes: [UInt8], sampleCount: UInt32, pts: Int64)] = []
+    nonisolated(unsafe) private var heldSampleCountStorage = 0
+    nonisolated(unsafe) private var startLeadMicrosecondsStorage: Int64?
+    nonisolated(unsafe) private var leadingSilenceSamplesStorage = 0
+    /// Where the output's time 0 is, on the clock of the sound's time stamps: on the clocked decode when the
+    /// source's time 0 plays, once the playback clock has settled; without the clock the first picture's time
+    /// stamp. The first sound's distance from it is silence written before the sound. Until it is known the sound
+    /// is held back.
+    nonisolated(unsafe) var playbackOrigin: (() -> Int64?)?
     nonisolated(unsafe) private var didWriteAnySamplesStorage = false
     nonisolated(unsafe) private var didDrainStorage = false
     nonisolated(unsafe) private var pendingError: Error?
@@ -127,6 +137,9 @@ final class SW_AV1AudioWriterContext: @unchecked Sendable {
         guard sampleCount > 0 else {
             return
         }
+        if holdsUntilTheSoundStartIsKnown(samples, sampleCount: sampleCount, ptsMicroseconds: ptsMicroseconds) {
+            return
+        }
 
         let byteCount = Int(sampleCount) * bytesPerFrame
 
@@ -168,6 +181,95 @@ final class SW_AV1AudioWriterContext: @unchecked Sendable {
         } else {
             stateLock.unlock()
             sampleQueueSlots.signal()
+        }
+    }
+
+    /// What was found about where the sound starts on the clocked decode, for the log.
+    nonisolated var startLeadDescription: String {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard let lead = startLeadMicrosecondsStorage else {
+            return "none"
+        }
+        return String(format: "%+.3f s, silence %d samples", Double(lead) / 1_000_000, leadingSilenceSamplesStorage)
+    }
+
+    /// Keeps the sound back while the playback clock is too new to say where the sound starts, at most
+    /// `SW_StreamStart.longestHeldSoundSeconds`. Returns false once the sound can be written.
+    private func holdsUntilTheSoundStartIsKnown(
+        _ samples: UnsafeRawPointer,
+        sampleCount: UInt32,
+        ptsMicroseconds: Int64
+    ) -> Bool {
+        guard let playbackOrigin else {
+            return false
+        }
+        stateLock.lock()
+        let settled = soundStartSettledStorage
+        stateLock.unlock()
+        guard !settled else {
+            return false
+        }
+        let origin = playbackOrigin()
+        stateLock.lock()
+        let heldLimit = Int(SW_StreamStart.longestHeldSoundSeconds * Double(sampleRate))
+        if origin == nil, heldSampleCountStorage < heldLimit {
+            let bytes = [UInt8](UnsafeRawBufferPointer(start: samples, count: Int(sampleCount) * bytesPerFrame))
+            heldSoundStorage.append((bytes: bytes, sampleCount: sampleCount, pts: ptsMicroseconds))
+            heldSampleCountStorage += Int(sampleCount)
+            stateLock.unlock()
+            return true
+        }
+        stateLock.unlock()
+        releaseHeldSound(origin: origin, nextSoundMicroseconds: ptsMicroseconds)
+        return false
+    }
+
+    /// Writes silence for the part of the source before the first sound, then the sound held back. Runs once.
+    private func releaseHeldSound(origin: Int64?, nextSoundMicroseconds: Int64?) {
+        stateLock.lock()
+        // A drain or flush before any sound came (a player that reports stopped before it starts) decides nothing.
+        guard playbackOrigin != nil, !soundStartSettledStorage,
+              nextSoundMicroseconds != nil || !heldSoundStorage.isEmpty else {
+            stateLock.unlock()
+            return
+        }
+        soundStartSettledStorage = true
+        let held = heldSoundStorage
+        heldSoundStorage = []
+        heldSampleCountStorage = 0
+        stateLock.unlock()
+
+        if let origin, let firstSound = held.first?.pts ?? nextSoundMicroseconds {
+            let silence = SW_StreamStart.silenceBeforeSound(
+                firstSoundMicroseconds: firstSound,
+                playbackOriginMicroseconds: origin,
+                sampleRate: sampleRate
+            )
+            stateLock.lock()
+            startLeadMicrosecondsStorage = firstSound &- origin
+            leadingSilenceSamplesStorage = silence
+            stateLock.unlock()
+            if silence > 0 {
+                let chunk = 4_096
+                let zeros = [UInt8](repeating: 0, count: chunk * bytesPerFrame)
+                zeros.withUnsafeBytes { buffer in
+                    guard let base = buffer.baseAddress else { return }
+                    var written = 0
+                    while written < silence {
+                        let count = min(chunk, silence - written)
+                        let pts = origin + Int64(written) * 1_000_000 / Int64(sampleRate)
+                        appendAudioSamples(base, sampleCount: UInt32(count), ptsMicroseconds: pts)
+                        written += count
+                    }
+                }
+            }
+        }
+        for part in held {
+            part.bytes.withUnsafeBytes { buffer in
+                guard let base = buffer.baseAddress else { return }
+                appendAudioSamples(base, sampleCount: part.sampleCount, ptsMicroseconds: part.pts)
+            }
         }
     }
 
@@ -232,18 +334,21 @@ final class SW_AV1AudioWriterContext: @unchecked Sendable {
     }
 
     nonisolated func flush() {
+        releaseHeldSound(origin: playbackOrigin?(), nextSoundMicroseconds: nil)
         stateLock.lock()
         didDrainStorage = true
         stateLock.unlock()
     }
 
     nonisolated func markDrained() {
+        releaseHeldSound(origin: playbackOrigin?(), nextSoundMicroseconds: nil)
         stateLock.lock()
         didDrainStorage = true
         stateLock.unlock()
     }
 
     nonisolated func finishAudioInput() throws {
+        releaseHeldSound(origin: playbackOrigin?(), nextSoundMicroseconds: nil)
         let finishError: Error? = writerQueue.sync {
             stateLock.lock()
             let pending = pendingError
@@ -571,6 +676,15 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
     nonisolated(unsafe) private var pictureCaptureStorage: SW_ClockFreeDecode.CapturedPicture?
     nonisolated(unsafe) private var capturedPictureStorage: CVPixelBuffer?
     nonisolated(unsafe) private var repeatedPictureFilter: SW_VLCRepeatedPictureFilter
+    nonisolated(unsafe) private var playbackOriginStorage: Int64?
+
+    /// When the source's time 0 plays, on libvlc's clock in microseconds, read once the playback position has
+    /// passed `SW_StreamStart.settledPlaybackMilliseconds`.
+    nonisolated var playbackOriginMicroseconds: Int64? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return playbackOriginStorage
+    }
 
     init(
         writer: AVAssetWriter,
@@ -840,8 +954,12 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
     /// The playback clock of the libvlc player. It is sampled off the video output thread, which must not wait for
     /// the player's lock.
     nonisolated func noteMediaTime(milliseconds: Int64) {
+        let now = libvlc_clock()
         stateLock.lock()
         mediaTimeMillisecondsStorage = milliseconds
+        if playbackOriginStorage == nil, milliseconds >= SW_StreamStart.settledPlaybackMilliseconds {
+            playbackOriginStorage = now - milliseconds * 1_000
+        }
         stateLock.unlock()
     }
 
@@ -1454,8 +1572,6 @@ enum SW_ClockFreeDecode {
 enum SW_StreamStart {
     /// A gap longer than this is taken for a broken time stamp, not a real start.
     static let maximumLeadSeconds = 10.0
-    /// How long the first picture or sound waits for the other stream to say where it starts.
-    static let waitSeconds = 2.0
 
     /// The seconds by which `later` starts after `earlier`, or 0 when it does not or the gap is not believable.
     static func leadSeconds(of later: Int64, after earlier: Int64?) -> Double {
@@ -1493,6 +1609,33 @@ enum SW_StreamStart {
             return 0
         }
         return wholeCount((gap * Double(sampleRate)).rounded())
+    }
+
+    /// The longest sound is held back while where it starts is not known yet.
+    static let longestHeldSoundSeconds = 3.0
+    /// The playback position read once it has passed this, which is past the jumps of a starting clock.
+    static let settledPlaybackMilliseconds: Int64 = 1_000
+    /// A file whose streams start together can still measure its sound after the picture: 2-3 ms for Vorbis in
+    /// WebM, and 52 ms for MP3, whose decoder dates its first output after the frames it needs to start, though
+    /// the sound itself is not late (a generated AVI with MP3 came out 0.052 s late when that was filled). A
+    /// smaller gap than this is taken for that.
+    static let soundNoiseSeconds = 0.06
+
+    /// Samples of silence for sound that starts after the output's time 0, where gaps below `soundNoiseSeconds`
+    /// are measuring noise.
+    static func silenceBeforeSound(
+        firstSoundMicroseconds: Int64,
+        playbackOriginMicroseconds: Int64?,
+        sampleRate: Int
+    ) -> Int {
+        guard leadSeconds(of: firstSoundMicroseconds, after: playbackOriginMicroseconds) >= soundNoiseSeconds else {
+            return 0
+        }
+        return leadingSilenceSamples(
+            firstSoundMicroseconds: firstSoundMicroseconds,
+            firstPictureMicroseconds: playbackOriginMicroseconds,
+            sampleRate: sampleRate
+        )
     }
 
     /// A count that cannot trap: anything not a believable whole number of frames or samples is 0.
@@ -1581,12 +1724,11 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
     nonisolated(unsafe) private var conversionStorage: vImage_YpCbCrToARGB?
     nonisolated(unsafe) private var colorConversionStorage: SW_ClockFreeDecode.ColorConversion?
     nonisolated(unsafe) private var firstPictureDifferenceStorage = 0.0
-    private let startCondition = NSCondition()
+    private let startLock = NSLock()
     nonisolated(unsafe) private var firstPictureMicrosecondsStorage: Int64?
     nonisolated(unsafe) private var firstSoundMicrosecondsStorage: Int64?
     nonisolated(unsafe) private var soundStartedStorage = false
     nonisolated(unsafe) private var leadingPictureSlotsStorage = 0
-    nonisolated(unsafe) private var leadingSilenceSamplesStorage = 0
     private let frameDurationSeconds: Double
     private let referenceFirstPicture: CVPixelBuffer
     let width: Int
@@ -1611,29 +1753,28 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
         height = Int(format.height)
         slots = SW_ClockFreeFrameSlots(frameDurationSeconds: sourceFrameDurationSeconds)
         frameDurationSeconds = sourceFrameDurationSeconds
+        audio?.playbackOrigin = { [weak self] in self?.firstPictureMicroseconds }
     }
 
-    /// Notes where one stream starts and waits, at most `SW_StreamStart.waitSeconds`, for the other to say where
-    /// it starts, so that the later one can be placed after the gap. A picture waits only when there is sound.
+    /// The first picture's time stamp, once it has come.
+    nonisolated var firstPictureMicroseconds: Int64? {
+        startLock.lock()
+        defer { startLock.unlock() }
+        return firstPictureMicrosecondsStorage
+    }
+
+    /// Notes where one stream starts and returns both starts known so far. Picture and sound come on the same
+    /// thread, so neither may wait for the other: sound that comes first is held back by the audio writer until
+    /// the picture says where the output starts, and a picture that comes first is not moved.
     private nonisolated func noteStart(pictureMicroseconds: Int64? = nil, soundMicroseconds: Int64? = nil)
         -> (picture: Int64?, sound: Int64?) {
-        startCondition.lock()
-        defer { startCondition.unlock() }
+        startLock.lock()
+        defer { startLock.unlock() }
         if let pictureMicroseconds {
             firstPictureMicrosecondsStorage = firstPictureMicrosecondsStorage ?? pictureMicroseconds
         }
         if let soundMicroseconds {
             firstSoundMicrosecondsStorage = firstSoundMicrosecondsStorage ?? soundMicroseconds
-        }
-        startCondition.broadcast()
-        let deadline = Date().addingTimeInterval(SW_StreamStart.waitSeconds)
-        while Date() < deadline {
-            let waitingForSound = pictureMicroseconds != nil && audio != nil && firstSoundMicrosecondsStorage == nil
-            let waitingForPicture = soundMicroseconds != nil && firstPictureMicrosecondsStorage == nil
-            guard waitingForSound || waitingForPicture else {
-                break
-            }
-            _ = startCondition.wait(until: deadline)
         }
         return (firstPictureMicrosecondsStorage, firstSoundMicrosecondsStorage)
     }
@@ -1642,13 +1783,14 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
     nonisolated var startLeadDescription: String {
         lock.lock()
         defer { lock.unlock() }
+        startLock.lock()
+        let starts = "picture at \(firstPictureMicrosecondsStorage.map(String.init) ?? "-") us, sound at "
+            + "\(firstSoundMicrosecondsStorage.map(String.init) ?? "-") us"
+        startLock.unlock()
         if leadingPictureSlotsStorage > 0 {
-            return "picture +\(leadingPictureSlotsStorage) frames"
+            return "picture +\(leadingPictureSlotsStorage) frames (\(starts))"
         }
-        if leadingSilenceSamplesStorage > 0 {
-            return "sound +\(leadingSilenceSamplesStorage) samples"
-        }
-        return "none"
+        return "sound \(audio?.startLeadDescription ?? "none") (\(starts))"
     }
 
     deinit {
@@ -1926,42 +2068,9 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
         soundStartedStorage = true
         lock.unlock()
         if isFirstSound {
-            let start = noteStart(soundMicroseconds: ptsMicroseconds)
-            let silence = SW_StreamStart.leadingSilenceSamples(
-                firstSoundMicroseconds: ptsMicroseconds,
-                firstPictureMicroseconds: start.picture,
-                sampleRate: rate
-            )
-            if silence > 0 {
-                lock.lock()
-                leadingSilenceSamplesStorage = silence
-                lock.unlock()
-                appendSilence(sampleCount: silence, channels: channels, rate: rate, endingAt: ptsMicroseconds)
-            }
+            _ = noteStart(soundMicroseconds: ptsMicroseconds)
         }
         audio.appendAudioSamples(UnsafeRawPointer(bytes), sampleCount: sampleCount, ptsMicroseconds: ptsMicroseconds)
-    }
-
-    /// Writes `sampleCount` samples of silence that end where the first sound begins, for sound that starts after
-    /// the picture.
-    private nonisolated func appendSilence(sampleCount: Int, channels: Int, rate: Int, endingAt endMicroseconds: Int64) {
-        guard let audio else {
-            return
-        }
-        let chunk = 4_096
-        let silence = [Int16](repeating: 0, count: chunk * channels)
-        var written = 0
-        silence.withUnsafeBytes { buffer in
-            guard let base = buffer.baseAddress else {
-                return
-            }
-            while written < sampleCount {
-                let count = min(chunk, sampleCount - written)
-                let pts = endMicroseconds - Int64(sampleCount - written) * 1_000_000 / Int64(rate)
-                audio.appendAudioSamples(base, sampleCount: UInt32(count), ptsMicroseconds: pts)
-                written += count
-            }
-        }
     }
 
     nonisolated func releasePictures() {

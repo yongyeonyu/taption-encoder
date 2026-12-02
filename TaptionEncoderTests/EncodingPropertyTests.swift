@@ -428,6 +428,27 @@ final class EncodingPropertyTests: XCTestCase {
         }
     }
 
+    /// Sound is moved by where it starts after the output's time 0, unless that is measuring noise.
+    func testSoundIsMovedByWhereItStarts() {
+        checkProperty { random in
+            let origin = Int64(random.int(-1_000_000_000...1_000_000_000))
+            let gapMicroseconds = Int64(random.int(-1_000_000...12_000_000))
+            let rate = random.element(of: [8_000, 22_050, 44_100, 48_000, 96_000])
+            let silence = SW_StreamStart.silenceBeforeSound(
+                firstSoundMicroseconds: origin + gapMicroseconds, playbackOriginMicroseconds: origin, sampleRate: rate
+            )
+            let gap = Double(gapMicroseconds) / 1_000_000
+            if gap >= SW_StreamStart.soundNoiseSeconds, gap <= SW_StreamStart.maximumLeadSeconds {
+                return abs(Double(silence) / Double(rate) - gap) <= 1 / Double(rate)
+                    ? nil : "sound \(gap) s into the source got \(silence) samples"
+            }
+            let unknown = SW_StreamStart.silenceBeforeSound(
+                firstSoundMicroseconds: origin + gapMicroseconds, playbackOriginMicroseconds: nil, sampleRate: rate
+            )
+            return silence == 0 && unknown == 0 ? nil : "gap \(gap) moved \(silence) samples"
+        }
+    }
+
     /// An interlaced source is recognised by the deinterlace filter the clocked output loads for it.
     func testTheDeinterlaceFilterIsReadFromLibvlcLog() {
         XCTAssertEqual(SW_VLCModuleLog.videoFilterName(inLogLine: "using video filter module \"deinterlace\""), "deinterlace")

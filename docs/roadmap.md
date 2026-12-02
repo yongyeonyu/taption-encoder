@@ -104,12 +104,15 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   runs kept every frame; the other two ended at 8.5 s and 9.2 s of 10 and were refused as cut short, on a busy
   Mac, and a further run was saved with 240 of 250 frames, inside the margin. At 4x most of the picture was
   lost. On an iPhone 11 Pro three runs kept all 250.
-- **Sound that starts after the picture is moved to the start on the clocked VLC path** (simulator,
-  2026-12-02, generated VP8/Vorbis WebM with the sound starting 0.5 s late): the clocked output had its sound
-  0.685 s early. The clock-free decode, which the VLC path tries first, places the later stream after the gap
-  (picture held, or silence written), and both test files came out in sync there (0.004 s and 0.018 s). The
-  clocked path is only the fallback, for interlaced sources and failed clock-free runs; a picture that starts
-  late was kept in sync by it.
+- **Sound that starts later than the picture by under 0.06 s is not moved** (2026-12-02). Both VLC decodes now
+  place late sound after its gap: the clock-free one by the first picture's time stamp, the clocked one by
+  libvlc's playback position, read once it has passed 1 s. Generated WebM files with the sound 0.1 s and
+  0.5 s late, and an MP3-in-AVI in sync, all came out within 0.025 s of the source on both decodes
+  (simulator). Smaller gaps are ignored because an MP3 decoder dates its first output 52 ms late though the
+  sound is not; telling the two apart would need the codec's decoder delay. The clocked change is not yet
+  checked on a device in this form (an earlier form, timed from the first picture shown, was).
+- **The clock-free decode dropped the last frame once** (simulator, 2026-12-02, one run of nine on the
+  sound-0.5-s-late sample: 153 of 154 frames). Not reproduced; watch for it.
 - **The VLC path's retry loop has no test** (self-review of `636c6e1`, 2026-11-29, no blocker found).
   `transcodeRetrying` in `SW_AV1HEVCCodecAlgorithm.swift` decides what is run again after no frames or a
   cut-short result; only the rate list and the error check it uses are tested. A test needs the single-run
