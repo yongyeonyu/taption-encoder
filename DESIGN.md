@@ -1,5 +1,9 @@
 # Design System Inspired by Runway
 
+> Reference only, not this app's rules. The app borrows the mood (no bold text, small radii, flat cards) and
+> keeps its own colours and system font. [`docs/design-system.md`](docs/design-system.md) wins wherever they
+> disagree. Source: VoltAgent/awesome-design-md (MIT).
+
 ## 1. Visual Theme & Atmosphere
 
 Runway's interface is a cinematic reel brought to life as a website — a dark, editorial, film-production-grade design where full-bleed photography and video ARE the primary UI elements. This is not a typical tech product page; it's a visual manifesto for AI-powered creativity. Every section feels like a frame from a film: dramatic lighting, sweeping landscapes, and intimate human moments captured in high-quality imagery that dominates the viewport.

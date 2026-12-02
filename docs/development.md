@@ -458,7 +458,7 @@ force_try: error
 todo: warning
 ```
 
-`HomeViewModel.swift` (about 6,800 lines) fails the first rule at once, which is expected: it should
+`HomeViewModel.swift` (about 7,600 lines) fails the first rule at once, which is expected: it should
 be split (see [`roadmap.md`](roadmap.md)).
 
 ---

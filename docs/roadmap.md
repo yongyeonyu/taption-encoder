@@ -2,19 +2,23 @@
 
 Only unfinished work lives here. When something is done it is deleted from this file, and anything
 lasting goes into [`development.md`](development.md), [`release.md`](release.md) or
-[`design-system.md`](design-system.md). Last reviewed 2026-11-29. Version 1.1.16 (build 68) is on sale and
-the four in-app purchases are approved (read-only App Store Connect check, 2026-11-28).
+[`design-system.md`](design-system.md). Last reviewed 2026-12-02. Version 1.1.17 (build 69)
+was submitted by the owner on 2026-12-02 and is `WAITING_FOR_REVIEW`; it goes live by itself on approval.
+Version 1.1.16 (build 68) is on sale and the four in-app purchases are approved (all read from App Store
+Connect on 2026-12-02).
 
 ---
 
-## 1. Before the next release
+## 1. After the 1.1.17 submission
 
-Commits after build 68 (`d978055`) are not released.
+Build 69 is commit `13a71c6`. Later commits change screenshots, scripts and docs only, not the app.
 
 | # | What | Notes |
 |---|---|---|
-| 1 | **Real-device check** | A Release build, for the T1 changes since build 68 (`development.md` §4). Done on an iPhone 11 Pro on 2026-11-29 with a Release build of `main`, one run each, generated files: MPEG-4 AVI and HuffYUV MKV with sound 4 s longer than the picture, an MPG with sound, and a silent 4K 30 fps HuffYUV AVI (cut short at first, saved whole on the 1x retry) all saved with every frame, and those with sound kept it to the end. Repeated on 2026-11-30 at `89125b5` with an optimised build that had the debug launch hooks on: MPG with and without sound, silent Theora, and MPEG-4 AVI and HuffYUV MKV with long sound saved every frame and kept their sound, as did Vorbis and FLAC sound in MKV; Theora with sound in Ogg lost its last second there, which was then fixed (Ogg is read by libvlc's avformat demuxer): with the fix, the same kind of build kept the sound of Ogg files with Vorbis, Opus and FLAC, longer and shorter than the picture. The other T1 changes were not exercised there. The open list is in §2; the sandbox purchase, restore and refund checks, open since build 67, are part of it |
-| 2 | **Paid Applications agreement** (owner) | Noted as active on 2026-11-18, while this file still listed the business registration review as pending on 2026-11-19. Neither has been re-checked: look under Business in App Store Connect |
+| 1 | **Watch the review** | A rejection shows up as a state change plus a resolution-centre message (`release.md` §12). Screenshots are locked until the review ends |
+| 2 | **Device check of late sound on the clocked decode** (T1) | `d7e4dca` is in build 69, but this form was run only in the simulator. An earlier form was checked on an iPhone 11 Pro |
+| 3 | **Overnight self-review** of `612c571` to `d7e4dca` | `development.md` §4.2. An earlier review led to `9959980`; no overnight result is recorded for the final state |
+| 4 | **Paid Applications agreement** (owner) | Noted as active on 2026-11-18, while this file still listed the business registration review as pending on 2026-11-19. Neither has been re-checked: look under Business in App Store Connect |
 
 ---
 
@@ -23,6 +27,11 @@ Commits after build 68 (`d978055`) are not released.
 Confirmed on the iPhone 18 Pro Max (2026-11-17/18): checked-rows convert and its Star charge, the Store
 and Control Center ad rules, the Watch Ad Star, 240 fps, HDR10 kept, Files "Open in" playback, the
 volume slider and brightness widgets, and the folder bookmark refresh after a rename.
+
+Confirmed on an iPhone 11 Pro (2026-11-29 to 12-02, generated or bundled files): the MPG, AVI, MKV and Ogg
+sound fixes; and, at `9959980`, the clock-free decode of Theora, HuffYUV, VP9, VP8 and a tiny Theora file, all
+matching the clocked output, 2.6 to 54 times faster. Interlaced MPEG-2 fell back to the clocked decode as
+intended. At `84e7e92`, files whose sound or picture starts late took the clock-free path and were lined up.
 
 Still to check on a device (simulator and unit tests only so far):
 
@@ -80,13 +89,15 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   of the track was written), and WMA and E-AC-3 in AVI produced no samples or no audio. Output verification
   checks that an audio track exists, not how long it is. The Apple reader/writer path has the same missing
   channel layout (`HW_AppleHEVCCodecAlgorithm.swift`) and was not tested with multichannel audio.
-- **The VLC video path cannot keep up with some sources that have sound.** It takes pictures at the playback
-  clock, so a slow decode loses frames. A conversion whose picture ends more than 0.5 s or 5% early fails
+- **The clocked VLC decode cannot keep up with some sources that have sound.** Since `612c571` the clock-free
+  decode runs first and is not tied to the playback clock, so this now matters only for files that fall back:
+  interlaced ones, and any the clock-free decode fails on. The measurements here predate it; the 4K files have
+  not been run again. The clocked decode takes pictures at playback speed, so a slow decode loses frames. A conversion whose picture ends more than 0.5 s or 5% early fails
   instead of being saved. A source without sound is then retried at 1x and 0.5x (iPhone 11 Pro, generated
   HuffYUV: 4K 30 fps came out complete at 1x, 4K 60 fps at 0.5x; one run each). A source with sound is not
   retried, because a slowed player stretches the output to about twice the length; a 4K 60 fps one kept 470
-  of 600 frames. Fixing it needs the sound decoded apart from the slowed picture, or a decode that does not
-  follow the clock (the FFmpeg decode bridge has no HuffYUV, VP9 or AV1 decoder). A source that always comes
+  of 600 frames. Fixing it needs the sound decoded apart from the slowed picture (the FFmpeg decode bridge has
+  no HuffYUV, VP9 or AV1 decoder). A source that always comes
   out short costs the extra runs before it fails. At 0.25x a silent 4K 30 fps file lost its last 10 frames,
   inside the margin; the cause was not looked into. Not caught: frames lost and made up by repeated copies,
   and, in a source with sound that AVFoundation cannot read (MKV, WebM), a decode that stops showing new
@@ -111,18 +122,20 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   (simulator). Smaller gaps are ignored because an MP3 decoder dates its first output 52 ms late though the
   sound is not; telling the two apart would need the codec's decoder delay. The clocked change is not yet
   checked on a device in this form (an earlier form, timed from the first picture shown, was).
+- **Clock-free decode: not yet tried** on rotated, variable-frame-rate and 4K sources in the app. A crash
+  inside libvlc cannot be caught by the fallback.
 - **The clock-free decode dropped the last frame once** (simulator, 2026-12-02, one run of nine on the
   sound-0.5-s-late sample: 153 of 154 frames). Not reproduced; watch for it.
 - **The VLC path's retry loop has no test** (self-review of `636c6e1`, 2026-11-29, no blocker found).
-  `transcodeRetrying` in `SW_AV1HEVCCodecAlgorithm.swift` decides what is run again after no frames or a
-  cut-short result; only the rate list and the error check it uses are tested. A test needs the single-run
+  `transcodeRetrying` in `SW_AV1HEVCCodecAlgorithm.swift` decides what is run again after a failed
+  clock-free decode, no frames or a cut-short result; only the rate list and the error check it uses are tested. A test needs the single-run
   conversion to be injectable.
 - **VLC path writer is not cancelled on failure** (older than `636c6e1`). When `transcode` in the same file
   throws, for a decoder or writer error, no frames, or Cancel, it does not call `writer.cancelWriting()`,
   which `development.md` §4.4 requires. `EncoderService` still removes the output file. The retry after no
   frames creates a new writer for the same URL.
 - **Unverified: background progress during a retry.** The progress given to `BGContinuedProcessingTask`
-  falls back to 2% when a run is repeated. Whether iOS then treats the task as stalled and expires it, which
+  no longer falls back when a run is repeated (`9959980`), but it can stand still. Whether iOS then treats the task as stalled and expires it, which
   would cancel the conversion, needs a device with the app in the background.
 - **A longer sound in an AVI**: the length now follows the sound. The VLC path's picture track ends about a
   second before the sound does, and the player holds the last picture.
@@ -172,7 +185,7 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 
 **Code health**
 
-- `HomeViewModel.swift` is still about 6,800 lines. Splits so far were move-only (output presentation, save
+- `HomeViewModel.swift` is still about 7,600 lines, and growing. Splits so far were move-only (output presentation, save
   finalisation); more are needed before any lint rule on file length can be enabled.
 - SwiftFormat and SwiftLint are not introduced (`development.md` §8).
 
@@ -190,14 +203,13 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 
 ## 5. App Store assets
 
-None of this blocks a submission; it can be done at any time.
+None of this blocks a submission. The 1.1.17 iPhone and iPad sets were redone in the new design for all 18
+locales. Screenshots cannot be changed while a version is in review.
 
 - iPad **landscape** screenshots were not captured; the iPad sets hold six portrait images only.
-- **Next update: redo the iPhone Duo screenshots.** The Duo set exists only for en-US and ko, holds two
-  images (2007x2853 and 1398x2034) of the free-theme list screen, and has neither the cut editor nor the
-  Pro theme. `compose-appstore-screenshots.py` does not produce Duo sizes. Capture the cut editor and the
-  list on a Duo-size simulator and extend the composer for those sizes. The owner decided on 2026-11-23
-  that it covers **all 18 locales**, not just en-US and ko. Not possible while a version is in review.
+- **iPhone Duo set.** Redone in the new design for 1.1.17, still en-US and ko only, with two images of the
+  list screen (2007x2853 and 1398x2034). Still open: the cut editor, and the owner's 2026-11-23 decision to
+  cover **all 18 locales**. Not possible while a version is in review.
 - Header and search-result creative exists for five locales (en-US, ko, zh-Hans, zh-Hant, ja); the other
   thirteen fall back to en-US.
 - Only a few of the composed locales were checked by eye. Walk through ar-SA, hi and th in particular

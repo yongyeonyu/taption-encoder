@@ -87,20 +87,12 @@ xcodebuild archive \
 
 xcodebuild -exportArchive \
   -archivePath "$WORK/release/<version>/TaptionEncoder.xcarchive" \
-  -exportOptionsPlist ExportOptions.plist \
+  -exportOptionsPlist "$WORK/release/<version>/ExportOptions.plist" \
   -exportPath "$WORK/release/<version>/export" -allowProvisioningUpdates
 ```
 
-`ExportOptions.plist` is not in the repository. The one that works:
-
-```xml
-<key>method</key>                         <string>app-store-connect</string>
-<key>destination</key>                    <string>export</string>
-<key>signingStyle</key>                   <string>automatic</string>
-<key>teamID</key>                         <string>4FWG8XXYM7</string>
-<key>uploadSymbols</key>                  <true/>
-<key>manageAppVersionAndBuildNumber</key> <false/>
-```
+[`scripts/ExportOptions.plist`](../scripts/ExportOptions.plist) holds the settings that work. Its team id is
+the placeholder `__TEAM_ID__`; `release.sh` fills it in, so replace it by hand when exporting without the script.
 
 `manageAppVersionAndBuildNumber` must be **false**; with it true, Xcode may renumber the build and the
 archive you validated is no longer the build you shipped.
@@ -244,6 +236,8 @@ Display types in use, and what App Store Connect accepts:
    uploads the new set, then deletes the old. It deletes first when old plus new would exceed 10.
    `--remove-only` drops a display type; `--dry-run` validates sizes without touching the record.
    Its "replaced N old" line is unreliable (it said 0 even when the old set was swapped out).
+   If an upload stops partway (a busy Mac answered "fork: Resource temporarily unavailable" twice), run it
+   again with `--locale` for the locale it stopped in and those after it; the half-filled set is replaced.
    **Always count the set afterwards** (one API call per set): a stray duplicate `iphone-02.png` was found
    in the `id` locale once, and removing the duplicate deleted both copies, so the whole locale was
    composed and replaced again.
@@ -270,7 +264,8 @@ submitted, screenshots cannot be changed until the review ends.
 - On the iPad the cut editor is a centred sheet over the dimmed list, not full screen.
 - Simulator screenshots lag the last UI event by one step; wait, then capture with `xcrun simctl io <dev>
   screenshot`. The live AdMob test banner fills within about 3 seconds of launch; the composer pastes
-  the app's own unloaded "Advertisement" slot over it, taken from a frame grabbed right after launch.
+  the app's own unloaded "Advertisement" slot over it, taken from a frame grabbed right after launch. The first
+  frames can be the white launch screen: grab about 25 in a row and pick one.
 - `--taption-debug-pro` sets the cached unlock flag (`com.taption.encoder.lifetimeUnlock.cached`) in
   the app's preferences and it **persists**. To return to the ad-supported state, stop the app, set the
   key to `false` in the app container's `Library/Preferences/com.taption.encoder.plist` (edit it with
@@ -289,7 +284,9 @@ submitted, screenshots cannot be changed until the review ends.
   composer has no slot for `s4`; if the live test banner fills the player's top slot, paste the unloaded
   slot over it (box 141,24 to 1100,173, radius 22, fill 24,41,49) and redraw the status bar glyphs.
 - **Duo:** the device boots folded and `simctl` has no fold command, so pose changes go through the
-  Simulator app. `simctl io <dev> screenshot --display=3` is the inner panel (2007 × 2853) and
+  Simulator app (or the Claude Code simulator tool: `set_posture` open, then `rotate` left for portrait).
+  `--display` takes the number; a display UUID fails. After a new capture, re-measure the ad boxes in
+  `compose-appstore-duo.py`, and shoot with `--mask=black`. `simctl io <dev> screenshot --display=3` is the inner panel (2007 × 2853) and
   `--display=1` the outer (1398 × 2034); rotate the device to portrait first, or the capture comes out
   sideways. Without `--display`, `simctl` picks whichever panel it likes. The default mask policy writes
   rounded corners as alpha, which App Store Connect rejects. The unfolded canvas (2007 × 2853) is 6.9 %
@@ -323,8 +320,8 @@ PATCH /v1/reviewSubmissions/{id}       {submitted: true}      → WAITING_FOR_RE
 ```
 
 Reuse an open submission in `READY_FOR_REVIEW` or `IN_PROGRESS` instead of creating a second one.
-`releaseType` is `AFTER_APPROVAL`, so the version goes live on approval. Attach the in-app purchases to
-the same submission (§7). **Do not submit until the owner says so.** In 1.1.16 the owner submitted in the web
+`releaseType` is `AFTER_APPROVAL`, so the version goes live on approval. First-time in-app purchases go in
+the same submission (§7); the four current ones are approved and do not. **Do not submit until the owner says so.** In 1.1.16 and 1.1.17 the owner submitted in the web
 UI; adding the version there (§8) locks the screenshot order until the review ends.
 
 ## 10. The open-source distribution gate

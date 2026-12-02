@@ -5,8 +5,8 @@ allows it and through a software fallback (VLC / FFmpeg) when it does not, and k
 correctly sized and within the bitrate you asked for. Everything happens on the device. The Xcode project
 is `TaptionEncoder`; the bundle id is `com.taption.encoder`; the App Store name is **BOKKI Encoder**.
 
-The app is free, with ads and **Stars** (the in-app currency a conversion costs). Star packs of 10, 50 and
-100 and a one-time **Unlimited** purchase (no ads, no Stars, a gold theme) are sold in the app; the
+The app is free, with ads and **Stars** (the in-app currency a conversion costs). Star packs of 30, 120 and
+300 and a one-time **Unlimited** purchase (no ads, no Stars, a gold theme) are sold in the app; the
 products and their rules are in [`docs/release.md`](docs/release.md) §7.
 
 ## Quick start
@@ -36,6 +36,7 @@ Vendor/                         third-party binaries, frameworks and the open-so
 design/                         App Store assets and icon proposals (images only)
 docs/                           development, release, design system, roadmap
 scripts/                        verification and App Store pipelines
+DESIGN.md                       the Runway style reference the app's look borrows from
 ```
 
 ## Documentation
@@ -47,7 +48,8 @@ One home per topic; the other docs link to it rather than repeat it.
 | [`CLAUDE.md`](CLAUDE.md) | Working rules for AI coding sessions on the maintainer's Mac |
 | [`docs/development.md`](docs/development.md) | Build, test, simulators, push hook, working on `main`, review standard and checklist, CI and the runner |
 | [`docs/release.md`](docs/release.md) | Release runbook, in-app products, App Store screenshots and creative |
-| [`docs/design-system.md`](docs/design-system.md) | Colour, type, spacing, device matrix and usage rules |
+| [`docs/design-system.md`](docs/design-system.md) | Colour, type, spacing, device matrix and usage rules (the app's contract) |
+| [`DESIGN.md`](DESIGN.md) | Outside style reference (Runway). Mood only; where it disagrees, `docs/design-system.md` wins |
 | [`docs/roadmap.md`](docs/roadmap.md) | What is still open |
 | [`Vendor/OpenSourceCompliance/README.md`](Vendor/OpenSourceCompliance/README.md) | Open-source licence compliance and the distribution gate (with `LEGAL_REVIEW_PACKET.md`) |
 

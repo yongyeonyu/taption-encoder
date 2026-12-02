@@ -61,7 +61,7 @@ about 18 pt gutters. A 466 pt column would reflow every row for a screen used fo
 1. **Dark by construction.** The palette is a single teal-slate ramp; light mode is out of scope. The app
    is a video tool and the dark surface keeps attention on the footage.
 2. **Role names, never appearance names.** `elevatedSurface`, not `darkBlue2`.
-3. **One radius.** 8 pt carries 81 call sites; a second radius has to justify itself.
+3. **One radius.** 8 pt is the default (about 75 uses); a second radius has to justify itself.
 4. **Type scales, it does not truncate.** Dense layouts drop one Dynamic Type step
    (`TaptionType.header(compact:)`) instead of clipping.
 5. **Contrast is measured, not eyeballed.** Every text/background pair below has a computed WCAG ratio.
