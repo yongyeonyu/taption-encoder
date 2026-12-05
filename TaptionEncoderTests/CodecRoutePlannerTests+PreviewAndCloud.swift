@@ -99,6 +99,12 @@ extension CodecRoutePlannerTests {
             XCTAssertEqual(AppOrientationController.homeOrientations(for: .pad, size: size), .all, "\(size)")
         }
         XCTAssertEqual(AppOrientationController.homeOrientations(for: .pad), .all)
+        // Opening a preview must not narrow an iPad's orientations and turn an upside-down iPad around.
+        XCTAssertEqual(AppOrientationController.previewOrientations(for: .pad), .all)
+        XCTAssertEqual(
+            AppOrientationController.previewOrientations(for: .phone),
+            [.portrait, .landscapeLeft, .landscapeRight]
+        )
     }
 
     /// The folded Duo is a phone that is wider and shorter than any iPhone. It must scale down to

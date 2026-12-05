@@ -123,9 +123,15 @@ final class AppOrientationController {
             : .portrait
     }
 
+    /// Preview orientations for an idiom. A phone turns every way but upside down; an iPad (or a Mac
+    /// running the iPad app) keeps `.all`, so opening a preview never turns an upside-down iPad around.
+    static func previewOrientations(for userInterfaceIdiom: UIUserInterfaceIdiom) -> UIInterfaceOrientationMask {
+        userInterfaceIdiom == .pad ? .all : [.portrait, .landscapeLeft, .landscapeRight]
+    }
+
     func activatePreviewOrientations(requestGeometryUpdate: Bool = true) {
         apply(
-            [.portrait, .landscapeLeft, .landscapeRight],
+            Self.previewOrientations(for: UIDevice.current.userInterfaceIdiom),
             preview: true,
             requestGeometryUpdate: requestGeometryUpdate
         )
