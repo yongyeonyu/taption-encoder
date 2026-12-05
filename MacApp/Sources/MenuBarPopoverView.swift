@@ -32,7 +32,8 @@ struct MenuBarPopoverView: View {
             } else {
                 dropZone
                 if !model.items.isEmpty { queue }
-                Text("H.265 · Original quality · MP4 → Movies/BOKKI Encoder")
+                Text(model.outputFolderName.map { String(localized: "H.265 · Original quality · MP4 → \($0)") }
+                     ?? String(localized: "H.265 · Original quality · MP4 · choose a folder when you convert"))
                     .font(.caption)
                     .foregroundStyle(MacTheme.muted)
                     .lineLimit(1)
@@ -78,6 +79,7 @@ struct MenuBarPopoverView: View {
 
             Menu {
                 Button("Open Output Folder") { model.openOutputFolder() }
+                Button("Change Output Folder…") { model.chooseOutputFolder() }
                 Button("Restore Purchases") { Task { await model.restorePurchases() } }
                 Divider()
                 Button("Quit BOKKI Encoder") { NSApp.terminate(nil) }

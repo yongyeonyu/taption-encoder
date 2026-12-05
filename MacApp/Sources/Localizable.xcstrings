@@ -87,6 +87,46 @@
         }
       }
     },
+    "Change Output Folder…": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장 폴더 변경…"
+          }
+        }
+      }
+    },
+    "Choose": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택"
+          }
+        }
+      }
+    },
+    "Choose a folder for the converted videos first.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 변환한 영상을 저장할 폴더를 골라 주세요."
+          }
+        }
+      }
+    },
+    "Choose where BOKKI Encoder saves converted videos.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BOKKI Encoder가 변환한 영상을 저장할 폴더를 고르세요."
+          }
+        }
+      }
+    },
     "Clear Finished": {
       "localizations": {
         "ko": {
@@ -147,12 +187,22 @@
         }
       }
     },
-    "H.265 · Original quality · MP4 → Movies/BOKKI Encoder": {
+    "H.265 · Original quality · MP4 · choose a folder when you convert": {
       "localizations": {
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "H.265 · 원본 화질 · MP4 → 동영상/BOKKI Encoder"
+            "value": "H.265 · 원본 화질 · MP4 · 변환할 때 저장 폴더 선택"
+          }
+        }
+      }
+    },
+    "H.265 · Original quality · MP4 → %@": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "H.265 · 원본 화질 · MP4 → %@"
           }
         }
       }

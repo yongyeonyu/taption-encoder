@@ -51,11 +51,18 @@ final class MacEncoderModel {
         ))
     }
 
-    /// Converted files go to ~/Movies/BOKKI Encoder (the sandbox grants the Movies folder).
-    var outputFolderURL: URL {
-        let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser
-        return movies.appendingPathComponent("BOKKI Encoder", isDirectory: true)
+    /// The folder converted files are saved to. The sandbox cannot write to an arbitrary folder (not even ~/Movies on
+    /// this Mac, checked 2026-12-06), so the user picks one once; it is kept as a security-scoped bookmark.
+    private(set) var outputFolderURL: URL? = MacOutputFolder.restore()
+
+    var outputFolderName: String? { outputFolderURL?.lastPathComponent }
+
+    /// Asks for the output folder. Returns false when the user cancels.
+    @discardableResult
+    func chooseOutputFolder() -> Bool {
+        guard let url = MacOutputFolder.choose(current: outputFolderURL) else { return false }
+        outputFolderURL = url
+        return true
     }
 
     var waitingCount: Int { items.filter { $0.state == .waiting }.count }
@@ -96,6 +103,10 @@ final class MacEncoderModel {
 
     func startConverting() {
         guard !isConverting, waitingCount > 0 else { return }
+        if outputFolderURL == nil, !chooseOutputFolder() {
+            message = String(localized: "Choose a folder for the converted videos first.")
+            return
+        }
         if !isUnlimited, starBalance < waitingCount {
             message = String(localized: "Not enough Stars. One video uses one Star.")
             return
@@ -113,15 +124,6 @@ final class MacEncoderModel {
     }
 
     private func convertWaitingItems() async {
-        do {
-            try FileManager.default.createDirectory(at: outputFolderURL, withIntermediateDirectories: true)
-        } catch {
-            AppLogger.error("Mac output folder could not be created", category: .encoding,
-                            metadata: ["folder": outputFolderURL.path, "error": String(describing: error)])
-            #if DEBUG
-            print("BOKKI_ERROR output folder \(outputFolderURL.path): \(error)")
-            #endif
-        }
         while let index = items.firstIndex(where: { $0.state == .waiting }) {
             if Task.isCancelled { break }
             await convert(at: index)
@@ -154,7 +156,8 @@ final class MacEncoderModel {
                     self?.setProgress(progress.fractionCompleted, for: itemID)
                 }
             }
-            let destination = uniqueDestination(for: item.sourceURL)
+            guard let folder = outputFolderURL else { throw CocoaError(.fileNoSuchFile) }
+            let destination = uniqueDestination(for: item.sourceURL, in: folder)
             try FileManager.default.moveItem(at: result.temporaryOutputURL, to: destination)
             if let pending = result.pendingSaveState {
                 try? await pendingSaveStore.removePendingState(id: pending.id)
@@ -189,7 +192,7 @@ final class MacEncoderModel {
         items[index].state = state
     }
 
-    private func uniqueDestination(for sourceURL: URL) -> URL {
+    private func uniqueDestination(for sourceURL: URL, in outputFolderURL: URL) -> URL {
         let base = sourceURL.deletingPathExtension().lastPathComponent + "_BOKKI"
         var candidate = outputFolderURL.appendingPathComponent(base).appendingPathExtension("mp4")
         var counter = 2
@@ -239,12 +242,80 @@ final class MacEncoderModel {
     }
 
     func openOutputFolder() {
-        try? FileManager.default.createDirectory(at: outputFolderURL, withIntermediateDirectories: true)
+        guard let outputFolderURL else {
+            chooseOutputFolder()
+            return
+        }
         NSWorkspace.shared.open(outputFolderURL)
     }
 
     func reveal(_ url: URL) {
         NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+}
+
+/// The output folder the user picked, kept across launches as a security-scoped bookmark.
+enum MacOutputFolder {
+    static let bookmarkKey = "macOutputFolderBookmark"
+
+    /// Resolves the saved folder and starts accessing it for the rest of the app's life.
+    static func restore(defaults: UserDefaults = .standard) -> URL? {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        if let index = arguments.firstIndex(of: "--bokki-output-folder"), index + 1 < arguments.count {
+            return URL(fileURLWithPath: arguments[index + 1], isDirectory: true)
+        }
+        #endif
+        guard let data = defaults.data(forKey: bookmarkKey) else { return nil }
+        var isStale = false
+        do {
+            let url = try URL(resolvingBookmarkData: data, options: .withSecurityScope, relativeTo: nil,
+                              bookmarkDataIsStale: &isStale)
+            guard url.startAccessingSecurityScopedResource() else { return nil }
+            if isStale { save(url, defaults: defaults) }
+            return url
+        } catch {
+            AppLogger.warning("Mac output folder bookmark could not be resolved", category: .fileImport,
+                              metadata: ["error": error.localizedDescription])
+            defaults.removeObject(forKey: bookmarkKey)
+            return nil
+        }
+    }
+
+    @MainActor
+    static func choose(current: URL?, defaults: UserDefaults = .standard) -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = String(localized: "Choose")
+        panel.message = String(localized: "Choose where BOKKI Encoder saves converted videos.")
+        panel.directoryURL = current ?? realHomeDirectory().appendingPathComponent("Movies", isDirectory: true)
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        current?.stopAccessingSecurityScopedResource()
+        _ = url.startAccessingSecurityScopedResource()
+        save(url, defaults: defaults)
+        return url
+    }
+
+    private static func save(_ url: URL, defaults: UserDefaults) {
+        do {
+            let data = try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+            defaults.set(data, forKey: bookmarkKey)
+        } catch {
+            AppLogger.warning("Mac output folder bookmark could not be saved", category: .fileImport,
+                              metadata: ["error": error.localizedDescription])
+        }
+    }
+
+    /// The user's real home folder; in the sandbox `homeDirectoryForCurrentUser` is the container.
+    private static func realHomeDirectory() -> URL {
+        if let home = getpwuid(getuid())?.pointee.pw_dir {
+            return URL(fileURLWithPath: String(cString: home), isDirectory: true)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser
     }
 }
 
