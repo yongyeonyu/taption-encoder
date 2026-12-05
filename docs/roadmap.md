@@ -2,7 +2,7 @@
 
 Only unfinished work lives here. When something is done it is deleted from this file, and anything
 lasting goes into [`development.md`](development.md), [`release.md`](release.md) or
-[`design-system.md`](design-system.md). Last reviewed 2026-12-02. Version 1.1.17 (build 69)
+[`design-system.md`](design-system.md). Last reviewed 2026-12-05. Version 1.1.17 (build 69)
 was submitted by the owner on 2026-12-02 and is `WAITING_FOR_REVIEW`; it goes live by itself on approval.
 Version 1.1.16 (build 68) is on sale and the four in-app purchases are approved (all read from App Store
 Connect on 2026-12-02).
@@ -11,14 +11,13 @@ Connect on 2026-12-02).
 
 ## 1. After the 1.1.17 submission
 
-Build 69 is commit `13a71c6`. Later commits change screenshots, scripts and docs only, not the app.
+Build 69 is commit `13a71c6`. Commits up to `6b83a72` change screenshots, scripts and docs only; later ones change the app for the next version.
 
 | # | What | Notes |
 |---|---|---|
 | 1 | **Watch the review** | A rejection shows up as a state change plus a resolution-centre message (`release.md` §12). Screenshots are locked until the review ends |
-| 2 | **Device check of late sound on the clocked decode** (T1) | `d7e4dca` is in build 69, but this form was run only in the simulator. An earlier form was checked on an iPhone 11 Pro |
-| 3 | **Overnight self-review** of `612c571` to `d7e4dca` | `development.md` §4.2. An earlier review led to `9959980`; no overnight result is recorded for the final state |
-| 4 | **Paid Applications agreement** (owner) | Noted as active on 2026-11-18, while this file still listed the business registration review as pending on 2026-11-19. Neither has been re-checked: look under Business in App Store Connect |
+| 2 | **Overnight self-review** of `612c571` to `d7e4dca` | `development.md` §4.2. An earlier review led to `9959980`; no overnight result is recorded for the final state |
+| 3 | **Paid Applications agreement** (owner) | Noted as active on 2026-11-18, while this file still listed the business registration review as pending on 2026-11-19. Neither has been re-checked: look under Business in App Store Connect |
 
 ---
 
@@ -32,6 +31,9 @@ Confirmed on an iPhone 11 Pro (2026-11-29 to 12-02, generated or bundled files):
 sound fixes; and, at `9959980`, the clock-free decode of Theora, HuffYUV, VP9, VP8 and a tiny Theora file, all
 matching the clocked output, 2.6 to 54 times faster. Interlaced MPEG-2 fell back to the clocked decode as
 intended. At `84e7e92`, files whose sound or picture starts late took the clock-free path and were lined up.
+On 2026-12-05, with a Debug build of `6b83a72` plus the writer clean-up: generated VP8/Vorbis WebM with the sound 0.1 s
+and 0.5 s late (source 0.108 and 0.508 s, beep minus flash) came out 0.144 and 0.544 s on the clocked decode, so
+the late start is kept (it used to be pulled to 0), and 0.111 s on the clock-free decode.
 
 Still to check on a device (simulator and unit tests only so far):
 
@@ -122,6 +124,15 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   (simulator). Smaller gaps are ignored because an MP3 decoder dates its first output 52 ms late though the
   sound is not; telling the two apart would need the codec's decoder delay. The clocked change is not yet
   checked on a device in this form (an earlier form, timed from the first picture shown, was).
+- **The clocked decode is one frame early on a device** (iPhone 11 Pro, 2026-12-05). Both late-sound WebM files
+  came out with the sound 0.036 s later than in the source, and with 179 of 180 pictures, while the clock-free
+  output kept all 180 and the source's offset; the decode comparison test reports this as a picture difference.
+  Probably the first picture is lost. The simulator showed 0.002 s at `d7e4dca`. Not looked into.
+- **The clock-free decode refuses a source whose sound outlasts the picture** (iPhone 11 Pro, 2026-12-05). A 6 s
+  picture with sound to 6.5 s failed "Only 179 of about 195 frames were covered" and was converted at the clock
+  instead: correct, but at playback speed. 0.1 s of extra sound passed.
+- **MP3 in AVI on the FFmpeg path came out 0.033 s late** (iPhone 11 Pro, 2026-12-05, generated MPEG-4 Visual + MP3,
+  in sync in the source). The MP3 decoder's start delay is the likely cause; not looked into.
 - **Clock-free decode: not yet tried** on rotated, variable-frame-rate and 4K sources in the app. A crash
   inside libvlc cannot be caught by the fallback.
 - **The clock-free decode dropped the last frame once** (simulator, 2026-12-02, one run of nine on the
@@ -130,10 +141,6 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   `transcodeRetrying` in `SW_AV1HEVCCodecAlgorithm.swift` decides what is run again after a failed
   clock-free decode, no frames or a cut-short result; only the rate list and the error check it uses are tested. A test needs the single-run
   conversion to be injectable.
-- **VLC path writer is not cancelled on failure** (older than `636c6e1`). When `transcode` in the same file
-  throws, for a decoder or writer error, no frames, or Cancel, it does not call `writer.cancelWriting()`,
-  which `development.md` §4.4 requires. `EncoderService` still removes the output file. The retry after no
-  frames creates a new writer for the same URL.
 - **Unverified: background progress during a retry.** The progress given to `BGContinuedProcessingTask`
   no longer falls back when a run is repeated (`9959980`), but it can stand still. Whether iOS then treats the task as stalled and expires it, which
   would cancel the conversion, needs a device with the app in the background.
@@ -147,11 +154,6 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   only checked against the size of the whole file, picture included, so a header that overstates it in a file
   with video would raise the expected length and could reject a conversion that worked before. The unit
   test's truncated case has no picture data.
-- **The FFmpeg path's wait loops do not look at the writer** (older than `4473680`, which removed the earlier
-  note of it; found by reading). The loops waiting for an input to become ready in
-  `SW_AV1HEVCTranscodePipeline.swift` end on Cancel or a pending error only. If a writer that failed (a full
-  disk, an encoder error) never became ready again, the conversion would not end or show the error. The
-  hardware path checks `writer.status` in its loops.
 - **PCM and ALAC audio in MOV.** The catalog lists them as implemented, but the hardware HEVC path takes the
   sized writer only for AAC and otherwise falls back to `AVAssetExportSession`, which gets no PCM/ALAC
   settings. Output validation does not look at the audio codec. Confirm on a device what comes out, then
