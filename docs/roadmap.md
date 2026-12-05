@@ -34,6 +34,12 @@ intended. At `84e7e92`, files whose sound or picture starts late took the clock-
 On 2026-12-05, with a Debug build of `6b83a72` plus the writer clean-up: generated VP8/Vorbis WebM with the sound 0.1 s
 and 0.5 s late (source 0.108 and 0.508 s, beep minus flash) came out 0.144 and 0.544 s on the clocked decode, so
 the late start is kept (it used to be pulled to 0), and 0.111 s on the clock-free decode.
+Also on 2026-12-05 (same build, generated files; `6b83a72` app code, measurement-only test code not committed):
+the clock-free decode in the app kept every frame of a 4K 60 fps HuffYUV with sound (600/600, 29 s), a 4K 30 fps
+VP9/Opus (300/300) and a 1080p VFR VP8 (30, 60 and 12 fps sections, 318 frames, written as 592 frames at 60 fps
+with the pictures at the right times in all three sections), and matched the clocked output of a VP8 MKV with a
+90° display rotation (240/240, 2.4 to 2.9 times faster). Preview start-up and a retry in the background were
+measured the same day (section 3).
 
 Still to check on a device (simulator and unit tests only so far):
 
@@ -93,8 +99,10 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   channel layout (`HW_AppleHEVCCodecAlgorithm.swift`) and was not tested with multichannel audio.
 - **The clocked VLC decode cannot keep up with some sources that have sound.** Since `612c571` the clock-free
   decode runs first and is not tied to the playback clock, so this now matters only for files that fall back:
-  interlaced ones, and any the clock-free decode fails on. The measurements here predate it; the 4K files have
-  not been run again. The clocked decode takes pictures at playback speed, so a slow decode loses frames. A conversion whose picture ends more than 0.5 s or 5% early fails
+  interlaced ones, and any the clock-free decode fails on. Re-measured on the iPhone 11 Pro on 2026-12-05 with the
+  clocked decode forced: the 4K 60 fps HuffYUV with sound came out 7.0 and 5.7 of 10 s (about 420 and 340 of 600
+  frames), a 1080p VFR VP8 with sound 5.3 of 9.9 s, and a 4K 30 fps VP9 with sound 8.0 of 8.6 s once and complete
+  once; each short one was refused, none saved. The clocked decode takes pictures at playback speed, so a slow decode loses frames. A conversion whose picture ends more than 0.5 s or 5% early fails
   instead of being saved. A source without sound is then retried at 1x and 0.5x (iPhone 11 Pro, generated
   HuffYUV: 4K 30 fps came out complete at 1x, 4K 60 fps at 0.5x; one run each). A source with sound is not
   retried, because a slowed player stretches the output to about twice the length; a 4K 60 fps one kept 470
@@ -133,17 +141,26 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   instead: correct, but at playback speed. 0.1 s of extra sound passed.
 - **MP3 in AVI on the FFmpeg path came out 0.033 s late** (iPhone 11 Pro, 2026-12-05, generated MPEG-4 Visual + MP3,
   in sync in the source). The MP3 decoder's start delay is the likely cause; not looked into.
-- **Clock-free decode: not yet tried** on rotated, variable-frame-rate and 4K sources in the app. A crash
-  inside libvlc cannot be caught by the fallback.
+- **Clock-free decode is not always faster.** On the iPhone 11 Pro (2026-12-05) a 4K 30 fps VP9 with sound took
+  13 to 15 s clock-free against 11 s on the clocked decode, in the one run where the clocked decode kept up. It
+  kept every frame, so this is speed only. A crash inside libvlc still cannot be caught by the fallback.
+- **Rotation of a VLC-only file is lost** on both decodes, confirmed on the iPhone 11 Pro (2026-12-05): a VP8 MKV
+  with a 90° display matrix came out 1280x720 landscape with no rotation. See "Colour and rotation of VLC-only
+  files" above.
 - **The clock-free decode dropped the last frame once** (simulator, 2026-12-02, one run of nine on the
   sound-0.5-s-late sample: 153 of 154 frames). Not reproduced; watch for it.
 - **The VLC path's retry loop has no test** (self-review of `636c6e1`, 2026-11-29, no blocker found).
   `transcodeRetrying` in `SW_AV1HEVCCodecAlgorithm.swift` decides what is run again after a failed
   clock-free decode, no frames or a cut-short result; only the rate list and the error check it uses are tested. A test needs the single-run
   conversion to be injectable.
-- **Unverified: background progress during a retry.** The progress given to `BGContinuedProcessingTask`
-  no longer falls back when a run is repeated (`9959980`), but it can stand still. Whether iOS then treats the task as stalled and expires it, which
-  would cancel the conversion, needs a device with the app in the background.
+- **A clocked conversion fails when the app goes to the background** (iPhone 11 Pro, 2026-12-05, generated
+  20 s 4K interlaced MPEG-2 with no sound, started through the debug launch options, then Settings brought to the
+  front). iOS did not stop it: the plain background task expired after about 27 s (logged, ignored because the
+  continued-processing task was held), the continued-processing task was not expired and the conversion ran to its
+  end. But the clocked decode is throttled in the background: the 1x run came out 16.7 of 20 s, the 0.5x retry 11.6
+  of 20 s, and the job failed as cut short after 1 min 43 s. The same file in the foreground converted at 1x with
+  all 600 frames in 21.6 s. Only sources that fall back to the clocked decode (interlaced, or the clock-free
+  decode failed) are affected. Not decided: tell the user to keep the app open for these, or pause and resume.
 - **A longer sound in an AVI**: the length now follows the sound. The VLC path's picture track ends about a
   second before the sound does, and the player holds the last picture.
 - **A second sound track can reject a good AVI conversion** (self-review of `6720661`, 2026-11-30, found by
@@ -162,13 +179,19 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 - **The audio route planner ignores the container** for native transcodes (`AudioCodecRoutePlanner.swift`):
   AAC to PCM, A-law or μ-law in MP4 plans as native while the output catalog calls it command-plan only.
   Widen the per-container writable table first (A-law in MOV works today), then tighten the planner.
-- **Unverified:** the storage-space estimate is off.
-- **Performance candidate.** The hardware reader/writer polling loops (`Task.sleep` of 100–250 µs). Not
-  measured, because the machine was too loaded to give numbers.
+- **Storage-space estimate: not off in the cases measured** (iPhone 11 Pro, 2026-12-05, the app's default output
+  selection; the plan's estimate and the Home screen's are the same number). Against the real output: H.264 4K 60
+  fps -2%, a real 1080x1920 H.264 camera clip +1%, VP9 4K +2%, HuffYUV 4K +2%, VP8 MKV +3%, the VFR VP8 +11% (the
+  estimate counts the nominal 60 fps). Only the first is an underestimate. Real-camera HEVC and HDR sources were
+  not tried.
 
 **Preview and save** (T2)
 
-- Preview start-up delay needs an on-device measurement.
+- **Preview start-up** measured on the iPhone 11 Pro (2026-12-05, debug launch option that opens a file and its
+  preview, two runs each; all four went through the VLC player). From the preview opening to the first video
+  output: H.264 4K 60 fps 0.75 and 0.56 s, VP8 MKV 0.51 and 0.53 s, a real 1080x1920 H.264 clip 0.52 s, 4K
+  interlaced MPEG-2 0.46 s. A steady 0.33 to 0.34 s of it sits between the audio session being activated and the
+  media being configured, the first place to look if it should be faster.
 - **Open Saved Folder** opens the Files app through the undocumented `shareddocuments:` scheme (a `file:` URL
   of a folder was refused on the iPhone 11 Pro). Confirmed there once for a folder inside the app's
   Documents. In the simulator, opening it while the Files app was not running could show the last viewed

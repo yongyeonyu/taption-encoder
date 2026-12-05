@@ -108,6 +108,18 @@ T1 changes need a real-device check before release. What differs from the simula
 - `/tmp` on the device is not the app's sandbox temp; use `NSTemporaryDirectory()`.
 - `idevicescreenshot` and `devicectl` cannot take a screenshot here; render with `PhoneUIRenderTests`
   and copy the result off with `devicectl device copy from`.
+- Real app flows run without touching the phone through the Debug launch options: copy a file into
+  `Documents/test video/` (`devicectl device copy to --domain-type appDataContainer --domain-identifier
+  com.taption.encoder`), then `devicectl device process launch --terminate-existing --environment-variables
+  '{"TAPTION_PREVIEW_SAMPLE_NAME":"<file>", ...}' com.taption.encoder`. Add `TAPTION_AUTO_START_PIP=1` to open the
+  preview, or `TAPTION_AUTO_START_ENCODING=1` with `TAPTION_DEBUG_BENCHMARK_ALLOW_FREE_ENCODING=1` to convert.
+  Launching another app (`com.apple.Preferences`) sends this one to the background. Timings come from
+  `Library/Caches/TaptionEncoderLogs/taption-encoder.log`, copied off the same way.
+- Measured and left alone (iPhone 11 Pro, 2026-12-05): the hardware reader/writer wait loops in
+  `HW_AppleHEVCCodecAlgorithm.swift` (`Task.sleep` of 100/250 µs). A backoff capped at 2 ms cut the waits from
+  about 19,500 to 8,500 per 10 s 4K 60 fps H.264 conversion but not the time (14.4 s either way; a 44 s 1080p
+  clip 8.6 s either way). Process CPU time fell from 4.4 s to 2.6 to 3.8 s on the 4K clip and not at all on the
+  1080p one. Not worth a T1 change for now.
 
 ### Retired proof suites
 
