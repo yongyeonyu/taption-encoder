@@ -631,8 +631,8 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
         // one below that stops the decode contexts, so nothing appends while the writer is cancelled.
         var didFinishWriting = false
         defer {
-            if !didFinishWriting, writer.status == .writing {
-                writer.cancelWriting()
+            if !didFinishWriting {
+                writer.abandonUnfinishedOutput()
             }
         }
 

@@ -799,6 +799,14 @@ extension SW_AV1HEVCTranscoder {
             )
         }
         writer.startSession(atSourceTime: .zero)
+        // A throw from here on would leave the writer running on a half-written file. This defer runs after the
+        // one below that stops the player, so nothing appends while the writer is cancelled.
+        var didFinishWriting = false
+        defer {
+            if !didFinishWriting {
+                writer.abandonUnfinishedOutput()
+            }
+        }
 
         let context = SW_AV1FrameWriterContext(
             writer: writer,
@@ -1238,6 +1246,7 @@ extension SW_AV1HEVCTranscoder {
         try audioContext?.finishAudioInput()
         let finishStartedAt = Date()
         try await finishWriter(writer)
+        didFinishWriting = true
         let finishDuration = Date().timeIntervalSince(finishStartedAt)
         let videoMetrics = context.metricsSnapshot()
         let audioMetrics = audioContext?.metricsSnapshot()

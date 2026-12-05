@@ -152,6 +152,46 @@ final class EncodingPropertyTests: XCTestCase {
         XCTAssertNotNil(video.snapshotError(), "the picture is still waiting")
     }
 
+    /// A software conversion that throws after its writer started leaves no writer running and no half-written
+    /// file (`development.md` §4.4), while a finished output is never touched.
+    func testAnAbandonedWriterStopsAndLeavesNoHalfWrittenFile() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AbandonedWriter-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        func startedWriter(_ name: String) async throws -> AVAssetWriter {
+            // Plain PCM: no encoder to start, so the test stays quick under load.
+            let writer = try AVAssetWriter(outputURL: directory.appendingPathComponent(name), fileType: .mov)
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2,
+                AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
+                AVLinearPCMIsNonInterleaved: false
+            ])
+            writer.add(input)
+            XCTAssertTrue(writer.startWriting())
+            writer.startSession(atSourceTime: .zero)
+            for _ in 0..<200 where !input.isReadyForMoreMediaData {
+                try await Task.sleep(nanoseconds: 5_000_000)
+            }
+            XCTAssertTrue(input.append(try Self.silence(frames: 44_100, sampleRate: 44_100, channels: 2)))
+            return writer
+        }
+
+        let abandoned = try await startedWriter("abandoned.mov")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: abandoned.outputURL.path), "nothing was written yet")
+        abandoned.abandonUnfinishedOutput()
+        XCTAssertEqual(abandoned.status, .cancelled)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: abandoned.outputURL.path))
+
+        let finished = try await startedWriter("finished.mov")
+        await finished.finishWriting()
+        XCTAssertEqual(finished.status, .completed)
+        finished.abandonUnfinishedOutput()
+        XCTAssertEqual(finished.status, .completed)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: finished.outputURL.path), "a finished output was removed")
+    }
+
     // MARK: Frame timing
 
     func testFrameDurationStaysWithinTwoTenthsOfAPercentAndKeepsNTSCExact() {

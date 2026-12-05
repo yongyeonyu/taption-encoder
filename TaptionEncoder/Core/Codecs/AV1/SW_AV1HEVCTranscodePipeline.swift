@@ -18,6 +18,25 @@ extension AVAssetWriter {
             userInfo: [NSLocalizedDescriptionKey: "The video file writer stopped before the conversion finished."]
         )
     }
+
+    /// Stops a writer that a failed conversion leaves behind and removes the half-written file. A writer that
+    /// completed is left alone: its file is the conversion's output.
+    nonisolated func abandonUnfinishedOutput() {
+        guard status != .completed else { return }
+        if status == .writing {
+            cancelWriting()
+        }
+        guard FileManager.default.fileExists(atPath: outputURL.path) else { return }
+        do {
+            try FileManager.default.removeItem(at: outputURL)
+        } catch {
+            AppLogger.warning(
+                "A half-written conversion output could not be removed",
+                category: .encoding,
+                metadata: ["output": outputURL.lastPathComponent, "error": error.localizedDescription]
+            )
+        }
+    }
 }
 
 private final class SW_SendableSampleBufferBox: @unchecked Sendable {
