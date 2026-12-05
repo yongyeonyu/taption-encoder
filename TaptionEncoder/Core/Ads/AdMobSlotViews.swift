@@ -15,7 +15,7 @@ struct AdMobBannerSlotView: View {
     @AppStorage(UserDefaultsLifetimeUnlockStore.key) private var isLifetimeUnlocked = false
 
     var body: some View {
-        if isLifetimeUnlocked {
+        if isLifetimeUnlocked || !AdAvailability.isAllowed {
             EmptyView()
         } else {
             bannerSlot

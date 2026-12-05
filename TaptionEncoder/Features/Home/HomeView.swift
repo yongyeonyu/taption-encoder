@@ -265,7 +265,7 @@ struct HomeView: View {
             }
         }
         .multiFileEncodingDialog(viewModel: viewModel)
-        .starLimitedSelectionAlert(viewModel: viewModel)
+        .starLimitedSelectionAlert(viewModel: viewModel, onBuyStars: { activeMenuSheet = .store })
         .pendingSaveDestinationDialog(viewModel: viewModel)
         .savedFolderDialog(viewModel: viewModel)
         .sheet(isPresented: $isPhotoLibraryBrowserPresented, onDismiss: completePhotoLibraryBrowserDismissal) {
@@ -1701,7 +1701,7 @@ private extension View {
         }
     }
 
-    func starLimitedSelectionAlert(viewModel: HomeViewModel) -> some View {
+    func starLimitedSelectionAlert(viewModel: HomeViewModel, onBuyStars: @escaping () -> Void) -> some View {
         alert(
             viewModel.starLimitedSelectionPrompt?.title ?? "Not Enough Stars",
             isPresented: Binding(
@@ -1714,8 +1714,15 @@ private extension View {
             ),
             presenting: viewModel.starLimitedSelectionPrompt
         ) { prompt in
-            Button("Watch Ad (+1 Star)") {
-                viewModel.watchAdForStarLimitedSelection(prompt: prompt)
+            if prompt.offersAd {
+                Button("Watch Ad (+1 Star)") {
+                    viewModel.watchAdForStarLimitedSelection(prompt: prompt)
+                }
+            } else {
+                Button("Buy Stars") {
+                    viewModel.dismissStarLimitedSelectionPrompt()
+                    onBuyStars()
+                }
             }
             Button("Not Now", role: .cancel) {
                 viewModel.dismissStarLimitedSelectionPrompt()

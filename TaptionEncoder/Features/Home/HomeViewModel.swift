@@ -387,7 +387,7 @@ final class HomeViewModel: ObservableObject {
     }
 
     var canWatchAdForStar: Bool {
-        !state.isBusy && !isStartingEncoding && !isWatchingStarAd
+        AdAvailability.isAllowed && !state.isBusy && !isStartingEncoding && !isWatchingStarAd
     }
 
     func dismissBatteryEncodingAlert() {
@@ -1070,8 +1070,8 @@ final class HomeViewModel: ObservableObject {
     }
 
     private func refreshRewardedAdState(startPollingIfNeeded: Bool) async {
-        // Pro owners never see a Star ad, so don't load one or poll for it every second.
-        guard !LifetimeUnlock.isActive else {
+        // Pro owners and Macs never see a Star ad, so don't load one or poll for it every second.
+        guard !LifetimeUnlock.isActive, AdAvailability.isAllowed else {
             rewardedAdStatePollingTask?.cancel()
             rewardedAdStatePollingTask = nil
             rewardedAdPollingID = nil
@@ -3190,6 +3190,10 @@ final class HomeViewModel: ObservableObject {
             AppLogger.info("Watch ad ignored because the lifetime unlock is owned", category: .ads)
             return
         }
+        guard AdAvailability.isAllowed else {
+            AppLogger.info("Watch ad ignored because this device runs without ads", category: .ads)
+            return
+        }
         guard !state.isBusy, !isStartingEncoding else {
             AppLogger.info("Watch ad ignored because state is busy", category: .ads)
             return
@@ -3548,7 +3552,15 @@ final class HomeViewModel: ObservableObject {
         AppLogger.info("Ad offered for a video the Stars do not cover", category: .ads,
                        metadata: ["balance": "\(starWalletSnapshot.balance)"])
         starLimitedSelectionPrompt = StarLimitedSelectionPrompt(
-            url: url, fileName: url.lastPathComponent, balance: starWalletSnapshot.balance)
+            url: url, fileName: url.lastPathComponent, balance: starWalletSnapshot.balance,
+            offersAd: AdAvailability.isAllowed)
+    }
+
+    /// A Mac has no ads, so it only points at refreshing or buying Stars.
+    static var starReservationRecovery: String {
+        AdAvailability.isAllowed
+            ? String(localized: "Refresh Stars or watch an ad, then start again.")
+            : String(localized: "Refresh Stars or buy Stars, then start again.")
     }
 
     func dismissStarLimitedSelectionPrompt() {
@@ -5153,7 +5165,7 @@ final class HomeViewModel: ObservableObject {
     /// `prompt` waits for the ad to close, because an ad presented over the alert leaves it broken.
     /// It is dropped when the screen has moved on meanwhile.
     private func requestSessionEndAd(reason: SessionEndAdReason, thenOffer prompt: SavedFolderPrompt? = nil) {
-        guard !LifetimeUnlock.isActive else {
+        guard !LifetimeUnlock.isActive, AdAvailability.isAllowed else {
             if let prompt { savedFolderPrompt = prompt }
             return
         }
@@ -6002,7 +6014,7 @@ final class HomeViewModel: ObservableObject {
             state = .failed(HomeErrorPresenter.error(
                 title: String(localized: "Star error"),
                 summary: String(localized: "The app could not reserve a Star before encoding."),
-                recovery: String(localized: "Refresh Stars or watch an ad, then start again."),
+                recovery: Self.starReservationRecovery,
                 error: error
             ))
         } catch {
@@ -6018,7 +6030,7 @@ final class HomeViewModel: ObservableObject {
             state = .failed(HomeErrorPresenter.error(
                 title: String(localized: "Star error"),
                 summary: String(localized: "The app could not reserve a Star before encoding."),
-                recovery: String(localized: "Refresh Stars or watch an ad, then start again."),
+                recovery: Self.starReservationRecovery,
                 error: error
             ))
         }

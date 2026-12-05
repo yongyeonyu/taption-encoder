@@ -1,5 +1,25 @@
 import Foundation
 
+/// Ads run on iPhone and iPad only. On a Mac (the iPad app, "Designed for iPad") the app is paid
+/// only: no banners, no full-screen ads and no ad for a Star. Stars come from purchases after the
+/// free ones, and every free feature stays as on iPhone.
+enum AdAvailability {
+    static var isAllowed: Bool {
+        isAllowed(isiOSAppOnMac: ProcessInfo.processInfo.isiOSAppOnMac,
+                  arguments: ProcessInfo.processInfo.arguments)
+    }
+
+    /// Debug builds launched with `--taption-no-ads` behave as on a Mac, so the paid-only screens
+    /// can be checked on a simulator.
+    static func isAllowed(isiOSAppOnMac: Bool, arguments: [String]) -> Bool {
+        if isiOSAppOnMac { return false }
+        #if DEBUG
+        if arguments.contains("--taption-no-ads") { return false }
+        #endif
+        return true
+    }
+}
+
 enum AdGateDecision: String, Equatable {
     case allowed
     case unavailable
@@ -28,7 +48,7 @@ struct AdMobRewardedSaveAdGate: AdGate {
     }
 
     func requestSaveAuthorization(for state: TaptionPendingSaveState) async throws -> AdGateDecision {
-        guard !LifetimeUnlock.isActive else {
+        guard !LifetimeUnlock.isActive, AdAvailability.isAllowed else {
             return .allowed
         }
         guard state.requiresRewardedAd else {

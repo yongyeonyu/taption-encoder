@@ -1242,6 +1242,23 @@
         }
       }
     },
+    "Buy Stars": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buy Stars"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "별 구매"
+          }
+        }
+      }
+    },
     "C%lld": {
       "extractionState": "manual",
       "localizations": {
@@ -4965,6 +4982,23 @@
         }
       }
     },
+    "Refresh Stars or buy Stars, then start again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh Stars or buy Stars, then start again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "별을 새로고침하거나 별을 구매한 뒤 다시 시작하세요."
+          }
+        }
+      }
+    },
     "Refresh Stars or watch an ad, then start again.": {
       "extractionState": "manual",
       "localizations": {
@@ -7443,6 +7477,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 영상을 저장하는 중입니다."
+          }
+        }
+      }
+    },
+    "You have %@, so \"%@\" cannot be included yet. Buy Stars to add it?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have %@, so \"%@\" cannot be included yet. Buy Stars to add it?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@가 있어 \"%@\"을(를) 아직 포함할 수 없습니다. 별을 구매해 추가할까요?"
           }
         }
       }

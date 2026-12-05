@@ -141,6 +141,31 @@ extension CodecRoutePlannerTests {
         XCTAssertFalse(adUnitIDs.contains { $0.hasPrefix(AdMobRuntimeConfiguration.googleDemoAdUnitPrefix) })
     }
 
+    /// A Mac (the iPad app, "Designed for iPad") is paid only: no ads, and the not-enough-Stars
+    /// prompt and the Star error point at buying Stars instead of an ad.
+    func testAMacRunsWithoutAdsAndOffersTheStoreInsteadOfAnAd() {
+        XCTAssertTrue(AdAvailability.isAllowed(isiOSAppOnMac: false, arguments: []))
+        XCTAssertFalse(AdAvailability.isAllowed(isiOSAppOnMac: true, arguments: []))
+        #if DEBUG
+        XCTAssertFalse(AdAvailability.isAllowed(isiOSAppOnMac: false, arguments: ["--taption-no-ads"]))
+        #endif
+
+        let url = URL(fileURLWithPath: "/tmp/clip.mov")
+        let adPrompt = StarLimitedSelectionPrompt(url: url, fileName: "clip.mov", balance: 0)
+        XCTAssertTrue(adPrompt.offersAd)
+        let macPrompt = StarLimitedSelectionPrompt(url: url, fileName: "clip.mov", balance: 0, offersAd: false)
+        XCTAssertNotEqual(adPrompt.message, macPrompt.message)
+        XCTAssertTrue(macPrompt.message.contains("clip.mov"))
+        XCTAssertFalse(macPrompt.message.localizedCaseInsensitiveContains(" ad "))
+
+        // The test host is an iPhone simulator, so the real switch keeps ads on.
+        XCTAssertTrue(AdAvailability.isAllowed)
+        XCTAssertEqual(
+            HomeViewModel.starReservationRecovery,
+            String(localized: "Refresh Stars or watch an ad, then start again.")
+        )
+    }
+
     func testAdPlacementPolicyDecodesRuntimeSwitchesAndFrequencyCaps() throws {
         let json = """
         {

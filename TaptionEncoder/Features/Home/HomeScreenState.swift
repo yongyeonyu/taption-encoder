@@ -1208,6 +1208,8 @@ struct StarLimitedSelectionPrompt: Identifiable, Equatable {
     var url: URL
     var fileName: String
     var balance: Int
+    /// False on a Mac, which has no ads: the prompt then offers the store instead.
+    var offersAd: Bool = true
 
     var title: String {
         String(localized: "Not Enough Stars")
@@ -1215,7 +1217,10 @@ struct StarLimitedSelectionPrompt: Identifiable, Equatable {
 
     var message: String {
         let stars = balance == 1 ? String(localized: "1 Star") : String(localized: "\(balance) Stars")
-        return String(localized: "You have \(stars), so \"\(fileName)\" cannot be included yet. Watch a short ad to earn 1 Star and add it?")
+        if offersAd {
+            return String(localized: "You have \(stars), so \"\(fileName)\" cannot be included yet. Watch a short ad to earn 1 Star and add it?")
+        }
+        return String(localized: "You have \(stars), so \"\(fileName)\" cannot be included yet. Buy Stars to add it?")
     }
 }
 

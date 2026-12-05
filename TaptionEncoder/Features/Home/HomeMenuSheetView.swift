@@ -75,7 +75,8 @@ struct HomeMenuSheetView: View {
                 service: purchaseService,
                 isFirstStarPurchase: isFirstStarPurchase,
                 showsPromotionHeader: true,
-                onWatchAd: onWatchAd,
+                // A Mac has no ads, so its promotion is the store alone.
+                onWatchAd: AdAvailability.isAllowed ? onWatchAd : nil,
                 onWalletChanged: onWalletChanged
             )
         case .help:

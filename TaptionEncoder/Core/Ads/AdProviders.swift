@@ -504,6 +504,10 @@ enum AdMobBootstrapper {
     private static var activeStoreSuppressionCount = 0
 
     static func start() {
+        guard AdAvailability.isAllowed else {
+            AppLogger.info("AdMob bootstrap skipped because this device runs without ads", category: .ads)
+            return
+        }
         #if canImport(GoogleMobileAds)
         AppLogger.info("AdMob bootstrap started", category: .ads)
         #else
@@ -607,6 +611,7 @@ enum AdMobBootstrapper {
 
     @MainActor
     static func shouldSkipNonBannerAdRequest(placement: String, action: String) -> Bool {
+        if !AdAvailability.isAllowed { return true }
         if LifetimeUnlock.isActive {
             AppLogger.info(
                 "Non-banner ad request skipped because the lifetime unlock is owned",
@@ -679,7 +684,7 @@ enum AdMobBootstrapper {
     #if canImport(GoogleMobileAds)
     @MainActor
     static func ensureReadyForAds(timeoutSeconds: TimeInterval = 6.0) async -> Bool {
-        if LifetimeUnlock.isActive { return false }
+        if LifetimeUnlock.isActive || !AdAvailability.isAllowed { return false }
         #if DEBUG
         if isLocalCaptureAdRequestPaused { return false }
         #endif
