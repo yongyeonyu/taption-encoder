@@ -143,6 +143,7 @@ extension CodecRoutePlannerTests {
 
     /// A Mac (the iPad app, "Designed for iPad") is paid only: no ads, and the not-enough-Stars
     /// prompt and the Star error point at buying Stars instead of an ad.
+    @MainActor
     func testAMacRunsWithoutAdsAndOffersTheStoreInsteadOfAnAd() {
         XCTAssertTrue(AdAvailability.isAllowed(isiOSAppOnMac: false, arguments: []))
         XCTAssertFalse(AdAvailability.isAllowed(isiOSAppOnMac: true, arguments: []))
