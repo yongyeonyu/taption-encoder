@@ -1,0 +1,312 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%lld": {
+      "shouldTranslate": false
+    },
+    "%lld Stars": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "별 %lld개"
+          }
+        }
+      }
+    },
+    "%lld Stars added.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "별 %lld개를 받았습니다."
+          }
+        }
+      }
+    },
+    "BOKKI Encoder": {
+      "shouldTranslate": false
+    },
+    "Back": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "뒤로"
+          }
+        }
+      }
+    },
+    "Buy": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구매"
+          }
+        }
+      }
+    },
+    "Buy Stars": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "별 구매"
+          }
+        }
+      }
+    },
+    "Buy Stars. Balance %lld": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "별 구매. 잔액 %lld개"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "취소"
+          }
+        }
+      }
+    },
+    "Cancelled. The Star was returned.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "취소했습니다. 별은 돌려드렸습니다."
+          }
+        }
+      }
+    },
+    "Clear Finished": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝난 항목 지우기"
+          }
+        }
+      }
+    },
+    "Convert": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변환 시작"
+          }
+        }
+      }
+    },
+    "Convert %lld": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개 변환"
+          }
+        }
+      }
+    },
+    "Could not convert this video. The Star was returned.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 영상은 변환하지 못했습니다. 별은 돌려드렸습니다."
+          }
+        }
+      }
+    },
+    "Drop videos here, or click to choose": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "영상을 여기로 끌어다 놓거나 눌러서 고르세요"
+          }
+        }
+      }
+    },
+    "Failed": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실패"
+          }
+        }
+      }
+    },
+    "H.265 · Original quality · MP4 → Movies/BOKKI Encoder": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "H.265 · 원본 화질 · MP4 → 동영상/BOKKI Encoder"
+          }
+        }
+      }
+    },
+    "Menu": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메뉴"
+          }
+        }
+      }
+    },
+    "Not enough Stars. One video uses one Star.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "별이 모자랍니다. 영상 1개에 별 1개가 듭니다."
+          }
+        }
+      }
+    },
+    "One Star converts one video.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "별 1개로 영상 1개를 변환합니다."
+          }
+        }
+      }
+    },
+    "Only %@ of %@ seconds of video were converted, so the file was not saved. Convert it again. If it keeps failing, this device cannot convert this video completely yet.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "영상 %2$@초 중 %1$@초만 변환되어 파일을 저장하지 않았습니다. 다시 변환해 보세요. 계속 실패하면 이 기기에서는 아직 이 영상을 끝까지 변환할 수 없습니다."
+          }
+        }
+      }
+    },
+    "Open Output Folder": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장 폴더 열기"
+          }
+        }
+      }
+    },
+    "Output Folder": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장 폴더"
+          }
+        }
+      }
+    },
+    "Purchases restored.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구매를 복원했습니다."
+          }
+        }
+      }
+    },
+    "Quit BOKKI Encoder": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BOKKI Encoder 종료"
+          }
+        }
+      }
+    },
+    "Restore Purchases": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구매 복원"
+          }
+        }
+      }
+    },
+    "Show": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보기"
+          }
+        }
+      }
+    },
+    "The purchase is waiting for approval.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구매 승인을 기다리고 있습니다."
+          }
+        }
+      }
+    },
+    "Unlimited Stars": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "별 무제한"
+          }
+        }
+      }
+    },
+    "Unlimited is on.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "무제한이 켜졌습니다."
+          }
+        }
+      }
+    },
+    "Unlimited · pay once": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "무제한 · 한 번만 결제"
+          }
+        }
+      }
+    },
+    "Waiting": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대기"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

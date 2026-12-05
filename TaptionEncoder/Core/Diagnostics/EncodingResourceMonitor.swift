@@ -453,8 +453,13 @@ final class SystemEncodingResourceMonitor: EncodingResourceMonitoring {
     }
 
     private static func availableMemoryBytes() -> UInt64? {
+        #if os(iOS)
         let available = os_proc_available_memory()
         return available > 0 ? UInt64(available) : nil
+        #else
+        // macOS has no per-process memory limit to report; the native Mac app logs nil here.
+        return nil
+        #endif
     }
 
     private static func unsignedTick(_ tick: integer_t) -> UInt64 {

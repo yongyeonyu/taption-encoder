@@ -284,8 +284,11 @@ struct PostHogAnalyticsSink: ProductAnalyticsSink {
         // event that would still be produced is dropped before it is queued.
         config.captureScreenViews = false
         config.captureApplicationLifecycleEvents = false
+        #if os(iOS)
+        // iOS-only switches in the PostHog SDK; the native Mac app has neither feature.
         config.captureElementInteractions = false
         config.sessionReplay = false
+        #endif
         config.preloadFeatureFlags = false
         config.errorTrackingConfig.autoCapture = false
         config.personProfiles = .never
