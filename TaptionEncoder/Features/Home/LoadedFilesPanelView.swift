@@ -1808,7 +1808,8 @@ enum QueueVideoThumbnailRenderer {
             height: max(pixelSize.height.rounded(), 27)
         )
         let format = UIGraphicsImageRendererFormat()
-        format.scale = UIScreen.main.scale
+        // `pixelSize` is in pixels, like the decoded thumbnails this stands in for, so one point is one pixel.
+        format.scale = 1
         return UIGraphicsImageRenderer(size: size, format: format).image { rendererContext in
             let bounds = CGRect(origin: .zero, size: size)
             UIColor(red: 0.12, green: 0.14, blue: 0.18, alpha: 1).setFill()
