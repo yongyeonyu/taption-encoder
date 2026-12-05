@@ -628,9 +628,19 @@ extension SW_AV1HEVCTranscoder {
         var canRetryWithoutFrames = true
         var usesClockFreeDecode = SW_ClockFreeDecode.isEnabled
         let progressAcrossAttempts = SW_ProgressAcrossAttempts()
+        var keepOpenNoticeBegun = false
+        defer {
+            if keepOpenNoticeBegun {
+                PlaybackClockKeepOpenNotice.end()
+            }
+        }
 
         while true {
             let attemptStartedAt = Date()
+            if !usesClockFreeDecode, !keepOpenNoticeBegun {
+                PlaybackClockKeepOpenNotice.begin()
+                keepOpenNoticeBegun = true
+            }
             do {
                 return try await transcode(
                     sourceURL: sourceURL,
@@ -1339,7 +1349,11 @@ extension SW_AV1HEVCTranscoder {
             domain: "TaptionEncoder",
             code: -120,
             userInfo: [
-                NSLocalizedDescriptionKey: String(localized: "Only \(written) of \(expected) seconds of video were converted, so the file was not saved. Convert it again. If it keeps failing, this device cannot convert this video completely yet.")
+                NSLocalizedDescriptionKey: PlaybackClockKeepOpenNotice.cutShortMessage(
+                    written: written,
+                    expected: expected,
+                    inBackground: PlaybackClockKeepOpenNotice.isActive && PlaybackClockKeepOpenNotice.wentToBackground
+                )
             ]
         )
     }

@@ -4166,6 +4166,40 @@
         }
       }
     },
+    "Only %@ of %@ seconds of video were converted while the app was in the background, so the file was not saved. This video converts completely only while the app stays open: convert it again and keep the app open until it finishes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only %1$@ of %2$@ seconds of video were converted while the app was in the background, so the file was not saved. This video converts completely only while the app stays open: convert it again and keep the app open until it finishes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앱이 백그라운드에 있는 동안 영상 %2$@초 중 %1$@초만 변환되어 저장하지 않았습니다. 이 영상은 앱을 켜 둔 상태에서만 끝까지 변환됩니다. 다시 변환하고 끝날 때까지 앱을 열어 두세요."
+          }
+        }
+      }
+    },
+    "Open BOKKI Encoder again: this video converts completely only while the app stays open.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open BOKKI Encoder again: this video converts completely only while the app stays open."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BOKKI Encoder로 돌아와 주세요. 이 영상은 앱을 켜 둔 상태에서만 끝까지 변환됩니다."
+          }
+        }
+      }
+    },
     "Only %@ of %@ seconds of video were converted, so the file was not saved. Convert it again. If it keeps failing, this device cannot convert this video completely yet.": {
       "extractionState": "manual",
       "localizations": {

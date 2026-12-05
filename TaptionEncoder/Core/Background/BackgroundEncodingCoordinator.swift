@@ -4,6 +4,86 @@ import UIKit
 
 protocol BackgroundEncodingCoordinating: TaptionBackgroundEncodingCoordinating {}
 
+/// Asks the user to keep the app open while a conversion runs on libvlc's clocked decode.
+///
+/// That decode takes its pictures at playback speed, and iOS slows it in the background. On an iPhone 11 Pro
+/// (2026-12-05) a 20 s interlaced 4K MPEG-2 came out 16.7 s at 1x and 11.6 s at 0.5x once the app was sent to the
+/// background, and was refused as cut short, while the same file kept all 600 frames in the foreground. iOS did not
+/// stop the work, so the only help is telling the user, and only for these conversions: the clock-free decode and the
+/// hardware paths are not tied to playback speed.
+enum PlaybackClockKeepOpenNotice {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var activeRuns = 0
+    nonisolated(unsafe) private static var appIsInBackground = false
+    nonisolated(unsafe) private static var wentToBackgroundStorage = false
+
+    private static let observers: [NSObjectProtocol] = [
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
+        ) { _ in PlaybackClockKeepOpenNotice.appMoved(toBackground: true) },
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil
+        ) { _ in PlaybackClockKeepOpenNotice.appMoved(toBackground: false) }
+    ]
+
+    /// Starts watching the app's state. Called at launch so a conversion started later knows where the app is.
+    static func startObserving() {
+        _ = observers
+    }
+
+    static func appMoved(toBackground: Bool) {
+        lock.lock()
+        appIsInBackground = toBackground
+        if toBackground, activeRuns > 0 {
+            wentToBackgroundStorage = true
+        }
+        lock.unlock()
+    }
+
+    /// Marks the start of a conversion on the clocked decode; pair it with `end()`.
+    static func begin() {
+        startObserving()
+        lock.lock()
+        if activeRuns == 0 {
+            wentToBackgroundStorage = appIsInBackground
+        }
+        activeRuns += 1
+        lock.unlock()
+    }
+
+    static func end() {
+        lock.lock()
+        activeRuns = max(0, activeRuns - 1)
+        lock.unlock()
+    }
+
+    /// True while a conversion is on the clocked decode.
+    static var isActive: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return activeRuns > 0
+    }
+
+    /// True when the app was in the background at some point of the current clocked conversion.
+    static var wentToBackground: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return wentToBackgroundStorage
+    }
+
+    /// The line the system shows for the continued-processing task while the app is away.
+    static var backgroundSubtitle: String {
+        String(localized: "Open BOKKI Encoder again: this video converts completely only while the app stays open.")
+    }
+
+    /// The error text for a picture that came out cut short.
+    static func cutShortMessage(written: String, expected: String, inBackground: Bool) -> String {
+        inBackground
+            ? String(localized: "Only \(written) of \(expected) seconds of video were converted while the app was in the background, so the file was not saved. This video converts completely only while the app stays open: convert it again and keep the app open until it finishes.")
+            : String(localized: "Only \(written) of \(expected) seconds of video were converted, so the file was not saved. Convert it again. If it keeps failing, this device cannot convert this video completely yet.")
+    }
+}
+
 /// The lease decisions that do not need a device, kept apart so they can be unit tested.
 enum BackgroundEncodingLeasePolicy {
     /// With `.queue` the system can launch a continued-processing task after its plan already
@@ -44,6 +124,7 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
     /// Call from `application(_:didFinishLaunchingWithOptions:)`, unconditionally.
     @MainActor
     static func registerLaunchHandler() {
+        PlaybackClockKeepOpenNotice.startObserving()
         guard #available(iOS 26.0, *), !didRegisterLaunchHandler else { return }
         let didRegister = BGTaskScheduler.shared.register(
             forTaskWithIdentifier: continuedTaskIdentifier,
@@ -145,7 +226,10 @@ final class UIApplicationBackgroundEncodingCoordinator: BackgroundEncodingCoordi
             return
         }
 
-        task.updateTitle(snapshot.title, subtitle: snapshot.subtitle)
+        let subtitle = PlaybackClockKeepOpenNotice.isActive
+            ? PlaybackClockKeepOpenNotice.backgroundSubtitle
+            : snapshot.subtitle
+        task.updateTitle(snapshot.title, subtitle: subtitle)
         task.progress.totalUnitCount = 1000
         task.progress.completedUnitCount = Int64((snapshot.fractionCompleted * 1000).rounded())
     }

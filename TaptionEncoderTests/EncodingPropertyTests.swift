@@ -375,6 +375,42 @@ final class EncodingPropertyTests: XCTestCase {
         XCTAssertEqual(SW_ClockFreeDecode.defaultColorConversion(height: 720).usesBT709, true)
     }
 
+    /// A clocked conversion that spends any time in the background is told to keep the app open, and only that one:
+    /// a run kept in the foreground keeps the old message, and the notice ends with the last run.
+    func testOnlyAClockedRunThatWentToTheBackgroundAsksToKeepTheAppOpen() {
+        PlaybackClockKeepOpenNotice.appMoved(toBackground: false)
+        XCTAssertFalse(PlaybackClockKeepOpenNotice.isActive)
+
+        PlaybackClockKeepOpenNotice.begin()
+        XCTAssertTrue(PlaybackClockKeepOpenNotice.isActive)
+        XCTAssertFalse(PlaybackClockKeepOpenNotice.wentToBackground)
+        PlaybackClockKeepOpenNotice.appMoved(toBackground: true)
+        PlaybackClockKeepOpenNotice.appMoved(toBackground: false)
+        XCTAssertTrue(PlaybackClockKeepOpenNotice.wentToBackground, "coming back does not undo the slowed run")
+        PlaybackClockKeepOpenNotice.end()
+        XCTAssertFalse(PlaybackClockKeepOpenNotice.isActive)
+
+        PlaybackClockKeepOpenNotice.begin()
+        XCTAssertFalse(PlaybackClockKeepOpenNotice.wentToBackground, "a new run starts clean")
+        PlaybackClockKeepOpenNotice.end()
+
+        PlaybackClockKeepOpenNotice.appMoved(toBackground: true)
+        PlaybackClockKeepOpenNotice.begin()
+        XCTAssertTrue(PlaybackClockKeepOpenNotice.wentToBackground, "a run started in the background")
+        PlaybackClockKeepOpenNotice.end()
+        PlaybackClockKeepOpenNotice.end()
+        XCTAssertFalse(PlaybackClockKeepOpenNotice.isActive, "an extra end does not go below zero")
+        PlaybackClockKeepOpenNotice.appMoved(toBackground: false)
+
+        let foreground = PlaybackClockKeepOpenNotice.cutShortMessage(written: "16.7", expected: "20.0", inBackground: false)
+        let background = PlaybackClockKeepOpenNotice.cutShortMessage(written: "16.7", expected: "20.0", inBackground: true)
+        XCTAssertNotEqual(foreground, background)
+        for message in [foreground, background] {
+            XCTAssertTrue(message.contains("16.7") && message.contains("20.0"), message)
+        }
+        XCTAssertFalse(PlaybackClockKeepOpenNotice.backgroundSubtitle.isEmpty)
+    }
+
     /// A full disk fails the clocked decode just the same, so it ends the conversion instead of starting it again.
     func testRunningOutOfStorageIsNotRetriedAtTheClock() {
         let full: [NSError] = [
