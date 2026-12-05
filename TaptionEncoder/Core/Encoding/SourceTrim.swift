@@ -428,6 +428,9 @@ struct AVFoundationSourceTrimExporter: TaptionSourceTrimExporting {
         try Task.checkCancellation()
         if reader.status == .failed || writer.status == .failed {
             let reason = reader.error ?? writer.error
+            // A failed reader leaves the writer running; stop it before the caller removes the file.
+            reader.cancelReading()
+            writer.abandonUnfinishedOutput()
             throw TaptionVideoCoreError.exportFailed("The kept parts could not be joined: \(reason?.localizedDescription ?? "unknown error")")
         }
         await writer.finishWriting()

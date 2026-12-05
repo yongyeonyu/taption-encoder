@@ -490,7 +490,8 @@ enum HW_AppleHEVCCodecAlgorithm {
         }
         writer.startSession(atSourceTime: timeRange.start)
         guard reader.startReading() else {
-            writer.cancelWriting()
+            // The writer has already created the output file; remove it with the writer.
+            writer.abandonUnfinishedOutput()
             throw reader.error ?? TaptionVideoCoreError.exportFailed("Apple native fast-path reader could not start.")
         }
 
@@ -1225,7 +1226,7 @@ enum HW_AppleHEVCCodecAlgorithm {
         writer.startSession(atSourceTime: .zero)
         if let reader,
            !reader.startReading() {
-            writer.cancelWriting()
+            writer.abandonUnfinishedOutput()
             throw reader.error ?? TaptionVideoCoreError.exportFailed("The Apple native still-image decoder could not start.")
         }
 
