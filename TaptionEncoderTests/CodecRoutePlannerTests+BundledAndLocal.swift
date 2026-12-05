@@ -568,15 +568,19 @@ extension CodecRoutePlannerTests {
         // HuffYUV and VP8 go through the `copy` packetizer, which keeps the last picture back.
         var sources = ["Theora.ogv", "HuffYUV.avi", "VP8.webm"]
             .map { bundledTestVideosURL().appendingPathComponent($0) }
-        // More files, for measuring: TEST_RUNNER_TAPTION_CLOCK_FREE_SAMPLES=<folder>. On a device, where the
-        // app's folder is not known beforehand, a relative folder is looked for in the app's Documents.
-        if let folder = ProcessInfo.processInfo.environment["TAPTION_CLOCK_FREE_SAMPLES"] {
-            let folderURL = folder.hasPrefix("/")
+        // More files, for measuring: TEST_RUNNER_TAPTION_CLOCK_FREE_SAMPLES=<folder>, and
+        // TEST_RUNNER_TAPTION_CLOCK_FREE_KEEP=<folder> to keep both outputs. On a device, where the app's folder is
+        // not known beforehand, a relative folder is looked for in the app's Documents.
+        func folderURL(_ folder: String) -> URL {
+            folder.hasPrefix("/")
                 ? URL(fileURLWithPath: folder)
                 : FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                     .appendingPathComponent(folder, isDirectory: true)
+        }
+        if let folder = ProcessInfo.processInfo.environment["TAPTION_CLOCK_FREE_SAMPLES"] {
+            let samplesURL = folderURL(folder)
             let extra = try FileManager.default.contentsOfDirectory(
-                at: folderURL, includingPropertiesForKeys: nil
+                at: samplesURL, includingPropertiesForKeys: nil
             )
             sources = extra.sorted { $0.lastPathComponent < $1.lastPathComponent }
         } else if !sources.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) {
@@ -590,7 +594,7 @@ extension CodecRoutePlannerTests {
             XCTAssertTrue(FileManager.default.fileExists(atPath: source.path), name)
             let fast = try await convertForDecodeComparison(sourceURL: source, clockFree: true)
             if let keep = ProcessInfo.processInfo.environment["TAPTION_CLOCK_FREE_KEEP"] {
-                let kept = URL(fileURLWithPath: keep).appendingPathComponent("\(name).fast.mov")
+                let kept = folderURL(keep).appendingPathComponent("\(name).fast.mov")
                 try? FileManager.default.removeItem(at: kept)
                 try? FileManager.default.copyItem(at: fast.url, to: kept)
             }
@@ -604,7 +608,7 @@ extension CodecRoutePlannerTests {
                 continue
             }
             if let keep = ProcessInfo.processInfo.environment["TAPTION_CLOCK_FREE_KEEP"] {
-                let kept = URL(fileURLWithPath: keep).appendingPathComponent("\(name).clocked.mov")
+                let kept = folderURL(keep).appendingPathComponent("\(name).clocked.mov")
                 try? FileManager.default.removeItem(at: kept)
                 try? FileManager.default.copyItem(at: clocked.url, to: kept)
             }
