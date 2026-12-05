@@ -113,7 +113,15 @@ final class MacEncoderModel {
     }
 
     private func convertWaitingItems() async {
-        try? FileManager.default.createDirectory(at: outputFolderURL, withIntermediateDirectories: true)
+        do {
+            try FileManager.default.createDirectory(at: outputFolderURL, withIntermediateDirectories: true)
+        } catch {
+            AppLogger.error("Mac output folder could not be created", category: .encoding,
+                            metadata: ["folder": outputFolderURL.path, "error": String(describing: error)])
+            #if DEBUG
+            print("BOKKI_ERROR output folder \(outputFolderURL.path): \(error)")
+            #endif
+        }
         while let index = items.firstIndex(where: { $0.state == .waiting }) {
             if Task.isCancelled { break }
             await convert(at: index)
@@ -153,6 +161,11 @@ final class MacEncoderModel {
             }
             updateState(.done(destination), for: item.id)
         } catch {
+            AppLogger.error("Mac conversion failed", category: .encoding,
+                            metadata: ["source": item.displayName, "error": String(describing: error)])
+            #if DEBUG
+            print("BOKKI_ERROR \(item.displayName): \(error)")
+            #endif
             try? FileManager.default.removeItem(at: temporaryURL)
             if charged {
                 if let snapshot = try? await walletStore.refundStar(source: "mac_convert_failed") {

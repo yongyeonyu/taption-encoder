@@ -540,11 +540,18 @@ struct KeychainStarWalletSecureStore: StarWalletSecureStoring {
     }
 
     private func baseQuery(account: String) -> [String: Any] {
-        [
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account
         ]
+        #if os(macOS)
+        // The Mac app must use the data protection keychain, as iOS always does. The legacy file keychain asks
+        // the user for the login password when an item's owner signature differs (another build, an update),
+        // and the read then blocks until someone answers.
+        query[kSecUseDataProtectionKeychain as String] = true
+        #endif
+        return query
     }
 
     private func keychainError(status: OSStatus) -> NSError {

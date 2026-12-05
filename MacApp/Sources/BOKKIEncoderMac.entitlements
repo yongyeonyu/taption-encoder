@@ -8,6 +8,10 @@
 	<true/>
 	<key>com.apple.security.files.movies.read-write</key>
 	<true/>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.taption.encoder</string>
+	</array>
 	<key>com.apple.security.network.client</key>
 	<true/>
 </dict>
