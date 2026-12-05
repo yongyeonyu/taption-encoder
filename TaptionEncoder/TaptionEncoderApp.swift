@@ -103,17 +103,20 @@ final class AppOrientationController {
 
     /// Home orientations for an idiom, optionally refined by the window geometry.
     ///
-    /// The idiom alone is not enough any more. An unfolded foldable still reports
-    /// `UIUserInterfaceIdiom.phone`, yet it is laid out like an iPad (see
+    /// An iPad (and a Mac running the iPad app) takes every orientation whatever its window size:
+    /// its windows resize in Split View and Stage Manager, and a scene that resizes cannot be locked.
+    /// A phone stays portrait unless its window is laid out like an iPad: an unfolded foldable still
+    /// reports `UIUserInterfaceIdiom.phone` but gets the wide layout (see
     /// `HomeLayoutMetrics.usesWideLayout`), so it should also rotate like one. Pass the current
-    /// window size to get that behaviour; omit it and only real iPads unlock landscape.
+    /// window size to get that behaviour; omit it and a phone stays portrait.
     static func homeOrientations(
         for userInterfaceIdiom: UIUserInterfaceIdiom,
         size: CGSize? = nil
     ) -> UIInterfaceOrientationMask {
-        let isWide = size.map {
-            HomeLayoutMetrics.usesWideLayout(size: $0, userInterfaceIdiom: userInterfaceIdiom)
-        } ?? (userInterfaceIdiom == .pad)
+        if userInterfaceIdiom == .pad {
+            return .all
+        }
+        let isWide = size.map(HomeLayoutMetrics.usesWideLayout(size:)) ?? false
 
         return isWide
             ? [.portrait, .landscapeLeft, .landscapeRight]

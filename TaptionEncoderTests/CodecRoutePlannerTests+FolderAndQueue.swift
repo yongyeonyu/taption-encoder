@@ -2452,8 +2452,8 @@ extension CodecRoutePlannerTests {
     }
 
     func testHomeLayoutMetricsShrinksQueuePanelUnderVerticalPressure() {
-        let portraitMetrics = HomeLayoutMetrics(size: CGSize(width: 393, height: 852), reservesFailureLogArea: false, userInterfaceIdiom: .phone)
-        let compactLandscapeMetrics = HomeLayoutMetrics(size: CGSize(width: 852, height: 393), reservesFailureLogArea: false, userInterfaceIdiom: .phone)
+        let portraitMetrics = HomeLayoutMetrics(size: CGSize(width: 393, height: 852), reservesFailureLogArea: false)
+        let compactLandscapeMetrics = HomeLayoutMetrics(size: CGSize(width: 852, height: 393), reservesFailureLogArea: false)
 
         XCTAssertEqual(compactLandscapeMetrics.canvasHeight, 393, accuracy: 0.1)
         XCTAssertLessThanOrEqual(compactLandscapeMetrics.contentScale, portraitMetrics.contentScale)
@@ -2466,23 +2466,19 @@ extension CodecRoutePlannerTests {
     func testHomeLayoutMetricsUsesTwoColumnsOnlyForIPadLandscape() {
         let padLandscape = HomeLayoutMetrics(
             size: CGSize(width: 1194, height: 834),
-            reservesFailureLogArea: false,
-            userInterfaceIdiom: .pad
+            reservesFailureLogArea: false
         )
         let padPortrait = HomeLayoutMetrics(
             size: CGSize(width: 834, height: 1194),
-            reservesFailureLogArea: false,
-            userInterfaceIdiom: .pad
+            reservesFailureLogArea: false
         )
         let padLandscapeWithFailureLog = HomeLayoutMetrics(
             size: CGSize(width: 1194, height: 834),
-            reservesFailureLogArea: true,
-            userInterfaceIdiom: .pad
+            reservesFailureLogArea: true
         )
         let phoneLandscape = HomeLayoutMetrics(
             size: CGSize(width: 852, height: 393),
-            reservesFailureLogArea: false,
-            userInterfaceIdiom: .phone
+            reservesFailureLogArea: false
         )
 
         XCTAssertTrue(padLandscape.usesPadLandscapeColumns)

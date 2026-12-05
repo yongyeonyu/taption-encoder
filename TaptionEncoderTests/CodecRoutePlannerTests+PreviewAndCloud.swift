@@ -23,28 +23,23 @@ extension CodecRoutePlannerTests {
         // iPad mini's short side is 744 pt; an unfolded foldable lands in the same range.
         let unfolded = HomeLayoutMetrics(
             size: CGSize(width: 744, height: 1133),
-            reservesFailureLogArea: false,
-            userInterfaceIdiom: .phone
+            reservesFailureLogArea: false
         )
         let unfoldedLandscape = HomeLayoutMetrics(
             size: CGSize(width: 1133, height: 744),
-            reservesFailureLogArea: false,
-            userInterfaceIdiom: .phone
+            reservesFailureLogArea: false
         )
         let phonePortrait = HomeLayoutMetrics(
             size: CGSize(width: 393, height: 852),
-            reservesFailureLogArea: false,
-            userInterfaceIdiom: .phone
+            reservesFailureLogArea: false
         )
         let phoneLandscape = HomeLayoutMetrics(
             size: CGSize(width: 852, height: 393),
-            reservesFailureLogArea: false,
-            userInterfaceIdiom: .phone
+            reservesFailureLogArea: false
         )
         let padPortrait = HomeLayoutMetrics(
             size: CGSize(width: 834, height: 1194),
-            reservesFailureLogArea: false,
-            userInterfaceIdiom: .pad
+            reservesFailureLogArea: false
         )
 
         // Unfolded: wide padding, wide canvas, no compact scrolling, and columns only when landscape.
@@ -73,14 +68,37 @@ extension CodecRoutePlannerTests {
         // compact, the unfolded inner display goes wide. 466 and 626 are the measured short sides.
         XCTAssertFalse(
             HomeLayoutMetrics.usesWideLayout(
-                size: CGSize(width: 466, height: 678), userInterfaceIdiom: .phone),
+                size: CGSize(width: 466, height: 678)),
             "The folded Duo (466 pt) keeps the phone layout.")
         XCTAssertTrue(
             HomeLayoutMetrics.usesWideLayout(
-                size: CGSize(width: 626, height: 890), userInterfaceIdiom: .phone),
+                size: CGSize(width: 626, height: 890)),
             "The unfolded Duo (626 pt) gets the iPad layout.")
         XCTAssertLessThan(440, HomeLayoutMetrics.wideLayoutMinimumShortSide)
         XCTAssertGreaterThanOrEqual(626, HomeLayoutMetrics.wideLayoutMinimumShortSide)
+    }
+
+    /// An iPad window that resizes (Split View, Slide Over, Stage Manager, a Mac window) is laid out by
+    /// its size, not by the device: a narrow one gets the phone arrangement, and the iPad still turns
+    /// every way, because a scene that resizes cannot be locked to an orientation.
+    @MainActor
+    func testANarrowIPadWindowGetsThePhoneLayoutAndTheIPadStillRotates() {
+        // 13-inch iPad: a third of a landscape screen, half of a portrait one, and half of a landscape one.
+        let third = CGSize(width: 375, height: 1024)
+        let portraitHalf = CGSize(width: 512, height: 1366)
+        let landscapeHalf = CGSize(width: 678, height: 1024)
+
+        XCTAssertFalse(HomeLayoutMetrics(size: third).usesWideLayout)
+        XCTAssertFalse(HomeLayoutMetrics(size: portraitHalf).usesWideLayout)
+        XCTAssertTrue(HomeLayoutMetrics(size: landscapeHalf).usesWideLayout)
+        XCTAssertEqual(TaptionDeviceClass.resolve(size: third, userInterfaceIdiom: .pad), .phone)
+        XCTAssertFalse(TaptionDeviceClass.resolve(size: portraitHalf, userInterfaceIdiom: .pad).isWide)
+        XCTAssertTrue(TaptionDeviceClass.resolve(size: landscapeHalf, userInterfaceIdiom: .pad).isWide)
+
+        for size in [third, portraitHalf, landscapeHalf, CGSize(width: 1024, height: 1366)] {
+            XCTAssertEqual(AppOrientationController.homeOrientations(for: .pad, size: size), .all, "\(size)")
+        }
+        XCTAssertEqual(AppOrientationController.homeOrientations(for: .pad), .all)
     }
 
     /// The folded Duo is a phone that is wider and shorter than any iPhone. It must scale down to
@@ -88,13 +106,11 @@ extension CodecRoutePlannerTests {
     func testFoldedDuoScalesDownWithoutSwitchingLayout() {
         let outer = HomeLayoutMetrics(
             size: CGSize(width: 466, height: 678),
-            reservesFailureLogArea: false,
-            userInterfaceIdiom: .phone
+            reservesFailureLogArea: false
         )
         let phone = HomeLayoutMetrics(
             size: CGSize(width: 393, height: 852),
-            reservesFailureLogArea: false,
-            userInterfaceIdiom: .phone
+            reservesFailureLogArea: false
         )
 
         XCTAssertFalse(outer.usesWideLayout, "The outer display is a phone screen, not an iPad one.")
@@ -114,13 +130,11 @@ extension CodecRoutePlannerTests {
     func testUnfoldedDuoTakesTheIPadArrangement() {
         let inner = HomeLayoutMetrics(
             size: CGSize(width: 626, height: 890),
-            reservesFailureLogArea: false,
-            userInterfaceIdiom: .phone
+            reservesFailureLogArea: false
         )
         let phone = HomeLayoutMetrics(
             size: CGSize(width: 393, height: 852),
-            reservesFailureLogArea: false,
-            userInterfaceIdiom: .phone
+            reservesFailureLogArea: false
         )
 
         XCTAssertTrue(inner.usesWideLayout)
@@ -134,8 +148,7 @@ extension CodecRoutePlannerTests {
         // Rotating the unfolded panel keeps it wide and switches to the two-column iPad landscape.
         let innerLandscape = HomeLayoutMetrics(
             size: CGSize(width: 890, height: 626),
-            reservesFailureLogArea: false,
-            userInterfaceIdiom: .phone
+            reservesFailureLogArea: false
         )
         XCTAssertTrue(innerLandscape.usesWideLayout)
         XCTAssertTrue(innerLandscape.usesPadLandscapeColumns)

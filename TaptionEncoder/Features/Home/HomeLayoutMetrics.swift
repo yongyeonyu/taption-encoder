@@ -22,10 +22,12 @@ struct HomeLayoutMetrics {
 
     /// Whether this geometry gets the wide (iPad) arrangement.
     ///
+    /// Only the window's size decides, on an iPad too: a Split View third, Slide Over or a small Mac
+    /// window is narrower than the iPad layout was drawn for, so it gets the phone arrangement.
     /// Shared with the orientation policy so the two cannot drift: a screen that is laid out like an
     /// iPad should also rotate like one.
-    static func usesWideLayout(size: CGSize, userInterfaceIdiom: UIUserInterfaceIdiom) -> Bool {
-        userInterfaceIdiom == .pad || min(size.width, size.height) >= wideLayoutMinimumShortSide
+    static func usesWideLayout(size: CGSize) -> Bool {
+        min(size.width, size.height) >= wideLayoutMinimumShortSide
     }
 
     var canvasWidth: CGFloat
@@ -53,19 +55,7 @@ struct HomeLayoutMetrics {
         size: CGSize,
         reservesFailureLogArea: Bool = false
     ) {
-        self.init(
-            size: size,
-            reservesFailureLogArea: reservesFailureLogArea,
-            userInterfaceIdiom: UIDevice.current.userInterfaceIdiom
-        )
-    }
-
-    init(
-        size: CGSize,
-        reservesFailureLogArea: Bool,
-        userInterfaceIdiom: UIUserInterfaceIdiom
-    ) {
-        let usesWideLayout = Self.usesWideLayout(size: size, userInterfaceIdiom: userInterfaceIdiom)
+        let usesWideLayout = Self.usesWideLayout(size: size)
         self.usesWideLayout = usesWideLayout
         let availableWidth = max(1, size.width)
         let availableHeight = max(1, size.height)

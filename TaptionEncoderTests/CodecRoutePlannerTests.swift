@@ -284,6 +284,76 @@ final class DuoAppStoreScreenshotTests: XCTestCase {
     }
 }
 
+/// Renders Home at the window sizes a resizable scene goes through: a full iPad screen, Split View thirds
+/// and halves, Slide Over and Mac windows. A layout that only works at full screen shows up here. Screens
+/// that load asynchronously (the store's price list, the cut editor's clip) stay on their spinner in an
+/// offscreen window, so they are checked in the running app instead.
+///
+/// Marker-gated like the renders around it: create `/tmp/taption-render-sizes` on a simulator. The PNGs go
+/// to `/tmp/taption-size-shots`, at 2x.
+@MainActor
+final class ResizableWindowRenderTests: XCTestCase {
+    /// iPad sizes are a 13-inch iPad (1032 × 1376 pt); the Mac ones are common window sizes.
+    private let homeSizes: [(name: String, points: CGSize)] = [
+        ("pad-portrait", CGSize(width: 1032, height: 1376)),
+        ("pad-landscape", CGSize(width: 1376, height: 1032)),
+        ("split-third", CGSize(width: 375, height: 1032)),
+        ("split-half-portrait", CGSize(width: 512, height: 1376)),
+        ("split-half-landscape", CGSize(width: 683, height: 1032)),
+        ("split-two-thirds", CGSize(width: 995, height: 1032)),
+        ("slide-over", CGSize(width: 320, height: 960)),
+        ("mac-small", CGSize(width: 640, height: 520)),
+        ("mac-wide", CGSize(width: 1440, height: 900)),
+    ]
+
+    func testRenderHomeAtResizableWindowSizesWhenRequested() throws {
+        let output = try outputFolder()
+        for item in homeSizes {
+            try render(AnyView(HomeView()), named: "home-\(item.name)", size: item.points, into: output)
+        }
+    }
+
+    private func outputFolder() throws -> URL {
+        guard FileManager.default.fileExists(atPath: "/tmp/taption-render-sizes") else {
+            throw XCTSkip("Create /tmp/taption-render-sizes to render at resizable window sizes.")
+        }
+        let output = URL(fileURLWithPath: "/tmp/taption-size-shots", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        return output
+    }
+
+    private func render(
+        _ view: AnyView,
+        named name: String,
+        size: CGSize,
+        into output: URL
+    ) throws {
+        let frame = CGRect(origin: .zero, size: size)
+        let window = UIWindow(frame: frame)
+        let host = UIHostingController(rootView: view)
+        host.view.frame = frame
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        for _ in 0..<3 where host.presentedViewController != nil {
+            host.dismiss(animated: false)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        }
+        window.layoutIfNeeded()
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            window.layer.render(in: context.cgContext)
+        }
+        let file = output.appendingPathComponent("\(name)-\(Int(size.width))x\(Int(size.height)).png")
+        try XCTUnwrap(image.pngData(), name).write(to: file)
+        window.isHidden = true
+    }
+}
+
 /// Renders the surfaces a colour change actually reaches, at iPhone 11 size (414 × 896 pt).
 ///
 /// Why it exists: the Duo render above covers `HomeView` only, so the file rows, folder tiles and

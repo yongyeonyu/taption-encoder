@@ -49,6 +49,11 @@ the gap between 466 and 626, so the folded Duo keeps the phone layout, the unfol
 wide layout, and no iPhone reaches it (landscape short side tops out at 440). Rotation follows the same
 predicate (`AppOrientationController.homeOrientations`); the folded Duo stays portrait-only.
 
+**The window decides, not the device.** An iPad or Mac window that is narrower than 600 pt on its short
+side (Split View third or portrait half, Slide Over, a small Mac window) gets the phone layout, and a
+wider one the wide layout. An iPad turns every way, whatever its window: a scene that resizes cannot be
+locked. `ResizableWindowRenderTests` renders Home at these sizes.
+
 **On the outer display the layout is scaled to fit, not stretched.** The panel is 466 × 678 pt; the
 layout keeps the phone content column (capped at 430 pt) and shrinks type to the shorter height:
 `heightScale = 678 / 844 = 0.803` → `contentScale 0.739` (floor 0.72), `canvasWidth = min(466, 430)`,

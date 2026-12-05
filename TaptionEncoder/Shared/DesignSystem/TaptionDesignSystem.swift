@@ -245,7 +245,7 @@ enum TaptionDeviceClass: Equatable {
     static func resolve(size: CGSize, userInterfaceIdiom: UIUserInterfaceIdiom) -> TaptionDeviceClass {
         let shortSide = min(size.width, size.height)
         let longSide = max(size.width, size.height)
-        let isWide = HomeLayoutMetrics.usesWideLayout(size: size, userInterfaceIdiom: userInterfaceIdiom)
+        let isWide = HomeLayoutMetrics.usesWideLayout(size: size)
 
         if userInterfaceIdiom == .pad && shortSide >= 700 {
             return .pad
