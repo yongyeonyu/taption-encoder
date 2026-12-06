@@ -1748,17 +1748,22 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
     nonisolated(unsafe) private var firstSoundMicrosecondsStorage: Int64?
     nonisolated(unsafe) private var soundStartedStorage = false
     nonisolated(unsafe) private var leadingPictureSlotsStorage = 0
+    nonisolated(unsafe) private var lostPictureCountStorage = 0
     private let frameDurationSeconds: Double
     private let referenceFirstPicture: CVPixelBuffer
+    /// Whether the stream output deinterlaces, as the clocked video output does for an interlaced source.
+    let deinterlaces: Bool
     let width: Int
     let height: Int
 
-    /// `referenceFirstPicture` is the first picture as the clocked decode shows it.
+    /// `referenceFirstPicture` is the first picture as the clocked decode shows it. `deinterlaces` is set when the
+    /// clocked decode deinterlaced it.
     init?(
         video: SW_AV1FrameWriterContext,
         audio: SW_AV1AudioWriterContext?,
         sourceFrameDurationSeconds: Double,
-        referenceFirstPicture: CVPixelBuffer
+        referenceFirstPicture: CVPixelBuffer,
+        deinterlaces: Bool = false
     ) {
         guard let format = video.prepareDecodePoolFormat(),
               Int(format.width) == CVPixelBufferGetWidth(referenceFirstPicture),
@@ -1766,6 +1771,7 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
             return nil
         }
         self.referenceFirstPicture = referenceFirstPicture
+        self.deinterlaces = deinterlaces
         self.video = video
         self.audio = audio
         width = Int(format.width)
@@ -1843,7 +1849,31 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
         return name.isEmpty ? nil : String(name)
     }
 
+    /// libvlc's transcode logs this when its encoder drops a picture. With the deinterlace filter it drops the
+    /// first one, though the line only comes when the stream ends: a source whose fields step in brightness came
+    /// out starting at its second picture, and the rest one slot early.
+    nonisolated static let lostPictureLogLine = "cannot encode one frame"
+
+    /// How many pictures the stream output said it dropped.
+    nonisolated var lostPictureCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return lostPictureCountStorage
+    }
+
     fileprivate nonisolated func noteLogLine(_ line: String) {
+        if line.contains(Self.lostPictureLogLine) {
+            lock.lock()
+            lostPictureCountStorage += 1
+            let lostPictures = lostPictureCountStorage
+            lock.unlock()
+            // A deinterlaced run puts back only the first picture; others keep relying on the frame count checked
+            // at the end.
+            if deinterlaces, lostPictures > 1 {
+                fail("The stream output dropped \(lostPictures) deinterlaced pictures.")
+            }
+            return
+        }
         guard let name = Self.videoPacketizerName(inLogLine: line) else {
             return
         }
@@ -1896,6 +1926,11 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
         }
 
         var transcode = "vcodec=I420,width=\(width),height=\(height)"
+        if deinterlaces {
+            // `x`, the method the clocked video output picked for interlaced sources. libvlc's own `deinterlace`
+            // flag on transcode takes `blend`, and `yadif` hands the encoder two pictures with one time stamp.
+            transcode += ",vfilter=deinterlace{mode=x}"
+        }
         var memory = "video-prerender-callback=\(address(videoPre)),video-postrender-callback=\(address(videoPost))"
             + ",video-data=\(data)"
         if let audio {
@@ -1948,6 +1983,9 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
         heldFrameCountStorage += heldFrames
         var conversion = conversionStorage
         lock.unlock()
+        // The deinterlaced stream starts one picture late; the clocked decode's first picture, deinterlaced the
+        // same way, is that picture. The run checks at the end that exactly one was dropped.
+        let restoresLostFirstPicture = isFirstPicture && deinterlaces
 
         var leadingSlots = 0
         if isFirstPicture {
@@ -1970,6 +2008,11 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
         guard let pixelBuffer = convert(bytes, with: &conversion) else {
             fail("No buffer for a decoded picture.")
             return
+        }
+        if restoresLostFirstPicture {
+            video.appendDecodedPixelBuffer(referenceFirstPicture)
+            // It fills the first of the slots the late picture would otherwise hold before the sound.
+            leadingSlots = max(leadingSlots - 1, 0)
         }
         if leadingSlots > 0 {
             // The picture starts after the sound: its first picture covers the gap, as a player shows it.
@@ -2105,8 +2148,9 @@ private nonisolated func swClockFreeFeed(_ data: UnsafeMutableRawPointer?) -> SW
 }
 
 /// Notes which modules libvlc loads while the first picture is played at the clock. The clocked video output
-/// deinterlaces an interlaced source on its own; the stream output would keep the combing, and deinterlacing there
-/// for every file changed progressive pictures and lost the last one, so an interlaced source stays on the clock.
+/// deinterlaces an interlaced source on its own and the stream output does not, so the stream output is given the
+/// deinterlace filter only for a source the clocked output deinterlaced: for every file it changed progressive
+/// pictures and lost the last one.
 final class SW_VLCModuleLog: @unchecked Sendable {
     private let lock = NSLock()
     private var videoFilters: [String] = []
@@ -2163,8 +2207,10 @@ private nonisolated func swClockFreeLogCallback(
     format: UnsafePointer<CChar>?,
     arguments: CVaListPointer?
 ) {
-    // Only the line that names a module is formatted; libvlc logs a great deal.
-    guard let format, let arguments, strstr(format, "module") != nil, let feed = swClockFreeFeed(data) else {
+    // Only the lines that name a module or a dropped picture are formatted; libvlc logs a great deal.
+    guard let format, let arguments,
+          strstr(format, "module") != nil || strstr(format, SW_ClockFreeDecodeFeed.lostPictureLogLine) != nil,
+          let feed = swClockFreeFeed(data) else {
         return
     }
     var buffer = [CChar](repeating: 0, count: 256)

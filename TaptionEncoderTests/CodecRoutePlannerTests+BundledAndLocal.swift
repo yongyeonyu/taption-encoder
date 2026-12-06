@@ -484,8 +484,9 @@ extension CodecRoutePlannerTests {
         reader.add(output)
         XCTAssertTrue(reader.startReading())
         var frameCount = 0
-        while output.copyNextSampleBuffer() != nil {
-            frameCount += 1
+        // Counted by samples: the reader also hands over buffers that carry none.
+        while let sampleBuffer = output.copyNextSampleBuffer() {
+            frameCount += CMSampleBufferGetNumSamples(sampleBuffer)
         }
         return DecodeComparisonOutput(
             frameCount: frameCount,
@@ -568,6 +569,10 @@ extension CodecRoutePlannerTests {
         // HuffYUV and VP8 go through the `copy` packetizer, which keeps the last picture back.
         var sources = ["Theora.ogv", "HuffYUV.avi", "VP8.webm"]
             .map { bundledTestVideosURL().appendingPathComponent($0) }
+        // Interlaced: the stream output deinterlaces it as the clocked video output does.
+        if let interlaced = Bundle(for: Self.self).url(forResource: "Interlaced MPEG-2", withExtension: "mpg") {
+            sources.append(interlaced)
+        }
         // More files, for measuring: TEST_RUNNER_TAPTION_CLOCK_FREE_SAMPLES=<folder>, and
         // TEST_RUNNER_TAPTION_CLOCK_FREE_KEEP=<folder> to keep both outputs. On a device, where the app's folder is
         // not known beforehand, a relative folder is looked for in the app's Documents.
@@ -632,6 +637,62 @@ extension CodecRoutePlannerTests {
             XCTAssertEqual(fast.audioSeconds, clocked.audioSeconds, accuracy: 0.05, name)
             XCTAssertLessThan(difference, 2.5, "\(name): the pictures differ")
         }
+    }
+
+    /// An interlaced source no longer needs the playback clock (which iOS slows in the background): the stream
+    /// output deinterlaces it, every frame is kept and the pictures show no combing.
+    func testAnInterlacedSourceIsDeinterlacedWithoutTheClock() async throws {
+        let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Interlaced MPEG-2", withExtension: "mpg"))
+        let fast = try await convertForDecodeComparison(sourceURL: source, clockFree: true)
+        defer { try? FileManager.default.removeItem(at: fast.url) }
+
+        XCTAssertTrue(fast.decodedWithoutClock, "the interlaced source fell back to the clocked decode")
+        // 1.5 s at 30000/1001 frames a second.
+        XCTAssertEqual(fast.frameCount, 45)
+        XCTAssertEqual(fast.videoSeconds, 1.5015, accuracy: 0.02)
+        XCTAssertGreaterThan(fast.audioSeconds, 1.3)
+        let combing = try await combingRatio(fast.url, frameIndex: 22)
+        // About 1.2 for the source's own woven fields, about 0.93 once deinterlaced.
+        XCTAssertLessThan(combing, 1.05, "the pictures are still combed")
+    }
+
+    /// How much neighbouring lines differ compared with lines two apart, on the green channel of one frame. Woven
+    /// fields of a moving picture make neighbouring lines differ more.
+    func combingRatio(_ url: URL, frameIndex: Int) async throws -> Double {
+        let asset = AVURLAsset(url: url)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let track = try XCTUnwrap(tracks.first)
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(
+            track: track,
+            outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+        )
+        reader.add(output)
+        XCTAssertTrue(reader.startReading())
+        var index = 0
+        while let sample = output.copyNextSampleBuffer() {
+            defer { index += 1 }
+            guard index == frameIndex, let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
+            CVPixelBufferLockBaseAddress(buffer, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+            let base = try XCTUnwrap(CVPixelBufferGetBaseAddress(buffer)).assumingMemoryBound(to: UInt8.self)
+            let width = CVPixelBufferGetWidth(buffer)
+            let height = CVPixelBufferGetHeight(buffer)
+            let rowBytes = CVPixelBufferGetBytesPerRow(buffer)
+            var adjacent = 0
+            var twoApart = 0
+            for y in 0..<(height - 2) {
+                for x in stride(from: 0, to: width, by: 2) {
+                    let green = Int(base[y * rowBytes + x * 4 + 1])
+                    adjacent += abs(green - Int(base[(y + 1) * rowBytes + x * 4 + 1]))
+                    twoApart += abs(green - Int(base[(y + 2) * rowBytes + x * 4 + 1]))
+                }
+            }
+            reader.cancelReading()
+            return Double(adjacent) / Double(max(twoApart, 1))
+        }
+        XCTFail("No frame \(frameIndex) in \(url.lastPathComponent)")
+        return 0
     }
 
     func testBundledTheoraOpusSampleEncodesHEVCMOVWithPCMAudio() async throws {

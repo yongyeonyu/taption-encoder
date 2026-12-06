@@ -870,14 +870,12 @@ extension SW_AV1HEVCTranscoder {
                 guard let firstPicture else {
                     throw SW_ClockFreeDecode.failure("No first picture at the playback clock.")
                 }
-                guard !moduleLog.deinterlaced else {
-                    throw SW_ClockFreeDecode.failure("The source is interlaced; only the clocked output deinterlaces it.")
-                }
                 preparedFeed = SW_ClockFreeDecodeFeed(
                     video: context,
                     audio: audioContext,
                     sourceFrameDurationSeconds: configuration.sourceFrameDurationSeconds,
-                    referenceFirstPicture: firstPicture
+                    referenceFirstPicture: firstPicture,
+                    deinterlaces: moduleLog.deinterlaced
                 )
                 guard preparedFeed != nil else {
                     throw SW_ClockFreeDecode.failure("The first picture does not fit the output size.")
@@ -1220,6 +1218,13 @@ extension SW_AV1HEVCTranscoder {
             default:
                 break
             }
+            // The first picture was put back for the one the deinterlaced stream drops; anything else would
+            // leave the pictures out of step.
+            if clockFreeFeed.deinterlaces, reachedTheEndOfTheFile, clockFreeFeed.lostPictureCount != 1 {
+                throw SW_ClockFreeDecode.failure(
+                    "The deinterlaced stream dropped \(clockFreeFeed.lostPictureCount) pictures, not its first one."
+                )
+            }
         }
         if usesClockFreeDecode {
             try SW_ClockFreeDecode.validate(
@@ -1241,6 +1246,9 @@ extension SW_AV1HEVCTranscoder {
                     "source": sourceURL.lastPathComponent,
                     "pictures": "\(clockFreeFeed?.decodedPictureCount ?? 0)",
                     "heldFrames": "\(clockFreeFeed?.heldFrameCount ?? 0)",
+                    "deinterlaced": "\(clockFreeFeed?.deinterlaces ?? false)",
+                    "lostPictures": "\(clockFreeFeed?.lostPictureCount ?? 0)",
+                    "stoppedAtFrameLimit": "\(stopRequested)",
                     "color": clockFreeFeed?.colorConversionDescription ?? "none",
                     "packetizer": clockFreeFeed?.videoPacketizer ?? "unknown",
                     "startLead": clockFreeFeed?.startLeadDescription ?? "none",
