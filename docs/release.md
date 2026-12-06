@@ -324,6 +324,47 @@ Reuse an open submission in `READY_FOR_REVIEW` or `IN_PROGRESS` instead of creat
 the same submission (§7); the four current ones are approved and do not. **Do not submit until the owner says so.** In 1.1.16 and 1.1.17 the owner submitted in the web
 UI; adding the version there (§8) locks the screenshot order until the review ends.
 
+## 9a. The Mac app
+
+The native Mac menu-bar app (`MacApp/`, generated with `xcodegen generate`) shares the app record
+6780777838 and the bundle id `com.taption.encoder`, so the in-app purchases are shared. It has its own
+`appStoreVersion` with `platform: MAC_OS`; its build number follows the iOS one (1.2.1 is build 71 on both).
+First shipped as 1.2.1, submitted with the iOS version on 2026-12-06.
+
+Archive and export from a clean clone, like iOS (§4):
+
+```bash
+cd MacApp && xcodegen generate
+xcodebuild archive -project BOKKIEncoderMac.xcodeproj -scheme BOKKIEncoderMac -configuration Release \
+  -destination 'generic/platform=macOS' -archivePath "$R/BOKKIEncoderMac.xcarchive" -derivedDataPath "$R/dd" \
+  -allowProvisioningUpdates -skipPackagePluginValidation \
+  OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox -DBOKKI_MAC_APP'
+xcodebuild -exportArchive -archivePath "$R/BOKKIEncoderMac.xcarchive" \
+  -exportOptionsPlist <scripts/ExportOptions.plist with the team id> -exportPath "$R/export" -allowProvisioningUpdates
+xcrun altool --upload-app -f "$R/export/BOKKI Encoder.pkg" -t macos --apple-id 6780777838 \
+  --apiKey "$ASC_API_KEY" --apiIssuer "$ASC_API_ISSUER"
+```
+
+- **`--apple-id 6780777838` is required.** Without it `altool` answers "Unable to find Apple ID for Bundle
+  ID … on platform macOS App".
+- Check the archive: version and build in `Info.plist`, and `codesign -d --entitlements -` shows the sandbox,
+  `files.user-selected.read-write`, `files.bookmarks.app-scope`, `network.client` and `keychain-access-groups`.
+- The Mac app never starts PostHog, so its `Info.plist` has no `POSTHOG_API_KEY`; that is expected.
+- Filter Mac builds with `filter[preReleaseVersion.platform]=MAC_OS`.
+
+Record (§7, same calls with the Mac version id):
+
+- **Description and keywords are per platform.** The Mac version gets its own description in every locale
+  (no ads, Stars only); keywords are the iOS ones with iphone/ipad swapped for mac/macbook.
+- The first Mac version takes no What's New.
+- **Screenshots:** display type `APP_DESKTOP`, 16:10 (2880 × 1800 used). They were made from the Debug-only
+  `--bokki-preview-window` (add `--bokki-preview-store` for the Star page) window, captured with
+  `screencapture -l <window id>` and composed onto a background with a caption; `-AppleLanguages "(en)"`
+  switches the language. Uploaded to every locale (ko gets the Korean pair, the rest English).
+- Review notes say it is a menu bar app with no Dock icon and how to convert a video.
+
+Submit with its own `reviewSubmissions` entry, `platform: MAC_OS`.
+
 ## 10. The open-source distribution gate
 
 `Vendor/OpenSourceCompliance/verify_public_distribution_gate.sh` wants five inputs: the xcarchive, the

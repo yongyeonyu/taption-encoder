@@ -3,25 +3,26 @@
 Only unfinished work lives here. When something is done it is deleted from this file, and anything
 lasting goes into [`development.md`](development.md), [`release.md`](release.md) or
 [`design-system.md`](design-system.md). Last reviewed 2026-12-06. Version 1.2.0 (build 70) for iPhone and iPad is on sale
-(`READY_FOR_SALE` on 2026-12-06). **1.2.1 (build 71)** goes to TestFlight only (owner, 2026-12-06: "TestFlight까지만"),
-for iOS and, for the first time, the native Mac menu-bar app (`MacApp/`); no review submission yet.
+(`READY_FOR_SALE` on 2026-12-06). **1.2.1 (build 71)** for iOS and, for the first time, the native Mac menu-bar app
+(`MacApp/`) were submitted on 2026-12-06 (owner's choice "all three devices") and are `WAITING_FOR_REVIEW`; both go
+live on approval.
 
 ---
 
 ## 1. 1.2.1 and the Mac
 
-Build 69 (1.1.17) is commit `13a71c6`. 1.2.0 adds, among others, the window-size layout and the iPad
-turning every way (`d704bb9`), the half-written-file clean-up (`70a54bf`, `2a20610`), the keep-app-open
-notice for clocked conversions (`0a2b9e3`) and the no-ads switch for a Mac (`8c9ac14`, inactive while the
-Mac build setting is off).
+Build 71 (1.2.1) is commit `35faad4` for iOS and the Mac app. It adds the immediate failure of a backgrounded
+cut-short run with its reason and file name (`d7a64f2`), and on the Mac the play buttons (`b2b52e1`) and the
+user-chosen output folder (`d794b5e`). The Mac release steps are in `release.md` §9a.
 
 | # | What | Notes |
 |---|---|---|
-| 1 | **Submit 1.2.1 (iOS) and the Mac app** | Both are in TestFlight only; submitting needs the owner's OK. The Mac needs a macOS platform on the App Store record, Mac screenshots and its own What's New |
-| 2 | **Overnight self-review** of `ea51c0c` to `8c9ac14` | `development.md` §4.2. `2a20610` is T1 and has no device check yet |
-| 3 | **Mac** | Native macOS menu-bar app (owner's option B), same bundle id, purchases only. Checked on this Mac in the sandbox: wallet in the data protection keychain, conversion into a user-chosen folder. Not checked by hand: the menu-bar popover clicks, the open panel, the play buttons, StoreKit on the Mac. The "Designed for iPad" switch stays off |
-| 4 | **iPad Split View / Stage Manager** | `UIRequiresFullScreen` stays in 1.2.0: the owner's rule is to remove it only after every screen is checked resizable. The removal and the Mac switch are kept as a patch on the work volume (`patches/designed-for-ipad-and-ipad-multitasking.patch`) |
-| 5 | **Paid Applications agreement** (owner) | Not re-checked since 2026-11-18: look under Business in App Store Connect |
+| 1 | **1.2.1 review** | iOS and Mac are `WAITING_FOR_REVIEW` since 2026-12-06. Watch for a rejection, above all on the Mac (first review) |
+| 2 | **Mac checks by hand** | Checked on this Mac in the sandbox: wallet in the data protection keychain, conversion into a user-chosen folder. Not checked by hand: the menu-bar popover clicks, the open panel, the folder remembered after a relaunch, the play buttons, StoreKit on the Mac. The "Designed for iPad" switch stays off |
+| 3 | **Interlaced on the clock-free decode** (`09db900`) | Interlaced sources are now deinterlaced on the clock-free decode instead of falling back to the clocked one. Not in 1.2.1. T1: needs an iPhone check (frame count, no combing, background run) before it ships; if it holds, the keep-app-open notice fires less often |
+| 4 | **Overnight self-review** of `ea51c0c` to `09db900` | `development.md` §4.2. `2a20610` and `09db900` are T1 |
+| 5 | **iPad Split View / Stage Manager** | `UIRequiresFullScreen` stays: the owner's rule is to remove it only after every screen is checked resizable. The removal and the Mac switch are kept as a patch on the work volume (`patches/designed-for-ipad-and-ipad-multitasking.patch`) |
+| 6 | **Paid Applications agreement** (owner) | Not re-checked since 2026-11-18: look under Business in App Store Connect |
 
 ---
 
@@ -34,7 +35,7 @@ volume slider and brightness widgets, and the folder bookmark refresh after a re
 Confirmed on an iPhone 11 Pro (2026-11-29 to 12-02, generated or bundled files): the MPG, AVI, MKV and Ogg
 sound fixes; and, at `9959980`, the clock-free decode of Theora, HuffYUV, VP9, VP8 and a tiny Theora file, all
 matching the clocked output, 2.6 to 54 times faster. Interlaced MPEG-2 fell back to the clocked decode as
-intended. At `84e7e92`, files whose sound or picture starts late took the clock-free path and were lined up.
+intended (since `09db900` it is deinterlaced on the clock-free decode; no device check yet). At `84e7e92`, files whose sound or picture starts late took the clock-free path and were lined up.
 On 2026-12-05, with a Debug build of `6b83a72` plus the writer clean-up: generated VP8/Vorbis WebM with the sound 0.1 s
 and 0.5 s late (source 0.108 and 0.508 s, beep minus flash) came out 0.144 and 0.544 s on the clocked decode, so
 the late start is kept (it used to be pulled to 0), and 0.111 s on the clock-free decode.
