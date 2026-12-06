@@ -2,14 +2,13 @@
 
 Only unfinished work lives here. When something is done it is deleted from this file, and anything
 lasting goes into [`development.md`](development.md), [`release.md`](release.md) or
-[`design-system.md`](design-system.md). Last reviewed 2026-12-06. Version 1.1.17 (build 69) is on sale
-(`READY_FOR_SALE`, read from App Store Connect on 2026-12-06). Version **1.2.0 (build 70)** is being prepared
-for iPhone and iPad (owner's choice 2026-12-06: version 1.2.0, iPhone and iPad first). The Mac follows as a
-native menu-bar app (section 1, row 3), not in 1.2.0.
+[`design-system.md`](design-system.md). Last reviewed 2026-12-06. Version 1.2.0 (build 70) for iPhone and iPad is on sale
+(`READY_FOR_SALE` on 2026-12-06). **1.2.1 (build 71)** goes to TestFlight only (owner, 2026-12-06: "TestFlight까지만"),
+for iOS and, for the first time, the native Mac menu-bar app (`MacApp/`); no review submission yet.
 
 ---
 
-## 1. The 1.2.0 release and the Mac
+## 1. 1.2.1 and the Mac
 
 Build 69 (1.1.17) is commit `13a71c6`. 1.2.0 adds, among others, the window-size layout and the iPad
 turning every way (`d704bb9`), the half-written-file clean-up (`70a54bf`, `2a20610`), the keep-app-open
@@ -18,9 +17,9 @@ Mac build setting is off).
 
 | # | What | Notes |
 |---|---|---|
-| 1 | **Watch the 1.2.0 review** | A rejection shows up as a state change plus a resolution-centre message (`release.md` §12) |
+| 1 | **Submit 1.2.1 (iOS) and the Mac app** | Both are in TestFlight only; submitting needs the owner's OK. The Mac needs a macOS platform on the App Store record, Mac screenshots and its own What's New |
 | 2 | **Overnight self-review** of `ea51c0c` to `8c9ac14` | `development.md` §4.2. `2a20610` is T1 and has no device check yet |
-| 3 | **Mac** | Owner's choice 2026-12-06: a native macOS menu-bar app (option B, `MacApp/`), released after 1.2.0 on the same bundle id, purchases only. The "Designed for iPad" switch (`SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD`) stays off |
+| 3 | **Mac** | Native macOS menu-bar app (owner's option B), same bundle id, purchases only. Checked on this Mac in the sandbox: wallet in the data protection keychain, conversion into a user-chosen folder. Not checked by hand: the menu-bar popover clicks, the open panel, the play buttons, StoreKit on the Mac. The "Designed for iPad" switch stays off |
 | 4 | **iPad Split View / Stage Manager** | `UIRequiresFullScreen` stays in 1.2.0: the owner's rule is to remove it only after every screen is checked resizable. The removal and the Mac switch are kept as a patch on the work volume (`patches/designed-for-ipad-and-ipad-multitasking.patch`) |
 | 5 | **Paid Applications agreement** (owner) | Not re-checked since 2026-11-18: look under Business in App Store Connect |
 
