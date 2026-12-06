@@ -33,6 +33,11 @@ enum PlaybackClockKeepOpenNotice {
 
     static var wentToBackground: Bool { false }
 
+    /// Same rule as iOS; the Mac never goes to the background this way, so only the slower rate decides.
+    static func retriesCutShortRun(slowerRateLeft: Bool, wentToBackground: Bool) -> Bool {
+        slowerRateLeft && !wentToBackground
+    }
+
     static var backgroundSubtitle: String { "" }
 
     static func cutShortMessage(written: String, expected: String, inBackground: Bool) -> String {

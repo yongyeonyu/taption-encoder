@@ -217,6 +217,16 @@
         }
       }
     },
+    "No app on this Mac can play this video.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 맥에는 이 영상을 재생할 앱이 없습니다."
+          }
+        }
+      }
+    },
     "Not enough Stars. One video uses one Star.": {
       "localizations": {
         "ko": {
@@ -263,6 +273,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "저장 폴더"
+          }
+        }
+      }
+    },
+    "Play": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재생"
+          }
+        }
+      }
+    },
+    "Play converted %@": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변환된 영상 재생: %@"
+          }
+        }
+      }
+    },
+    "Play original %@": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원본 재생: %@"
           }
         }
       }

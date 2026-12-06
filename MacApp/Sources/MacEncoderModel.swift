@@ -249,6 +249,13 @@ final class MacEncoderModel {
         NSWorkspace.shared.open(outputFolderURL)
     }
 
+    /// Opens a video in the default player. The app has no player of its own: it stays a small converter.
+    func play(_ url: URL) {
+        if !NSWorkspace.shared.open(url) {
+            message = String(localized: "No app on this Mac can play this video.")
+        }
+    }
+
     func reveal(_ url: URL) {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }

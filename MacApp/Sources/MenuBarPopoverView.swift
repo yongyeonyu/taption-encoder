@@ -121,7 +121,7 @@ struct MenuBarPopoverView: View {
         ScrollView {
             VStack(spacing: 6) {
                 ForEach(model.items) { item in
-                    MacQueueRow(item: item, reveal: model.reveal)
+                    MacQueueRow(item: item, reveal: model.reveal, play: model.play)
                 }
             }
         }
@@ -176,6 +176,7 @@ struct MenuBarPopoverView: View {
 private struct MacQueueRow: View {
     let item: MacQueueItem
     let reveal: (URL) -> Void
+    let play: (URL) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -205,14 +206,29 @@ private struct MacQueueRow: View {
     @ViewBuilder private var status: some View {
         switch item.state {
         case .waiting:
-            Text("Waiting").font(.caption).foregroundStyle(MacTheme.muted)
+            HStack(spacing: 10) {
+                playButton(item.sourceURL, label: String(localized: "Play original \(item.displayName)"))
+                Text("Waiting").font(.caption).foregroundStyle(MacTheme.muted)
+            }
         case .converting(let fraction):
             Text(fraction, format: .percent.precision(.fractionLength(0))).font(.caption).monospacedDigit().foregroundStyle(MacTheme.muted)
         case .done(let url):
-            Button("Show") { reveal(url) }.font(.caption).buttonStyle(.link)
+            HStack(spacing: 10) {
+                playButton(url, label: String(localized: "Play converted \(item.displayName)"))
+                Button("Show") { reveal(url) }.font(.caption).buttonStyle(.link)
+            }
         case .failed:
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(MacTheme.gold).accessibilityLabel("Failed")
         }
+    }
+
+    /// Opens the video in the Mac's default player (QuickTime Player for the MP4 output).
+    private func playButton(_ url: URL, label: String) -> some View {
+        Button { play(url) } label: { Image(systemName: "play.circle.fill") }
+            .buttonStyle(.plain)
+            .foregroundStyle(MacTheme.accent)
+            .help(String(localized: "Play"))
+            .accessibilityLabel(label)
     }
 }
 
