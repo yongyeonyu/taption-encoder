@@ -411,6 +411,15 @@ final class EncodingPropertyTests: XCTestCase {
         XCTAssertFalse(PlaybackClockKeepOpenNotice.backgroundSubtitle.isEmpty)
     }
 
+    /// A cut-short clocked run is tried again slower only when it stayed in the foreground: in the background the
+    /// slower run is cut short too, so the user gets the keep-open message at once.
+    func testACutShortRunThatWentToTheBackgroundIsNotRetriedSlower() {
+        XCTAssertTrue(PlaybackClockKeepOpenNotice.retriesCutShortRun(slowerRateLeft: true, wentToBackground: false))
+        XCTAssertFalse(PlaybackClockKeepOpenNotice.retriesCutShortRun(slowerRateLeft: true, wentToBackground: true))
+        XCTAssertFalse(PlaybackClockKeepOpenNotice.retriesCutShortRun(slowerRateLeft: false, wentToBackground: false))
+        XCTAssertFalse(PlaybackClockKeepOpenNotice.retriesCutShortRun(slowerRateLeft: false, wentToBackground: true))
+    }
+
     /// A full disk fails the clocked decode just the same, so it ends the conversion instead of starting it again.
     func testRunningOutOfStorageIsNotRetriedAtTheClock() {
         let full: [NSError] = [

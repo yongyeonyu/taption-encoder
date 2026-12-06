@@ -1379,6 +1379,10 @@ enum HomeErrorPresenter {
             return String(localized: "The selected route, source, or output path is not executable in this build.")
         case is StarWalletError:
             return String(localized: "The Star balance could not be updated before encoding started.")
+        case let nsError as NSError where SW_AV1HEVCTranscoder.isCutShortVideo(nsError):
+            // Its text already says why and what to do (e.g. the app went to the background); the generic
+            // provider line hid that in the log line.
+            return nsError.localizedDescription
         default:
             return String(localized: "iOS or the selected provider returned an error.")
         }

@@ -103,6 +103,23 @@ extension CodecRoutePlannerTests {
         XCTAssertNotEqual(error.message, providerError.localizedDescription)
     }
 
+    /// A cut-short video says why in its own text (such as the app going to the background), so that text is the
+    /// cause instead of the generic provider line.
+    func testHomeErrorPresenterShowsTheCutShortReasonAsTheCause() {
+        let reason = "Only 11.2 of 20.0 seconds of video were converted while the app was in the background."
+        let cutShort = NSError(domain: "TaptionEncoder", code: -120, userInfo: [NSLocalizedDescriptionKey: reason])
+
+        let error = HomeErrorPresenter.error(
+            title: "Encoding failed",
+            summary: "The app could not finish encoding this video.",
+            recovery: "Keep the app open and try again.",
+            error: cutShort
+        )
+
+        XCTAssertTrue(error.message.contains("Cause: \(reason)"), error.message)
+        XCTAssertFalse(error.message.contains("iOS or the selected provider returned an error."))
+    }
+
     func testHomeErrorPresenterCardDetailKeepsActionableTextBeforeRawDiagnostic() {
         let routeError = TaptionVideoCoreError.unsupportedSourceCodec(.vp9)
 

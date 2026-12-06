@@ -71,6 +71,13 @@ enum PlaybackClockKeepOpenNotice {
         return wentToBackgroundStorage
     }
 
+    /// Whether a cut-short clocked run is tried again at a slower playback rate. Not after the app went to the
+    /// background: the slower run is slowed there just the same (11.2 s of 20 s at 0.5x on an iPhone 11 Pro after
+    /// 16.5 s at 1x), so it only keeps the user waiting about 80 s longer for the same "keep the app open" failure.
+    static func retriesCutShortRun(slowerRateLeft: Bool, wentToBackground: Bool) -> Bool {
+        slowerRateLeft && !wentToBackground
+    }
+
     /// The line the system shows for the continued-processing task while the app is away.
     static var backgroundSubtitle: String {
         String(localized: "Open BOKKI Encoder again: this video converts completely only while the app stays open.")

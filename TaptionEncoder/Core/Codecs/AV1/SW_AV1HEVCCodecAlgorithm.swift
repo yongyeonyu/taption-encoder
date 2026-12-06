@@ -685,7 +685,10 @@ extension SW_AV1HEVCTranscoder {
                     category: .encoding,
                     metadata: ["source": sourceURL.lastPathComponent]
                 )
-            } catch let error as NSError where !slowerRates.isEmpty && isCutShortVideo(error) {
+            } catch let error as NSError where isCutShortVideo(error) && PlaybackClockKeepOpenNotice.retriesCutShortRun(
+                slowerRateLeft: !slowerRates.isEmpty,
+                wentToBackground: PlaybackClockKeepOpenNotice.wentToBackground
+            ) {
                 playbackRate = slowerRates.removeFirst()
                 AppLogger.warning(
                     "Software \(sourceCodecLabel) video came out cut short; retrying at a slower playback rate",

@@ -969,8 +969,8 @@ final class HomeViewModel: ObservableObject {
             )]
         case .failed(let error):
             return [fileCard(
-                sourceName: "Import",
-                sourceKind: .files,
+                sourceName: currentReview?.source.displayName ?? "Import",
+                sourceKind: currentReview?.source.kind ?? .files,
                 videoInfo: nil,
                 statusText: String(localized: "Failed"),
                 detailText: error.message,
