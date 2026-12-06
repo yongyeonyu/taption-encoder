@@ -1218,13 +1218,6 @@ extension SW_AV1HEVCTranscoder {
             default:
                 break
             }
-            // The first picture was put back for the one the deinterlaced stream drops; anything else would
-            // leave the pictures out of step.
-            if clockFreeFeed.deinterlaces, reachedTheEndOfTheFile, clockFreeFeed.lostPictureCount != 1 {
-                throw SW_ClockFreeDecode.failure(
-                    "The deinterlaced stream dropped \(clockFreeFeed.lostPictureCount) pictures, not its first one."
-                )
-            }
         }
         if usesClockFreeDecode {
             try SW_ClockFreeDecode.validate(

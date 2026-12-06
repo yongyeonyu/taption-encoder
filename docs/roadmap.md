@@ -104,7 +104,7 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   channel layout (`HW_AppleHEVCCodecAlgorithm.swift`) and was not tested with multichannel audio.
 - **The clocked VLC decode cannot keep up with some sources that have sound.** Since `612c571` the clock-free
   decode runs first and is not tied to the playback clock, so this now matters only for files that fall back:
-  interlaced ones, and any the clock-free decode fails on. Re-measured on the iPhone 11 Pro on 2026-12-05 with the
+  any the clock-free decode fails on (interlaced ones too until `09db900`, which deinterlaces them on it). Re-measured on the iPhone 11 Pro on 2026-12-05 with the
   clocked decode forced: the 4K 60 fps HuffYUV with sound came out 7.0 and 5.7 of 10 s (about 420 and 340 of 600
   frames), a 1080p VFR VP8 with sound 5.3 of 9.9 s, and a 4K 30 fps VP9 with sound 8.0 of 8.6 s once and complete
   once; each short one was refused, none saved. The clocked decode takes pictures at playback speed, so a slow decode loses frames. A conversion whose picture ends more than 0.5 s or 5% early fails
@@ -164,8 +164,9 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   continued-processing task was held), the continued-processing task was not expired and the conversion ran to its
   end. But the clocked decode is throttled in the background: the 1x run came out 16.7 of 20 s, the 0.5x retry 11.6
   of 20 s, and the job failed as cut short after 1 min 43 s. The same file in the foreground converted at 1x with
-  all 600 frames in 21.6 s. Only sources that fall back to the clocked decode (interlaced, or the clock-free
-  decode failed) are affected. Owner's choice (2026-12-06): tell the user, only for these. Since `0a2b9e3` the
+  all 600 frames in 21.6 s. Only sources that fall back to the clocked decode are affected (interlaced ones too until
+  `09db900`; after it, on 2026-12-06 the same 20 s 4K file converted in the background on the clock-free decode, all
+  600 pictures, 2 min, the first picture put in front so the run may be one frame late, as the clocked decode is). Owner's choice (2026-12-06): tell the user, only for these. Since `0a2b9e3` the
   continued-processing task's subtitle asks the user to return to the app while such a conversion runs, and a
   cut-short failure after time in the background says to keep the app open (seen on the iPhone 11 Pro; the
   subtitle itself as iOS shows it was not seen). The conversion itself still fails in the background.

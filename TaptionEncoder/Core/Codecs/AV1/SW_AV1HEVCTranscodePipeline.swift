@@ -1851,7 +1851,7 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
 
     /// libvlc's transcode logs this when its encoder drops a picture. With the deinterlace filter it drops the
     /// first one, though the line only comes when the stream ends: a source whose fields step in brightness came
-    /// out starting at its second picture, and the rest one slot early.
+    /// out starting at its second picture, and the rest one slot early. A 4K source did not drop any.
     nonisolated static let lostPictureLogLine = "cannot encode one frame"
 
     /// How many pictures the stream output said it dropped.
@@ -1983,8 +1983,10 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
         heldFrameCountStorage += heldFrames
         var conversion = conversionStorage
         lock.unlock()
-        // The deinterlaced stream starts one picture late; the clocked decode's first picture, deinterlaced the
-        // same way, is that picture. The run checks at the end that exactly one was dropped.
+        // With the deinterlace filter the stream can start one picture late (a 720x480 file did; a 4K one on the
+        // iPhone 11 Pro delivered every picture). The clocked decode's first picture, deinterlaced the same way,
+        // is put in front either way: the clocked decode itself shows its first picture twice, so the pictures
+        // stay within one frame (33 ms) of it, and the first picture is never missing.
         let restoresLostFirstPicture = isFirstPicture && deinterlaces
 
         var leadingSlots = 0
