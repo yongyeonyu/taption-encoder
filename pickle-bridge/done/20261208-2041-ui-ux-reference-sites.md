@@ -1,7 +1,9 @@
 ---
 id: 20261208-2041-ui-ux-reference-sites
 created_at: 2026-12-08T20:41+09:00
-status: pending
+status: done
+finished_at: 2026-12-08T22:13+09:00
+commit: 이 이동 커밋(코드 변경 없음)
 title: UI/UX 레퍼런스 사이트 5곳 — 신규 화면·UI 개편 때 먼저 찾아볼 곳
 from: 비야
 basis: 대표 직접 지시 (2026-12-08 저녁) — Threads @_henryoh 글 https://www.threads.com/@_henryoh/post/DgqxszNCkq8 를 보내며 「모든 프로젝트에 브릿지 추가해」
@@ -84,3 +86,12 @@ basis: 대표 직접 지시 (2026-12-08 저녁) — Threads @_henryoh 글 https:
 - 출처: Threads `@_henryoh` (2026-12-08 확인) — 「디자인 하는 사람 주목 / 앱·웹 화면 레퍼런스 찾는 시간 줄여줄 사이트 5개」. 원문 요약은 위 1절과 같은 5곳이다.
 - 가격 정본: Mobbin <https://mobbin.com/pricing>, Page Flows <https://pageflows.com/pricing/>. Refero·Collect UI·Muzli 가격은 사이트에 표기가 없어 확인하지 못했다.
 - 다섯 곳 모두 2026-12-08 접속 확인(HTTP 200).
+
+## 클로드 코드 회신
+
+- 처리: 완료
+- 시작·끝: 22:13 (KST), 읽고 옮김
+- 커밋: 이 문서 이동 커밋 하나. 작업 커밋 없음(6절대로 참고 자료, 코드·설정·디자인 변경 없음)
+- 바꾼 파일: 이 문서만
+- 검증: 해당 없음. 링크·가격은 다시 확인하지 않음
+- 남은 것·확인 필요: 상설 링크로 `docs/`에 넣을지는 대표님 확인 뒤 별도 지시서로
