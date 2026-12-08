@@ -1,7 +1,9 @@
 ---
 id: 20261208-0944-posthog-usage-events
 created_at: 2026-12-08T09:44+09:00
-status: pending
+status: done
+finished_at: 2026-12-08T23:40+09:00
+commit: 4da10a8
 title: 이미 붙은 PostHog SDK를 「오류 로그만」에서 「사용 흐름까지」로 넓히기 — app_open·screen_view·feature_used·perf
 from: 비야
 basis: 대표 직접 지시 (2026-12-08 오전) — 「우리 복희 엔코더를 비롯한 모든 개발 중인 앱에 포스트혹을 다 연결을 해서 사용자 패턴이나 로그나 오류나 이런 거 다 받았으면 좋겠는데」 / 같은 지시 「전부 브릿지에 추가해 줘」
@@ -181,3 +183,17 @@ static func event(_ name: String, attributes: [String: Any] = [:]) {
 - `TaptionEncoder/Core/Diagnostics/ProductAnalytics.swift` — 리다크터·로그 문·구매 이벤트
 - `TaptionEncoderTests/CodecRoutePlannerTests+Analytics.swift` — 분석 시험 방식
 - 같은 패턴의 자매 앱: `BOKKI-CAM`의 `ShotGuide/ProductDiagnostics.swift`
+
+## 클로드 코드 회신
+
+- 처리: 일부 (핵심 문·스키마·화면·인코딩·오류는 완료, 기능 이벤트 일부는 다음 지시서로)
+- 끝: 23:40 (KST)
+- 커밋: `4da10a8` 작업, 이 문서 이동 커밋
+- 바꾼 파일: `Core/Diagnostics/ProductAnalytics.swift`(허용 목록 `setBeforeSend`, `event`·`featureUsed`·`perf`·`appOpened`·`screenAppeared`, 공통 속성, 분당 120건 상한, 구간 함수, `.analyticsScreen` 수식어, 부록 A 결정 문구), `Core/Encoding/EncoderService.swift`(encode start·finish·cancel·fail + perf), `TaptionEncoderApp.swift`(app_open), 화면 8곳(home·trim·preview·store·settings·encoding_progress·output_summary·pending_save), `StoreSheetView.swift`(store open·restore), `HomeViewModel+SaveFinalization.swift`(save photos), `PrivacyInfo.xcprivacy`(분석 목적 + Product Interaction), `docs/development.md` §5, 시험 7건 추가·1건 보강
+- 검증: 시뮬레이터 `CodecRoutePlannerTests` 568건 중 566 통과. 실패 2건은 `$process_person_profile` 키가 리다크터의 `file` 조각에 걸린 것이라 허용 키로 고치고 해당 시험만 다시 돌려 통과. Mac 앱 빌드 통과. 키가 든 Debug 빌드로 PostHog Events 도착 확인(11절 1~5) 안 함. 실기기 확인 안 함
+- 아직 안 붙인 것: `import`·`queue`·`source`(probe)·`trim apply/reset`·`mode select`·`pending_save recovered/discarded`, `encode_mode` 화면(독립 화면이 없음), perf `source_probe`·`first_frame`·`merge`
+- 남은 것·확인 필요:
+  - 이 저장소에 `PRIVACY.md`가 없음. 사이트 `/privacy/encoder/` 문구 갱신 필요(다른 저장소)
+  - App Store 개인정보 라벨 초안(대표 확인 필요, ASC 미변경): 지금 광고 데이터·기기 ID·기타 진단 데이터 → 「제품 상호작용(Product Interaction)」 추가, 신원 비연결·추적 아님·목적 앱 기능+분석. 「기타 진단 데이터」 목적에 분석 추가
+  - Mac 앱도 `ProductAnalytics`·`EncoderService`를 같이 써서 인코딩 이벤트를 보냄. Mac 앱에는 개인정보 매니페스트가 없고 Mac 라벨도 같은 갱신이 필요
+  - 이 변경이 들어간 빌드를 내기 전에 위 라벨이 먼저 바뀌어야 함
