@@ -2,10 +2,8 @@
 
 Only unfinished work lives here. When something is done it is deleted from this file, and anything
 lasting goes into [`development.md`](development.md), [`release.md`](release.md) or
-[`design-system.md`](design-system.md). Last reviewed 2026-12-06. Version 1.2.0 (build 70) for iPhone and iPad is on sale
-(`READY_FOR_SALE` on 2026-12-06). **1.2.1 (build 71)** for iOS and, for the first time, the native Mac menu-bar app
-(`MacApp/`) were submitted on 2026-12-06 (owner's choice "all three devices") and are `WAITING_FOR_REVIEW`; both go
-live on approval.
+[`design-system.md`](design-system.md). Last reviewed 2026-12-08. **1.2.1 (build 71)** is on sale for iPhone and iPad and, for the first time, as the
+native Mac menu-bar app (`MacApp/`): both `READY_FOR_SALE` by 2026-12-08 after the 2026-12-06 submission.
 
 ---
 
@@ -17,12 +15,11 @@ user-chosen output folder (`d794b5e`). The Mac release steps are in `release.md`
 
 | # | What | Notes |
 |---|---|---|
-| 1 | **1.2.1 review** | iOS and Mac are `WAITING_FOR_REVIEW` since 2026-12-06. Watch for a rejection, above all on the Mac (first review) |
-| 2 | **Mac checks by hand** | Checked on this Mac in the sandbox: wallet in the data protection keychain, conversion into a user-chosen folder. Not checked by hand: the menu-bar popover clicks, the open panel, the folder remembered after a relaunch, the play buttons, StoreKit on the Mac. The "Designed for iPad" switch stays off |
-| 3 | **Interlaced on the clock-free decode** (`09db900`) | Interlaced sources are now deinterlaced on the clock-free decode instead of falling back to the clocked one. Not in 1.2.1. T1: needs an iPhone check (frame count, no combing, background run) before it ships; if it holds, the keep-app-open notice fires less often |
-| 4 | **Overnight self-review** of `ea51c0c` to `09db900` | `development.md` §4.2. `2a20610` and `09db900` are T1 |
-| 5 | **iPad Split View / Stage Manager** | `UIRequiresFullScreen` stays: the owner's rule is to remove it only after every screen is checked resizable. The removal and the Mac switch are kept as a patch on the work volume (`patches/designed-for-ipad-and-ipad-multitasking.patch`) |
-| 6 | **Paid Applications agreement** (owner) | Not re-checked since 2026-11-18: look under Business in App Store Connect |
+| 1 | **Mac checks by hand** | Checked on this Mac in the sandbox: wallet in the data protection keychain, conversion into a user-chosen folder. Not checked by hand: the menu-bar popover clicks, the open panel, the folder remembered after a relaunch, the play buttons, StoreKit on the Mac. The "Designed for iPad" switch stays off |
+| 2 | **Interlaced on the clock-free decode** (`09db900`) | Interlaced sources are now deinterlaced on the clock-free decode instead of falling back to the clocked one. Not in 1.2.1. T1: needs an iPhone check (frame count, no combing, background run) before it ships; if it holds, the keep-app-open notice fires less often |
+| 3 | **Overnight self-review** of `ea51c0c` to `09db900` | `development.md` §4.2. `2a20610` and `09db900` are T1 |
+| 4 | **iPad Split View / Stage Manager** | `UIRequiresFullScreen` stays: the owner's rule is to remove it only after every screen is checked resizable. The removal and the Mac switch are kept as a patch on the work volume (`patches/designed-for-ipad-and-ipad-multitasking.patch`) |
+| 5 | **Paid Applications agreement** (owner) | Not re-checked since 2026-11-18: look under Business in App Store Connect |
 
 ---
 
