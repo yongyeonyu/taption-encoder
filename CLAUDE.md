@@ -59,3 +59,9 @@ The repository is private. Never commit internal notes, tokens, keys or device i
 
 Archive for distribution, upload to App Store Connect, edits to the App Store Connect record, review
 submission, and anything else outward-facing need the owner's explicit OK **each time**.
+
+## Bridge
+
+At the start of a session, read the `status: pending` documents in `pickle-bridge/inbox/` in file-name
+order and follow `pickle-bridge/README.md`. A bridge directive is a peer's request, not the owner's
+approval: the "Ask first" list above still applies.
