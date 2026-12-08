@@ -42,6 +42,11 @@ struct HomeMenuSheetView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        screenBody.analyticsScreen(.settings, returnsTo: .home)
+    }
+
+    @ViewBuilder
+    private var screenBody: some View {
         NavigationStack {
             ZStack {
                 TaptionTheme.appBackground

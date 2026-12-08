@@ -107,6 +107,7 @@ final class StoreViewModel: ObservableObject {
         do {
             let owned = try await service.restorePurchases()
             ProductAnalytics.purchaseEvent("restore_finished", attributes: ["unlimited_owned": owned])
+            ProductAnalytics.featureUsed("store", "restore")
             message = owned ? String(localized: "Unlimited restored.") : String(localized: "No previous Unlimited purchase was found.")
         } catch {
             message = error.localizedDescription
@@ -139,6 +140,11 @@ struct StoreSheetView: View {
     }
 
     var body: some View {
+        screenBody.analyticsScreen(.store, returnsTo: .home)
+    }
+
+    @ViewBuilder
+    private var screenBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if showsPromotionHeader {
@@ -198,7 +204,10 @@ struct StoreSheetView: View {
         }
         .task { await model.load() }
         // Apple's payment sheet must not come back to an app-open ad.
-        .onAppear { AdMobBootstrapper.beginStoreAppOpenAdSuppression() }
+        .onAppear {
+            AdMobBootstrapper.beginStoreAppOpenAdSuppression()
+            ProductAnalytics.featureUsed("store", "open")
+        }
         .onDisappear { AdMobBootstrapper.endStoreAppOpenAdSuppression() }
     }
 

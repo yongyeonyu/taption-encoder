@@ -42,14 +42,18 @@
 	  All media processing happens on device; no video is uploaded. When something
 	  goes wrong (an encode fails, background time runs out), a warning or error
 	  log is sent to PostHog automatically: codec names, resolution bucket,
-	  HW/SW path, duration and error domain/code. No usage events, no file names,
-	  paths or personal data (see ProductAnalytics.swift). Not linked to the user,
-	  not used for tracking. Disclosed in the privacy policy.
+	  HW/SW path, duration and error domain/code. Since the owner's decision of
+	  2026-12-08 (PHG1208A01), anonymous usage events are sent too: app launch,
+	  screen entry from a closed list, feature use with its outcome, and the
+	  duration of long operations. No automatic capture, no session replay, no
+	  person profile, no file names, paths or personal data (see
+	  ProductAnalytics.swift). Not linked to the user, not used for tracking.
+	  Disclosed in the privacy policy.
 
 	  Data collected by the advertising SDK is declared in that SDK's own
-	  manifest. App Store Connect still has to declare "Advertising Data /
-	  Device ID", and now also "Other Diagnostic Data" (not linked, not
-	  tracking), in the privacy questionnaire.
+	  manifest. App Store Connect has to declare "Advertising Data / Device ID",
+	  "Other Diagnostic Data" and now "Product Interaction" (not linked, not
+	  tracking, app functionality and analytics) in the privacy questionnaire.
 	-->
 	<array>
 		<dict>
@@ -62,6 +66,20 @@
 			<key>NSPrivacyCollectedDataTypePurposes</key>
 			<array>
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+				<string>NSPrivacyCollectedDataTypePurposeAnalytics</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeProductInteraction</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+				<string>NSPrivacyCollectedDataTypePurposeAnalytics</string>
 			</array>
 		</dict>
 	</array>

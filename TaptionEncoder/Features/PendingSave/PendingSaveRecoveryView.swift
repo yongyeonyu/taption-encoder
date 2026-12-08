@@ -6,6 +6,11 @@ struct PendingSaveRecoveryView: View {
     var onReset: () -> Void
 
     var body: some View {
+        screenBody.analyticsScreen(.pendingSave, returnsTo: .home)
+    }
+
+    @ViewBuilder
+    private var screenBody: some View {
         StatusBanner(
             title: String(localized: "Pending save"),
             message: message,

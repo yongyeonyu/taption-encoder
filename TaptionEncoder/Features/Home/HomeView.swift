@@ -94,6 +94,11 @@ struct HomeView: View {
     }
 
     var body: some View {
+        screenBody.analyticsScreen(.home, returnsTo: nil)
+    }
+
+    @ViewBuilder
+    private var screenBody: some View {
         GeometryReader { geometry in
             let reservesFailureLogArea = viewModel.state.reservesFailureLogArea
             let metrics = HomeLayoutMetrics(

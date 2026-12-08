@@ -371,6 +371,18 @@ code and pushing it to `main` past the gate. Treating "later" as a conclusion wi
 declared by Google Mobile Ads' own manifest, but the App Store Connect questionnaire must still be
 completed by hand.
 
+### Analytics (PostHog)
+
+`TaptionEncoder/Core/Diagnostics/ProductAnalytics.swift` holds the whole contract. Warn/error logs and the
+`purchase: …` flow go to PostHog Logs. Since the owner's decision of 2026-12-08 (PHG1208A01), anonymous
+usage events go to PostHog Events, limited to `ProductAnalytics.UsageEvent`: `app_open`, `screen_view`
+(names from `ProductAnalytics.Screen`, attached with `.analyticsScreen(_:returnsTo:)`), `feature_used`,
+`perf` and `error`. The SDK's `setBeforeSend` drops every other event, and every property passes
+`DiagnosticsRedactor`; automatic screen, lifecycle and interaction capture, session replay and person
+profiles stay off. `feature_used`, `perf` and `error` are capped at 120 a minute. Each event carries `app:
+bokki-encoder` and `schema: 1`. A new property key must not be one the redactor blocks (a test lists the
+keys in use). The manifest declares Other Diagnostic Data and Product Interaction (not linked, not tracking).
+
 ---
 
 ## 6. Branch protection

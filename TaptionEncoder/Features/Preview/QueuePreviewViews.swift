@@ -42,6 +42,11 @@ struct QueueVideoPreviewView: View {
 
     @ViewBuilder
     var body: some View {
+        screenBody.analyticsScreen(.preview, returnsTo: .home)
+    }
+
+    @ViewBuilder
+    private var screenBody: some View {
         // Keep orientation ownership stable while swiping between VLC and native playback.
         ZStack { playerView }
             .onAppear { AppOrientationController.shared.activatePreviewOrientations() }

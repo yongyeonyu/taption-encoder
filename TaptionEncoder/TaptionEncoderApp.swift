@@ -221,6 +221,7 @@ struct TaptionEncoderApp: App {
     init() {
         AppLogger.configure()
         AppLogger.info("Application init", category: .app)
+        ProductAnalytics.noteLaunchStarted()
         ProductAnalytics.start()
         #if DEBUG
         LifetimeUnlock.applyDebugOverrideIfRequested()
@@ -249,6 +250,7 @@ struct TaptionEncoderApp: App {
             guard newPhase == .active else {
                 return
             }
+            ProductAnalytics.appBecameActiveForTheFirstTime()
             let cameFromBackground = returningFromBackground
             returningFromBackground = false
             Task {

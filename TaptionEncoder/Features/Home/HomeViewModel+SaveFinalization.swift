@@ -316,12 +316,18 @@ extension HomeViewModel {
                             category: .saving,
                             metadata: ["error": error.localizedDescription]
                         )
+                        ProductAnalytics.featureUsed("save", "photos", result: "fail")
                         continuation.resume(throwing: error)
                     } else if isSuccess {
                         AppLogger.info("Photos save completed", category: .saving)
+                        let bytes = (try? videoURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map { Int64($0) }
+                        ProductAnalytics.featureUsed("save", "photos", attributes: [
+                            "size_bucket": ProductAnalytics.sizeBucket(bytes: bytes)
+                        ])
                         continuation.resume()
                     } else {
                         AppLogger.error("Photos did not save the encoded video", category: .saving)
+                        ProductAnalytics.featureUsed("save", "photos", result: "fail")
                         continuation.resume(throwing: TaptionVideoCoreError.finalSaveFailed(
                             "Photos did not save the encoded video."
                         ))

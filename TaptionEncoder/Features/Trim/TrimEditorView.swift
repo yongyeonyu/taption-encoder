@@ -31,6 +31,11 @@ struct TrimEditorView: View {
     }
 
     var body: some View {
+        screenBody.analyticsScreen(.trim, returnsTo: .home)
+    }
+
+    @ViewBuilder
+    private var screenBody: some View {
         VStack(spacing: 16) {
             header
             switch model.loadState {

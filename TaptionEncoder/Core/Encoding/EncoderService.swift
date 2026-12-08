@@ -428,19 +428,24 @@ final class AVFoundationHEVCEncoderService: EncoderServicing {
     }
 
     /// Every route (lossless copy, the FFmpeg command plan, and the registry's HW/SW algorithms)
-    /// passes through here, so a failure is reported exactly once per encode. Only failures are
-    /// sent; successful and cancelled encodes report nothing.
+    /// passes through here, so each encode is reported exactly once: started, then finished, cancelled or
+    /// failed (the failure also as an error log).
     func encode(
         plan: TaptionEncodingPlan,
         progress: @escaping (TaptionEncodingProgress) -> Void
     ) async throws -> TaptionEncodingResult {
         let startedAt = Date()
+        let analytics = EncodingAnalyticsContext(plan: plan)
+        analytics.started()
         do {
-            return try await performEncode(plan: plan, progress: progress)
+            let result = try await performEncode(plan: plan, progress: progress)
+            analytics.finished(elapsed: Date().timeIntervalSince(startedAt))
+            return result
         } catch is CancellationError {
+            analytics.cancelled(elapsed: Date().timeIntervalSince(startedAt))
             throw CancellationError()
         } catch {
-            EncodingAnalyticsContext(plan: plan).failed(error, elapsed: Date().timeIntervalSince(startedAt))
+            analytics.failed(error, elapsed: Date().timeIntervalSince(startedAt))
             throw error
         }
     }

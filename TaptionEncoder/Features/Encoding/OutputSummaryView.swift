@@ -6,6 +6,11 @@ struct OutputSummaryView: View {
     var contentScale: CGFloat = 1
 
     var body: some View {
+        screenBody.analyticsScreen(.outputSummary, returnsTo: .home)
+    }
+
+    @ViewBuilder
+    private var screenBody: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8 * contentScale) {
             Image(systemName: "film")
                 .font(contentScale < 0.9 ? .subheadline.weight(.semibold) : .headline)

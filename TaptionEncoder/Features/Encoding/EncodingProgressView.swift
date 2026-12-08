@@ -20,6 +20,11 @@ struct EncodingProgressView: View {
     var onCancel: () -> Void
 
     var body: some View {
+        screenBody.analyticsScreen(.encodingProgress, returnsTo: .home)
+    }
+
+    @ViewBuilder
+    private var screenBody: some View {
         VStack(alignment: .leading, spacing: 10 * contentScale) {
             if showsStatusDetails {
                 HStack(alignment: .top) {
