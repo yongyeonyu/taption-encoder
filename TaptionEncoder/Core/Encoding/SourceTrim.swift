@@ -425,6 +425,11 @@ struct AVFoundationSourceTrimExporter: TaptionSourceTrimExporting {
         } onCancel: {
             pump.cancel()
         }
+        if Task.isCancelled {
+            // The caller removes the file; stop the reader and writer first so the writer is not left running.
+            reader.cancelReading()
+            writer.abandonUnfinishedOutput()
+        }
         try Task.checkCancellation()
         if reader.status == .failed || writer.status == .failed {
             let reason = reader.error ?? writer.error

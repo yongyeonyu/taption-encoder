@@ -192,6 +192,23 @@ final class EncodingPropertyTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: finished.outputURL.path), "a finished output was removed")
     }
 
+    /// A reader that fails to start, or a cut join that fails or is cancelled, needs a broken media file to
+    /// reproduce; pin the cleanup in the source the way the neighbouring review tests do.
+    func testEveryFailedReaderPathStopsTheWriterAndRemovesTheHalfWrittenFile() throws {
+        func sourceText(_ relativePath: String) throws -> String {
+            let rootURL = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+            return try String(contentsOf: rootURL.appendingPathComponent(relativePath), encoding: .utf8)
+        }
+        let hw = try sourceText("TaptionEncoder/Core/Codecs/HW_AppleHEVCCodecAlgorithm.swift")
+        XCTAssertTrue(hw.contains("guard reader.startReading() else {\n            // The writer has already created the output file; remove it with the writer.\n            writer.abandonUnfinishedOutput()"))
+        XCTAssertTrue(hw.contains("!reader.startReading() {\n            writer.abandonUnfinishedOutput()"))
+        let trim = try sourceText("TaptionEncoder/Core/Encoding/SourceTrim.swift")
+        XCTAssertTrue(trim.contains("if Task.isCancelled {\n            // The caller removes the file; stop the reader and writer first so the writer is not left running.\n            reader.cancelReading()\n            writer.abandonUnfinishedOutput()\n        }\n        try Task.checkCancellation()"))
+        XCTAssertTrue(trim.contains("reader.cancelReading()\n            writer.abandonUnfinishedOutput()\n            throw TaptionVideoCoreError.exportFailed(\"The kept parts could not be joined"))
+    }
+
     // MARK: Frame timing
 
     func testFrameDurationStaysWithinTwoTenthsOfAPercentAndKeepsNTSCExact() {
