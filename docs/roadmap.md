@@ -16,7 +16,7 @@ user-chosen output folder (`d794b5e`). The Mac release steps are in `release.md`
 | # | What | Notes |
 |---|---|---|
 | 1 | **Mac checks by hand** | Checked on this Mac in the sandbox: wallet in the data protection keychain, conversion into a user-chosen folder. Not checked by hand: the menu-bar popover clicks, the open panel, the folder remembered after a relaunch, the play buttons, StoreKit on the Mac. The "Designed for iPad" switch stays off |
-| 2 | **Interlaced on the clock-free decode** (`09db900`) | Interlaced sources are now deinterlaced on the clock-free decode instead of falling back to the clocked one. Not in 1.2.1. T1: needs an iPhone check (frame count, no combing, background run) before it ships; if it holds, the keep-app-open notice fires less often |
+| 2 | **Interlaced on the clock-free decode** (`09db900`) | Interlaced sources are now deinterlaced on the clock-free decode instead of falling back to the clocked one. Not in 1.2.1; goes into 1.2.2. Checked on the iPhone 11 Pro on 2026-12-09 at `44b5acc`: clock-free path, 600 frames, no combing (ffmpeg `idet`). The background run passed on the 2026-12-06 build; it was not repeated on `44b5acc`, whose only difference is the removed end-of-run check. The keep-app-open notice should fire less often |
 | 3 | **Overnight self-review** of `ea51c0c` to `09db900` | `development.md` §4.2. `2a20610` and `09db900` are T1 |
 | 4 | **iPad Split View / Stage Manager** | `UIRequiresFullScreen` stays: the owner's rule is to remove it only after every screen is checked resizable. The removal and the Mac switch are kept as a patch on the work volume (`patches/designed-for-ipad-and-ipad-multitasking.patch`) |
 | 5 | **Paid Applications agreement** (owner) | Not re-checked since 2026-11-18: look under Business in App Store Connect |
@@ -32,7 +32,7 @@ volume slider and brightness widgets, and the folder bookmark refresh after a re
 Confirmed on an iPhone 11 Pro (2026-11-29 to 12-02, generated or bundled files): the MPG, AVI, MKV and Ogg
 sound fixes; and, at `9959980`, the clock-free decode of Theora, HuffYUV, VP9, VP8 and a tiny Theora file, all
 matching the clocked output, 2.6 to 54 times faster. Interlaced MPEG-2 fell back to the clocked decode as
-intended (since `09db900` it is deinterlaced on the clock-free decode; no device check yet). At `84e7e92`, files whose sound or picture starts late took the clock-free path and were lined up.
+intended (since `09db900` it is deinterlaced on the clock-free decode; device-checked on 2026-12-09, goes into 1.2.2). At `84e7e92`, files whose sound or picture starts late took the clock-free path and were lined up.
 On 2026-12-05, with a Debug build of `6b83a72` plus the writer clean-up: generated VP8/Vorbis WebM with the sound 0.1 s
 and 0.5 s late (source 0.108 and 0.508 s, beep minus flash) came out 0.144 and 0.544 s on the clocked decode, so
 the late start is kept (it used to be pulled to 0), and 0.111 s on the clock-free decode.
