@@ -19,8 +19,12 @@ struct MenuBarPopoverView: View {
     @State private var isShowingStore: Bool
     @State private var isDropTargeted = false
 
-    init(model: MacEncoderModel, startsInStore: Bool = false) {
+    /// Closes the popover; nil where the popover is shown in an ordinary window (the debug preview).
+    let close: (() -> Void)?
+
+    init(model: MacEncoderModel, startsInStore: Bool = false, close: (() -> Void)? = nil) {
         self.model = model
+        self.close = close
         _isShowingStore = State(initialValue: startsInStore)
     }
 
@@ -90,6 +94,16 @@ struct MenuBarPopoverView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel("Menu")
+
+            if let close {
+                Button(action: close) {
+                    Image(systemName: "xmark").font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(MacTheme.muted)
+                .help(String(localized: "Close"))
+                .accessibilityLabel(String(localized: "Close"))
+            }
         }
     }
 
@@ -184,6 +198,15 @@ private struct MacQueueRow: View {
                 Text(item.displayName).font(.caption).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
                 status
+            }
+            if case .done(let url) = item.state {
+                Text((url.path as NSString).abbreviatingWithTildeInPath)
+                    .font(.caption2)
+                    .foregroundStyle(MacTheme.muted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                    .help(url.path)
             }
             if case .converting(let fraction) = item.state {
                 GeometryReader { proxy in
