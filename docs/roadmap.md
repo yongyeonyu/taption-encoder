@@ -15,11 +15,10 @@ user-chosen output folder (`d794b5e`). The Mac release steps are in `release.md`
 
 | # | What | Notes |
 |---|---|---|
-| 1 | **Mac checks by hand** | Checked on this Mac in the sandbox: wallet in the data protection keychain, conversion into a user-chosen folder. Not checked by hand: the menu-bar popover clicks, the open panel, the folder remembered after a relaunch, the play buttons, StoreKit on the Mac. The "Designed for iPad" switch stays off |
+| 1 | **Mac checks by hand** | Checked by the owner on this Mac on 2026-12-10 (debug build `5bd4313`): the menu-bar popover (now stays open until its X or the icon closes it), the open panel, the output folder, the play buttons, and the saved path shown under each converted file. Still open: StoreKit on the Mac. The "Designed for iPad" switch stays off |
 | 2 | **Interlaced on the clock-free decode** (`09db900`) | Interlaced sources are now deinterlaced on the clock-free decode instead of falling back to the clocked one. Not in 1.2.1; goes into 1.2.2. Checked on the iPhone 11 Pro on 2026-12-09 at `44b5acc`: clock-free path, 600 frames, no combing (ffmpeg `idet`). The background run passed on the 2026-12-06 build; it was not repeated on `44b5acc`, whose only difference is the removed end-of-run check. The keep-app-open notice should fire less often |
-| 3 | **Overnight self-review** of `ea51c0c` to `09db900` | `development.md` §4.2. `2a20610` and `09db900` are T1 |
-| 4 | **iPad Split View / Stage Manager** | `UIRequiresFullScreen` stays: the owner's rule is to remove it only after every screen is checked resizable. The removal and the Mac switch are kept as a patch on the work volume (`patches/designed-for-ipad-and-ipad-multitasking.patch`) |
-| 5 | **Paid Applications agreement** (owner) | Not re-checked since 2026-11-18: look under Business in App Store Connect |
+| 3 | **iPad Split View / Stage Manager** | `UIRequiresFullScreen` stays: the owner's rule is to remove it only after every screen is checked resizable. The removal and the Mac switch are kept as a patch on the work volume (`patches/designed-for-ipad-and-ipad-multitasking.patch`) |
+| 4 | **Paid Applications agreement** (owner) | Not re-checked since 2026-11-18: look under Business in App Store Connect |
 
 ---
 
@@ -190,6 +189,12 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   fps -2%, a real 1080x1920 H.264 camera clip +1%, VP9 4K +2%, HuffYUV 4K +2%, VP8 MKV +3%, the VFR VP8 +11% (the
   estimate counts the nominal 60 fps). Only the first is an underestimate. Real-camera HEVC and HDR sources were
   not tried.
+- **Self-review leftovers (`ea51c0c` to `09db900`, 2026-12-10).** Two questions, no bug shown. (1) The keep-app-open
+  notice learns that the app went to the background from the didEnterBackground notification; if a clocked
+  conversion ever starts while the app is already in the background, the flag never trips and the failure shows
+  the generic text. (2) `PlaybackClockKeepOpenNotice.begin()` does not reset the background flag while another
+  clocked run is active; harmless while only one runs at a time. The cancel path of the joined cut export and the
+  reader-start failures are now fixed and pinned by a source test (`7850727`); a real broken file was not used.
 
 **Preview and save** (T2)
 
