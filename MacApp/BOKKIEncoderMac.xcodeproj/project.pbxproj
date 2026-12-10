@@ -704,7 +704,7 @@
 				CODE_SIGN_ENTITLEMENTS = Sources/BOKKIEncoderMac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 71;
+				CURRENT_PROJECT_VERSION = 72;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_HARDENED_RUNTIME = YES;
 				FRAMEWORK_SEARCH_PATHS = (
@@ -721,7 +721,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.2.1;
+				MARKETING_VERSION = 1.2.2;
 				OTHER_SWIFT_FLAGS = "$(inherited) -DBOKKI_MAC_APP";
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.encoder;
 				PRODUCT_NAME = "BOKKI Encoder";
@@ -740,7 +740,7 @@
 				CODE_SIGN_ENTITLEMENTS = Sources/BOKKIEncoderMac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 71;
+				CURRENT_PROJECT_VERSION = 72;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_HARDENED_RUNTIME = YES;
 				FRAMEWORK_SEARCH_PATHS = (
@@ -757,7 +757,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.2.1;
+				MARKETING_VERSION = 1.2.2;
 				OTHER_SWIFT_FLAGS = "$(inherited) -DBOKKI_MAC_APP";
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.encoder;
 				PRODUCT_NAME = "BOKKI Encoder";
