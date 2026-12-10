@@ -96,7 +96,11 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   `writerCompatibleSampleRate`), but the hardware path re-encodes at the source rate (8 kHz NB, 16 kHz WB;
   `HW_AppleHEVCCodecAlgorithm.swift`, `sizedWriterAudioPlan`), so output validation would expect 48 kHz
   and get 8 kHz. Make them agree; which side changes depends on whether `AVAssetWriter`'s AAC encoder
-  takes 8 kHz on a device.
+  takes 8 kHz on a device. Read again on 2026-12-10, nothing changed: the output check already accepts the
+  nearest AAC rate (`TaptionVideoEncodingPlan.swift`, 8 kHz is in `TaptionAACWriterSettings.sampleRates`), and the
+  catalog sends AMR to the VLC decoder for AAC, PCM and ALAC output, so the Apple path only meets AMR if
+  AVFoundation can read it, which is not known. No AMR file could be made here (this FFmpeg has no AMR encoder),
+  so it needs an AMR 3GP on a device before any code change.
 - **Audio the software paths cannot write** (checked on generated files in the simulator). Three or more
   channels are refused with a message, because the writer settings carry no channel layout; adding one needs
   the channel order of each decoder verified. On the VLC video path ADPCM and DTS stay unsupported (only part
