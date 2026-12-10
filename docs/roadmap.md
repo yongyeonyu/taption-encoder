@@ -4,6 +4,10 @@ Only unfinished work lives here. When something is done it is deleted from this 
 lasting goes into [`development.md`](development.md), [`release.md`](release.md) or
 [`design-system.md`](design-system.md). Last reviewed 2026-12-08. **1.2.1 (build 71)** is on sale for iPhone and iPad and, for the first time, as the
 native Mac menu-bar app (`MacApp/`): both `READY_FOR_SALE` by 2026-12-08 after the 2026-12-06 submission.
+**1.2.2 (build 72)**, commit `9652c63`, was submitted for iOS and the Mac on 2026-12-10 and is `WAITING_FOR_REVIEW`
+(auto-release on approval). It adds the interlaced clock-free decode, the joined-cut cancel fix, the PostHog usage
+events (iOS only) and, on the Mac, the popover that stays open and the saved path. Review notes for iOS dropped the
+1.2.0 and 1.1.17 history to stay under 4000 characters.
 
 ---
 
