@@ -78,7 +78,12 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   sound, or with 6 s of Vorbis, were saved with 289 of 300 frames on an iPhone 11 Pro, before and after the
   Ogg demuxer change; the cut-short check let them through. Files with simpler pictures or full-length sound
   kept all 300. On the simulator the silent one was refused as cut short, and so was VP8 in Ogg (about 7 of
-  10 s), with and without the change; VP8 in Ogg was not tried on a device. Cause not investigated.
+  10 s), with and without the change; VP8 in Ogg was not tried on a device. Cause not investigated. On 2026-12-10 the clock-free versus clocked comparison on the bundled 5 s Theora file
+  (`testDecodingWithoutTheClockGivesWhatTheClockedDecodeGives`, 30 fps, 150 pictures, simulator, iOS 27.0) lost
+  pictures in 2 of 9 runs under heavy load: once the clock-free decode had 149 of 150 (verify failed on it), once
+  the clocked decode had 147 of 150 (the clock-free one had 150). So the loss is not tied to one path. The test
+  asks for equal frame counts, while the app's own check allows 97% minus 2 pictures. Kept as is on purpose; the
+  point where the last pictures go missing (libvlc or the end of the run) is still unknown
 - **Colour and rotation of VLC-only files.** When AVFoundation cannot read a file (an MKV, for example) and
   only VLC can, it is treated as SDR 8-bit with rotation 0 (`MediaInspector.swift`, `makeVideoTrackInfo`).
   SwiftVLC's track info has no colour or orientation, so the fix is in the FFmpeg decode bridge: add colour
