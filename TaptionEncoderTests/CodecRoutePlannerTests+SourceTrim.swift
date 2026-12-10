@@ -134,6 +134,34 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(FileManager.default.fileExists(atPath: sourceURL.path))
     }
 
+    /// Cancelling a joined export part-way throws `CancellationError`, leaves no file and does not hang on a writer
+    /// that is still running (the join stops the reader and writer itself).
+    func testCancellingAJoinedExportStopsItAndLeavesNoFile() async throws {
+        let directory = try makeEvidenceDirectory(named: "SourceCutJoinCancel")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("long.mov")
+        try await writeEvidenceVideo(size: CGSize(width: 640, height: 360), seconds: 12, fill: .noise, to: sourceURL)
+        let joinedURL = directory.appendingPathComponent("joined.mov")
+
+        let box = CancelOnProgressBox()
+        let task = Task {
+            try await AVFoundationSourceTrimExporter().exportTrimmedSource(
+                from: sourceURL,
+                ranges: [TaptionTimeRange(start: 0.5, duration: 5), TaptionTimeRange(start: 6.5, duration: 5)],
+                to: joinedURL,
+                progress: { value in if value > 0.1 { box.cancel() } }
+            )
+        }
+        box.task = task
+        do {
+            try await task.value
+            XCTFail("The export finished before the cancel landed; the source is too short for this check")
+        } catch is CancellationError {
+            // expected
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: joinedURL.path))
+    }
+
     func testJoinedCutsFailCleanlyAndLeaveNoPartialFile() async throws {
         let directory = try makeEvidenceDirectory(named: "SourceCutJoinFailure")
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -469,4 +497,15 @@ private final class SourceTrimRecordingEncoder: TaptionVideoEncoding, @unchecked
         )
     }
 
+}
+
+/// Cancels the task it is handed the first time it is told to.
+private final class CancelOnProgressBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Task<Void, Error>?
+    var task: Task<Void, Error>? {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
+    }
+    func cancel() { task?.cancel() }
 }
