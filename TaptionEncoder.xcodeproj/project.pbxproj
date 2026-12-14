@@ -34,6 +34,14 @@
 		3BB7AC08CD448AC0844B3B11 /* HomeViewModel+OutputSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13729BCABFE1B2B6E3B68916 /* HomeViewModel+OutputSelection.swift */; };
 		59EE885C897D34FD5399B487 /* HomeViewModel+TrimEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF42FAB039E380F822303EA6 /* HomeViewModel+TrimEditor.swift */; };
 		E59FF7431AAECF6E953E9590 /* HomeViewModel+StarsAndAds.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC2641C626C634952939E280 /* HomeViewModel+StarsAndAds.swift */; };
+		9BAFBE6EC3A7B260F03B1164 /* HomeViewModel+BatteryAndBudget.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA785E8D6D9B785FF8B8D068 /* HomeViewModel+BatteryAndBudget.swift */; };
+		7FC2A4C7476D724F6A6CD30A /* HomeViewModel+SourceImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = E83F34F07CB5980CA047F555 /* HomeViewModel+SourceImport.swift */; };
+		B66827F5C956ABFDAA8789E1 /* HomeViewModel+QueueManagement.swift in Sources */ = {isa = PBXBuildFile; fileRef = C86E48BABCB8744E4F0720B2 /* HomeViewModel+QueueManagement.swift */; };
+		1652F3570C9A9FC7B650943D /* HomeViewModel+Preview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A33C4139A2F25C6FDBDDAD00 /* HomeViewModel+Preview.swift */; };
+		17E30A473F5F421C17FC666C /* HomeViewModel+MergeAndPrompts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1957F60B74E5F1F3DCEE3CA7 /* HomeViewModel+MergeAndPrompts.swift */; };
+		499C22D40202C18B828DC8B7 /* HomeViewModel+Preparation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7252C06D2FC245716B68AA8E /* HomeViewModel+Preparation.swift */; };
+		60930A0241BE35CA8BA5F241 /* HomeViewModel+EncodingRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE405DCB4B3209378C582CD /* HomeViewModel+EncodingRun.swift */; };
+		FDEBB8BFF4C29D9834B973BD /* HomeViewModel+FolderBatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C5F0B3ADEB2D7ACF5206686 /* HomeViewModel+FolderBatch.swift */; };
 		3A2B3C4D5E6F701000000006 /* HomeScreenState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000203 /* HomeScreenState.swift */; };
 		3A2B3C4D5E6F701000000007 /* EncoderService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000301 /* EncoderService.swift */; };
 		3A2B3C4D5E6F701000000008 /* MediaInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000302 /* MediaInspector.swift */; };
@@ -233,6 +241,14 @@
 		13729BCABFE1B2B6E3B68916 /* HomeViewModel+OutputSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+OutputSelection.swift"; sourceTree = "<group>"; };
 		BF42FAB039E380F822303EA6 /* HomeViewModel+TrimEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+TrimEditor.swift"; sourceTree = "<group>"; };
 		CC2641C626C634952939E280 /* HomeViewModel+StarsAndAds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+StarsAndAds.swift"; sourceTree = "<group>"; };
+		DA785E8D6D9B785FF8B8D068 /* HomeViewModel+BatteryAndBudget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+BatteryAndBudget.swift"; sourceTree = "<group>"; };
+		E83F34F07CB5980CA047F555 /* HomeViewModel+SourceImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+SourceImport.swift"; sourceTree = "<group>"; };
+		C86E48BABCB8744E4F0720B2 /* HomeViewModel+QueueManagement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+QueueManagement.swift"; sourceTree = "<group>"; };
+		A33C4139A2F25C6FDBDDAD00 /* HomeViewModel+Preview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+Preview.swift"; sourceTree = "<group>"; };
+		1957F60B74E5F1F3DCEE3CA7 /* HomeViewModel+MergeAndPrompts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+MergeAndPrompts.swift"; sourceTree = "<group>"; };
+		7252C06D2FC245716B68AA8E /* HomeViewModel+Preparation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+Preparation.swift"; sourceTree = "<group>"; };
+		CEE405DCB4B3209378C582CD /* HomeViewModel+EncodingRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+EncodingRun.swift"; sourceTree = "<group>"; };
+		7C5F0B3ADEB2D7ACF5206686 /* HomeViewModel+FolderBatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+FolderBatch.swift"; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000203 /* HomeScreenState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeScreenState.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000301 /* EncoderService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncoderService.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000302 /* MediaInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaInspector.swift; sourceTree = "<group>"; };
@@ -534,6 +550,14 @@
 				13729BCABFE1B2B6E3B68916 /* HomeViewModel+OutputSelection.swift */,
 				BF42FAB039E380F822303EA6 /* HomeViewModel+TrimEditor.swift */,
 				CC2641C626C634952939E280 /* HomeViewModel+StarsAndAds.swift */,
+				DA785E8D6D9B785FF8B8D068 /* HomeViewModel+BatteryAndBudget.swift */,
+				E83F34F07CB5980CA047F555 /* HomeViewModel+SourceImport.swift */,
+				C86E48BABCB8744E4F0720B2 /* HomeViewModel+QueueManagement.swift */,
+				A33C4139A2F25C6FDBDDAD00 /* HomeViewModel+Preview.swift */,
+				1957F60B74E5F1F3DCEE3CA7 /* HomeViewModel+MergeAndPrompts.swift */,
+				7252C06D2FC245716B68AA8E /* HomeViewModel+Preparation.swift */,
+				CEE405DCB4B3209378C582CD /* HomeViewModel+EncodingRun.swift */,
+				7C5F0B3ADEB2D7ACF5206686 /* HomeViewModel+FolderBatch.swift */,
 				3A2B3C4D5E6F701000000203 /* HomeScreenState.swift */,
 				4A2B3C4D5E6F701000000101 /* SourceActionBar.swift */,
 				4A2B3C4D5E6F701000000109 /* HomeLayoutMetrics.swift */,
@@ -1056,6 +1080,14 @@
 				3BB7AC08CD448AC0844B3B11 /* HomeViewModel+OutputSelection.swift in Sources */,
 				59EE885C897D34FD5399B487 /* HomeViewModel+TrimEditor.swift in Sources */,
 				E59FF7431AAECF6E953E9590 /* HomeViewModel+StarsAndAds.swift in Sources */,
+				9BAFBE6EC3A7B260F03B1164 /* HomeViewModel+BatteryAndBudget.swift in Sources */,
+				7FC2A4C7476D724F6A6CD30A /* HomeViewModel+SourceImport.swift in Sources */,
+				B66827F5C956ABFDAA8789E1 /* HomeViewModel+QueueManagement.swift in Sources */,
+				1652F3570C9A9FC7B650943D /* HomeViewModel+Preview.swift in Sources */,
+				17E30A473F5F421C17FC666C /* HomeViewModel+MergeAndPrompts.swift in Sources */,
+				499C22D40202C18B828DC8B7 /* HomeViewModel+Preparation.swift in Sources */,
+				60930A0241BE35CA8BA5F241 /* HomeViewModel+EncodingRun.swift in Sources */,
+				FDEBB8BFF4C29D9834B973BD /* HomeViewModel+FolderBatch.swift in Sources */,
 				3A2B3C4D5E6F701000000006 /* HomeScreenState.swift in Sources */,
 				3A2B3C4D5E6F701000000007 /* EncoderService.swift in Sources */,
 				3A2B3C4D5E6F701000000008 /* MediaInspector.swift in Sources */,
