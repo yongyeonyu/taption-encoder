@@ -871,14 +871,17 @@ extension CodecRoutePlannerTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let viewModelURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeViewModel.swift")
+        let activityURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeViewModel+EncodingActivity.swift")
         let source = try String(contentsOf: viewModelURL, encoding: .utf8)
+            + "\n"
+            + (try String(contentsOf: activityURL, encoding: .utf8))
 
-        XCTAssertTrue(source.contains("private func startResourceMonitoring(sampleIntervalNanoseconds: UInt64)"))
+        XCTAssertTrue(source.contains("func startResourceMonitoring(sampleIntervalNanoseconds: UInt64)"))
         XCTAssertTrue(source.contains("optimizationProfile.resourceSampleIntervalNanoseconds"))
         // Deliberately stops at the call: this asserts the task is created with the priority derived
         // from the profile, not which expression holds the profile.
         XCTAssertTrue(source.contains("Task(priority: taskPriority(for: "))
-        XCTAssertTrue(source.contains("private func stopResourceMonitoring()"))
+        XCTAssertTrue(source.contains("func stopResourceMonitoring()"))
         XCTAssertTrue(source.contains("latestResourceUsage"))
         XCTAssertTrue(source.contains("resourceUsage: latestResourceUsage"))
         XCTAssertTrue(source.contains("runtimeWarningResourceUsage"))
