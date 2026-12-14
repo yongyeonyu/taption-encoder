@@ -177,7 +177,7 @@ extension HomeViewModel {
     }
 
     /// The single prepared file a standalone card stands for. Finished-list and pending-save rows have none.
-    private func standaloneTrimSourceURL(forCardID id: String) -> URL? {
+    func standaloneTrimSourceURL(forCardID id: String) -> URL? {
         guard folderBatch == nil, lastBatchFileCards.isEmpty,
               let review = currentReview ?? state.preparedEncodingReview,
               id == review.source.displayName
