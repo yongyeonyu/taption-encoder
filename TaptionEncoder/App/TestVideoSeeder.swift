@@ -214,3 +214,50 @@ enum TaptionTestVideoSeeder {
         )
     }
 }
+
+/// Parses `--taption-seed-queue` for repeatable screenshot capture in Debug builds.
+///
+/// Forms:
+/// - `--taption-seed-queue`: loads the seeded sample library folder.
+/// - `--taption-seed-queue=a.mp4,/abs/path/b.mov`: loads the listed clips (relative names resolve under
+///   `Documents/test video/`).
+enum DebugQueueSeedLaunchOption {
+    static let flag = "--taption-seed-queue"
+    static let prefix = "--taption-seed-queue="
+
+    enum Request: Equatable {
+        case sampleLibrary
+        case urls([URL])
+    }
+
+    static func isPresent(in arguments: [String]) -> Bool {
+        arguments.contains { $0 == flag || $0.hasPrefix(prefix) }
+    }
+
+    static func parse(
+        arguments: [String],
+        sampleFolderURL: URL?
+    ) -> Request? {
+        if let valueArg = arguments.first(where: { $0.hasPrefix(prefix) }) {
+            let rawValue = String(valueArg.dropFirst(prefix.count))
+            let items = rawValue
+                .split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            guard !items.isEmpty else {
+                return .sampleLibrary
+            }
+            let urls: [URL] = items.compactMap { entry in
+                if entry.hasPrefix("/") {
+                    return URL(fileURLWithPath: entry)
+                }
+                return sampleFolderURL?.appendingPathComponent(entry)
+            }
+            return urls.isEmpty ? nil : .urls(urls)
+        }
+        if arguments.contains(flag) {
+            return .sampleLibrary
+        }
+        return nil
+    }
+}

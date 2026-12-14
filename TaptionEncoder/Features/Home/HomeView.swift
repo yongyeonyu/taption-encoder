@@ -87,6 +87,7 @@ struct HomeView: View {
     @State private var didOpenDebugPreviewFile = false
     @State private var didOpenDebugPreviewSample = false
     @State private var didOpenDebugSampleLibrary = false
+    @State private var didSeedDebugQueue = false
     #endif
 
     init(environment: AppEnvironment = .phase0) {
@@ -339,9 +340,15 @@ struct HomeView: View {
             openDebugPreviewFileIfRequested()
             openDebugPreviewSampleIfRequested()
             openDebugSampleLibraryIfRequested()
+            seedDebugQueueIfRequested()
+            let suppressLaunchPrompts = DebugQueueSeedLaunchOption.isPresent(in: ProcessInfo.processInfo.arguments)
+            #else
+            let suppressLaunchPrompts = false
             #endif
-            showLaunchStarPromotionIfDue()
-            canRequestInitialFolderAccess = true
+            if !suppressLaunchPrompts {
+                showLaunchStarPromotionIfDue()
+                canRequestInitialFolderAccess = true
+            }
         }
         .videoFolderAccessRequest(
             id: canRequestInitialFolderAccess && !viewModel.state.isBusy && viewModel.activePreview == nil
@@ -1082,6 +1089,44 @@ struct HomeView: View {
         didOpenDebugSampleLibrary = true
         AppLogger.info("Debug sample library opened", category: .folderImport)
         viewModel.openSampleLibrary()
+    }
+
+    private func seedDebugQueueIfRequested() {
+        guard !didSeedDebugQueue else {
+            return
+        }
+        let sampleFolderURL = try? TaptionTestVideoSeeder.documentsSampleFolderURL()
+        guard let request = DebugQueueSeedLaunchOption.parse(
+            arguments: ProcessInfo.processInfo.arguments,
+            sampleFolderURL: sampleFolderURL
+        ) else {
+            return
+        }
+
+        didSeedDebugQueue = true
+        AdMobBootstrapper.suppressAppOpenAdsForExternalPlayback()
+        switch request {
+        case .sampleLibrary:
+            AppLogger.info("Debug queue seed opened sample library", category: .folderImport)
+            viewModel.openSampleLibrary()
+        case .urls(let urls):
+            AppLogger.info(
+                "Debug queue seed loaded fixture clips",
+                category: .fileImport,
+                metadata: ["count": "\(urls.count)"]
+            )
+            if urls.count == 1, let onlyURL = urls.first {
+                var isDirectory: ObjCBool = false
+                if FileManager.default.fileExists(atPath: onlyURL.path, isDirectory: &isDirectory),
+                   isDirectory.boolValue {
+                    viewModel.startFolderFlow(url: onlyURL)
+                } else {
+                    viewModel.startFilesFlow(url: onlyURL)
+                }
+            } else {
+                viewModel.startFilesFlow(urls: urls)
+            }
+        }
     }
 
     private var debugSampleLibraryRequested: Bool {

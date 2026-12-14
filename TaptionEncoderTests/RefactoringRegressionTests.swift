@@ -585,6 +585,28 @@ final class RefactoringRegressionTests: XCTestCase {
         XCTAssertEqual(AVIOpenDMLHeader.durationIncludingAudio(1, sourceURL: secondTrackLonger), 1)
     }
 
+    func testDebugQueueSeedLaunchOptionParsesClipsAndHidesAds() {
+        let samples = URL(fileURLWithPath: "/tmp/test video", isDirectory: true)
+        XCTAssertNil(DebugQueueSeedLaunchOption.parse(arguments: ["app"], sampleFolderURL: samples))
+        XCTAssertEqual(
+            DebugQueueSeedLaunchOption.parse(arguments: ["app", "--taption-seed-queue"], sampleFolderURL: samples),
+            .sampleLibrary
+        )
+        XCTAssertEqual(
+            DebugQueueSeedLaunchOption.parse(
+                arguments: ["app", "--taption-seed-queue=AV1.mp4, /tmp/custom.mov"],
+                sampleFolderURL: samples
+            ),
+            .urls([
+                samples.appendingPathComponent("AV1.mp4"),
+                URL(fileURLWithPath: "/tmp/custom.mov")
+            ])
+        )
+        XCTAssertFalse(AdAvailability.isAllowed(isiOSAppOnMac: false, arguments: ["app", "--taption-seed-queue"]))
+        XCTAssertFalse(AdAvailability.isAllowed(isiOSAppOnMac: false, arguments: ["app", "--taption-seed-queue=AV1.mp4"]))
+        XCTAssertTrue(AdAvailability.isAllowed(isiOSAppOnMac: false, arguments: ["app"]))
+    }
+
     func testBridgeProgressGateOnlyMovesForward() {
         let gate = SW_MonotonicFractionGate()
         XCTAssertEqual(gate.advance(to: 0.2), 0.2)
