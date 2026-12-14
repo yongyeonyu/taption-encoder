@@ -73,12 +73,12 @@ final class HomeViewModel: ObservableObject {
     @Published private(set) var multiFileEncodingPrompt: MultiFileEncodingPrompt?
     @Published private(set) var starLimitedSelectionPrompt: StarLimitedSelectionPrompt?
     /// The video the user was trying to select when the ad was offered; checked once the Star arrives.
-    private var selectAfterStarURL: URL?
+    var selectAfterStarURL: URL?
     @Published private(set) var pendingSaveDestinationPrompt: PendingSaveDestinationPrompt?
     @Published private(set) var savedFolderPrompt: SavedFolderPrompt?
-    @Published private(set) var starWalletSnapshot: StarWalletSnapshot
-    @Published private(set) var rewardedAdState: AdLoadState
-    @Published private(set) var isWatchingStarAd: Bool
+    @Published var starWalletSnapshot: StarWalletSnapshot
+    @Published var rewardedAdState: AdLoadState
+    @Published var isWatchingStarAd: Bool
     @Published var activePreview: QueueVideoPreview?
     @Published private(set) var miniPlayerPreview: QueueVideoPreview?
     @Published private(set) var isStartingEncoding = false
@@ -144,7 +144,7 @@ final class HomeViewModel: ObservableObject {
     var previewInspectionTask: Task<Void, Never>?
     private var inspectedMediaCache = TaptionInspectedMediaCache()
     private var hasRestoredPendingSaves = false
-    private var hasLoadedStarWallet = false
+    var hasLoadedStarWallet = false
     var pendingSaveAccessURLs: [UUID: URL] = [:]
     let securityScopedAccess = SecurityScopedAccessStore()
     var importBrowserMode: HomeImportBrowserMode?
@@ -153,7 +153,7 @@ final class HomeViewModel: ObservableObject {
     var importBrowserCurrentURL: URL?
     var importBrowserHistory: [URL] = []
     var importBrowserSelectedFileURLs: Set<URL> = []
-    private var activeStarCharge: ActiveStarCharge? {
+    var activeStarCharge: ActiveStarCharge? {
         didSet {
             environment.starChargeJournal.activeCharge = activeStarCharge.map {
                 StarChargeRecord(planID: $0.planID, sourceName: $0.sourceName)
@@ -161,15 +161,15 @@ final class HomeViewModel: ObservableObject {
         }
     }
     /// The charge the last run of the app left behind: its conversion never reported an end.
-    private var interruptedStarCharge: StarChargeRecord?
-    private var settlingStarCreditIDs: Set<UUID> = []
+    var interruptedStarCharge: StarChargeRecord?
+    var settlingStarCreditIDs: Set<UUID> = []
     /// Set when the system, not the user, ends the running conversion.
     private var encodingStoppedBySystem = false
     /// The conversion that owns the screen. A task that outlived it (released by the cancel watchdog, Reset or a
     /// failure) may still return later; it then cleans up after itself and leaves the screen alone.
     private var activeEncodingRun: ActiveEncodingRun?
     /// Stars the wallet could not take back or add when they were due. Written again when Stars are next read.
-    private var owedStarCredits: [OwedStarCredit] = [] {
+    var owedStarCredits: [OwedStarCredit] = [] {
         didSet { environment.starChargeJournal.owedCredits = owedStarCredits }
     }
 
@@ -180,10 +180,10 @@ final class HomeViewModel: ObservableObject {
         .r210,
         .snow
     ]
-    private var shouldAutoResumeBatchAfterStarEarn = false
+    var shouldAutoResumeBatchAfterStarEarn = false
     private var hasConfirmedSeparateMultiFileEncoding = false
-    private var rewardedAdStatePollingTask: Task<Void, Never>?
-    private var rewardedAdPollingID: UUID?
+    var rewardedAdStatePollingTask: Task<Void, Never>?
+    var rewardedAdPollingID: UUID?
     var activeEncodingActivitySessionID: UUID?
     var lastEncodingActivitySnapshot: TaptionEncodingActivitySnapshot?
     private var deferredBatteryStopReason: BatteryEncodingBlockReason?
@@ -528,7 +528,7 @@ final class HomeViewModel: ObservableObject {
         hasConfirmedSeparateMultiFileEncoding = false
     }
 
-    private func applyFolderStarBudgetToCurrentBatchIfReady() {
+    func applyFolderStarBudgetToCurrentBatchIfReady() {
         guard hasLoadedStarWallet,
               !state.isBusy,
               let batch = folderBatch else {
@@ -859,167 +859,6 @@ final class HomeViewModel: ObservableObject {
                 error: error
             ))
         }
-    }
-
-    func refreshStarsIfNeeded() async {
-        if !hasLoadedStarWallet {
-            hasLoadedStarWallet = true
-        }
-        await refundInterruptedStarChargeIfNeeded()
-        await settleOwedStarCredits()
-        starWalletSnapshot = await environment.starWalletStore.currentSnapshot()
-        applyFolderStarBudgetToCurrentBatchIfReady()
-        await refreshRewardedAdState(startPollingIfNeeded: true)
-    }
-
-    private func refreshRewardedAdState(startPollingIfNeeded: Bool) async {
-        // Pro owners and Macs never see a Star ad, so don't load one or poll for it every second.
-        guard !LifetimeUnlock.isActive, AdAvailability.isAllowed else {
-            rewardedAdStatePollingTask?.cancel()
-            rewardedAdStatePollingTask = nil
-            rewardedAdPollingID = nil
-            return
-        }
-        let nextState: AdLoadState
-        if startPollingIfNeeded {
-            nextState = await environment.starEarningService.prepareNextAd()
-        } else {
-            nextState = await environment.starEarningService.currentAdState()
-        }
-        applyRewardedAdState(nextState, startPollingIfNeeded: startPollingIfNeeded)
-    }
-
-    private func applyRewardedAdState(
-        _ nextState: AdLoadState,
-        startPollingIfNeeded: Bool
-    ) {
-        rewardedAdState = nextState
-        if startPollingIfNeeded, nextState != .ready, !isWatchingStarAd, !LifetimeUnlock.isActive {
-            startRewardedAdStatePolling()
-        } else if nextState == .ready {
-            rewardedAdStatePollingTask?.cancel()
-            rewardedAdStatePollingTask = nil
-            rewardedAdPollingID = nil
-        }
-    }
-
-    private func startRewardedAdStatePolling() {
-        rewardedAdStatePollingTask?.cancel()
-        let operationID = UUID()
-        rewardedAdPollingID = operationID
-        let service = environment.starEarningService
-        rewardedAdStatePollingTask = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                let state = await service.prepareNextAd()
-                guard !Task.isCancelled,
-                      let shouldContinue = self?.applyPolledAdState(state, operationID: operationID) else { return }
-                if !shouldContinue { break }
-                do { try await Task.sleep(for: .seconds(1)) } catch { return }
-            }
-            self?.finishAdPolling(operationID: operationID)
-        }
-    }
-
-    private func applyPolledAdState(_ state: AdLoadState, operationID: UUID) -> Bool {
-        guard rewardedAdPollingID == operationID else { return false }
-        // Assigning an unchanged value still publishes, so a Home that is waiting for an ad
-        // would re-render every second for nothing.
-        if rewardedAdState != state { rewardedAdState = state }
-        return state != .ready && !isWatchingStarAd && !LifetimeUnlock.isActive
-    }
-
-    private func finishAdPolling(operationID: UUID) {
-        guard rewardedAdPollingID == operationID else { return }
-        rewardedAdPollingID = nil
-        rewardedAdStatePollingTask = nil
-    }
-
-    private func clearActiveStarCharge(for review: PreparedEncodingReview) {
-        guard activeStarCharge?.planID == review.job.plan.id else {
-            return
-        }
-        activeStarCharge = nil
-    }
-
-    private func refundActiveStarChargeIfNeeded(for review: PreparedEncodingReview) {
-        guard activeStarCharge?.planID == review.job.plan.id else {
-            return
-        }
-        refundActiveStarCharge()
-    }
-
-    private func refundActiveStarCharge() {
-        guard let chargedSource = activeStarCharge else {
-            return
-        }
-        // Owed first, charge cleared second: stopping between the two must not lose the Star.
-        owedStarCredits.append(OwedStarCredit(kind: .refund, source: chargedSource.sourceName))
-        activeStarCharge = nil
-        Task { @MainActor [weak self] in
-            await self?.settleOwedStarCredits()
-        }
-    }
-
-    /// Writes the Stars the user is owed. One whose write still fails after its retries stays owed, also across
-    /// launches, and is tried again the next time Stars are read, so a locked Keychain or a full disk does not
-    /// cost the user the Star.
-    private func settleOwedStarCredits() async {
-        for credit in owedStarCredits where !settlingStarCreditIDs.contains(credit.id) {
-            settlingStarCreditIDs.insert(credit.id)
-            let isPaid = await writeOwedStar(credit)
-            settlingStarCreditIDs.remove(credit.id)
-            if isPaid {
-                owedStarCredits.removeAll { $0.id == credit.id }
-            }
-        }
-    }
-
-    private func writeOwedStar(_ credit: OwedStarCredit) async -> Bool {
-        let wallet = environment.starWalletStore
-        let metadata = ["kind": credit.kind.rawValue, "source": credit.source]
-        do {
-            starWalletSnapshot = try await StarCreditRetry.run {
-                switch credit.kind {
-                case .refund: return try await wallet.refundStar(source: credit.source)
-                case .adReward: return try await wallet.earnStar(source: credit.source)
-                }
-            }
-            AppLogger.info(
-                "Owed Star written",
-                category: .encoding,
-                metadata: metadata.merging(["balance": "\(starWalletSnapshot.balance)"]) { $1 }
-            )
-            return true
-        } catch {
-            AppLogger.error(
-                "Owed Star could not be written; kept for the next attempt",
-                category: .encoding,
-                metadata: metadata.merging(["error": error.localizedDescription]) { $1 }
-            )
-            return false
-        }
-    }
-
-    /// A conversion that was charged and then ended with the app, by a crash or because the system stopped it,
-    /// gets its Star back. If its video was finished and still waits to be saved, the Star was well spent.
-    private func refundInterruptedStarChargeIfNeeded() async {
-        guard let charge = interruptedStarCharge else {
-            return
-        }
-        interruptedStarCharge = nil
-        let waiting = (try? await environment.pendingSaveStore.loadPendingStates()) ?? []
-        if activeStarCharge == nil {
-            environment.starChargeJournal.activeCharge = nil
-        }
-        guard !waiting.contains(where: { $0.planID == charge.planID }) else {
-            return
-        }
-        AppLogger.warning(
-            "A conversion ended with the app; its Star is refunded",
-            category: .encoding,
-            metadata: ["source": charge.sourceName, "plan": charge.planID.uuidString]
-        )
-        owedStarCredits.append(OwedStarCredit(kind: .refund, source: charge.sourceName))
     }
 
     func handleFolderPickerSelection(urls: [URL]) {
@@ -2477,185 +2316,6 @@ final class HomeViewModel: ObservableObject {
         }
     }
 
-    func watchAdForStar() {
-        guard !LifetimeUnlock.isActive else {
-            AppLogger.info("Watch ad ignored because the lifetime unlock is owned", category: .ads)
-            return
-        }
-        guard AdAvailability.isAllowed else {
-            AppLogger.info("Watch ad ignored because this device runs without ads", category: .ads)
-            return
-        }
-        guard !state.isBusy, !isStartingEncoding else {
-            AppLogger.info("Watch ad ignored because state is busy", category: .ads)
-            return
-        }
-        guard !isWatchingStarAd else {
-            return
-        }
-
-        Task { @MainActor [weak self] in
-            guard let self else {
-                return
-            }
-            await handleRewardedAdButtonTap()
-        }
-    }
-
-    private func handleRewardedAdButtonTap() async {
-        guard !state.isBusy, !isStartingEncoding else {
-            return
-        }
-        guard !isWatchingStarAd else {
-            return
-        }
-
-        guard rewardedAdState == .ready else {
-            AppLogger.info(
-                "Rewarded ad requested while ad is not ready; continuing preload",
-                category: .ads,
-                metadata: ["state": rewardedAdState.rawValue]
-            )
-            let nextState: AdLoadState
-            if rewardedAdState == .unavailable {
-                nextState = await environment.starEarningService.retryNextAdNow()
-            } else {
-                nextState = await environment.starEarningService.prepareNextAd()
-            }
-            applyRewardedAdState(nextState, startPollingIfNeeded: true)
-            return
-        }
-
-        if let job = pendingSaveJobRequiringRewardedAd {
-            await watchAdForPendingSave(job)
-            return
-        }
-
-        await watchAdAndEarnStar()
-    }
-
-    private func watchAdAndEarnStar() async {
-        isWatchingStarAd = true
-        AppLogger.info("Watch ad for star requested", category: .ads)
-
-        do {
-            let result = try await environment.starEarningService.watchAdAndEarnStar()
-            starWalletSnapshot = result.snapshot
-            isWatchingStarAd = false
-            await refreshRewardedAdState(startPollingIfNeeded: true)
-
-            guard result.adResult == .earnedReward else {
-                selectAfterStarURL = nil
-                return
-            }
-
-            AppLogger.info(
-                "Star rewarded ad completed",
-                category: .ads,
-                metadata: ["balance": "\(result.snapshot.balance)"]
-            )
-            applyFolderStarBudgetToCurrentBatchIfReady()
-            selectVideoAfterStarEarned()
-
-            if shouldAutoResumeBatchAfterStarEarn,
-               let review = state.preparedEncodingReview,
-               canStartEncodingNow {
-                shouldAutoResumeBatchAfterStarEarn = false
-                requestEncodingStart(
-                    for: review,
-                    autoResumeAfterStarEarn: true
-                )
-            }
-        } catch {
-            isWatchingStarAd = false
-            selectAfterStarURL = nil
-            if error is StarEarningRewardNotSaved {
-                // The ad was watched; the Star is written the next time Stars are read.
-                owedStarCredits.append(OwedStarCredit(kind: .adReward, source: StarEarningRewardNotSaved.source))
-            }
-            AppLogger.error(
-                "Watch ad for star failed",
-                category: .ads,
-                metadata: ["error": error.localizedDescription]
-            )
-            await refreshRewardedAdState(startPollingIfNeeded: true)
-        }
-    }
-
-    private var pendingSaveJobRequiringRewardedAd: PendingSaveJob? {
-        if let job = state.pendingSaveJob,
-           job.state.requiresRewardedAd {
-            return job
-        }
-        if case .failed = state {
-            return pendingSaveQueue.first { $0.state.requiresRewardedAd }
-        }
-        return nil
-    }
-
-    private func watchAdForPendingSave(_ job: PendingSaveJob) async {
-        isWatchingStarAd = true
-        AppLogger.info(
-            "Watch ad for pending save requested",
-            category: .ads,
-            metadata: [
-                "source": job.sourceName,
-                "id": job.state.id.uuidString
-            ]
-        )
-
-        let result = await environment.rewardedAdProvider.showRewardedAd()
-        isWatchingStarAd = false
-
-        switch result {
-        case .earnedReward:
-            do {
-                let authorizedJob = try await clearRewardedAdRequirement(
-                    for: job,
-                    rewardedAdCompleted: true
-                )
-                AppLogger.info(
-                    "Pending save rewarded ad completed",
-                    category: .ads,
-                    metadata: [
-                        "source": authorizedJob.sourceName,
-                        "id": authorizedJob.state.id.uuidString
-                    ]
-                )
-                await refreshRewardedAdState(startPollingIfNeeded: true)
-                requestSaveDestinationIfNeeded(for: authorizedJob)
-            } catch {
-                AppLogger.error(
-                    "Pending save rewarded ad completion failed",
-                    category: .ads,
-                    metadata: [
-                        "source": job.sourceName,
-                        "error": error.localizedDescription
-                    ]
-                )
-                pausePendingSaveForRewardedAd(job)
-                await refreshRewardedAdState(startPollingIfNeeded: true)
-            }
-        case .closedWithoutReward:
-            AppLogger.warning(
-                "Pending save rewarded ad closed without reward",
-                category: .ads,
-                metadata: ["source": job.sourceName]
-            )
-            pausePendingSaveForRewardedAd(job)
-            await refreshRewardedAdState(startPollingIfNeeded: true)
-        case .unavailable:
-            AppLogger.warning(
-                "Pending save rewarded ad unavailable",
-                category: .ads,
-                metadata: ["source": job.sourceName]
-            )
-            rewardedAdState = .unavailable
-            pausePendingSaveForRewardedAd(job)
-            await refreshRewardedAdState(startPollingIfNeeded: true)
-        }
-    }
-
     func retryPendingSave() {
         guard let job = nextPendingSaveJobForAction else {
             return
@@ -2868,7 +2528,7 @@ final class HomeViewModel: ObservableObject {
     }
 
     /// After the Star arrives the budget is re-applied, so the video may be selectable now: check it.
-    private func selectVideoAfterStarEarned() {
+    func selectVideoAfterStarEarned() {
         guard let url = selectAfterStarURL else { return }
         selectAfterStarURL = nil
         guard var batch = folderBatch, batch.itemStates[url]?.isEnabled == true else { return }
@@ -4436,7 +4096,7 @@ final class HomeViewModel: ObservableObject {
         }
     }
 
-    private func pausePendingSaveForRewardedAd(_ job: PendingSaveJob) {
+    func pausePendingSaveForRewardedAd(_ job: PendingSaveJob) {
         var waitingJob = job
         waitingJob.saveGateMessage = String(localized: "Watch a rewarded ad to save this completed video.")
         updatePendingSaveJob(waitingJob)
@@ -4492,7 +4152,7 @@ final class HomeViewModel: ObservableObject {
     }
 
     @discardableResult
-    private func requestSaveDestinationIfNeeded(for job: PendingSaveJob) -> Bool {
+    func requestSaveDestinationIfNeeded(for job: PendingSaveJob) -> Bool {
         let routedJob = applySelectedFolderBatchDestination(to: job)
         #if DEBUG
         if debugBenchmarkAllowsFreeEncoding, debugCodecProbeID != nil {
@@ -5132,7 +4792,7 @@ final class HomeViewModel: ObservableObject {
         }
     }
 
-    private func requestEncodingStart(
+    func requestEncodingStart(
         for review: PreparedEncodingReview,
         autoResumeAfterStarEarn: Bool
     ) {
@@ -5650,7 +5310,7 @@ final class HomeViewModel: ObservableObject {
         )
     }
 
-    private func clearRewardedAdRequirement(
+    func clearRewardedAdRequirement(
         for job: PendingSaveJob,
         rewardedAdCompleted: Bool
     ) async throws -> PendingSaveJob {
