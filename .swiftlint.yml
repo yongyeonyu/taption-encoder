@@ -1,0 +1,38 @@
+# Layer-1 SwiftLint ruleset from docs/development.md section 8.
+# Uses `only_rules` so adding lint starts with high-signal structural and safety checks
+# without flooding the repo with formatting warnings.
+only_rules:
+  - file_length
+  - function_body_length
+  - cyclomatic_complexity
+  - force_cast
+  - force_try
+  - todo
+
+included:
+  - TaptionEncoder
+  - MacApp/Sources
+  - TaptionEncoderLiveActivityExtension
+  - TaptionEncoderThumbnailExtension
+
+excluded:
+  - Vendor
+  - backups
+  - .build
+
+file_length:
+  warning: 1200
+  error: 2000
+  ignore_comment_only_lines: true
+
+function_body_length:
+  warning: 80
+  error: 150
+
+cyclomatic_complexity:
+  warning: 15
+  error: 25
+
+force_cast: error
+force_try: error
+todo: warning
