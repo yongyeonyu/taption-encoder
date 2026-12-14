@@ -470,8 +470,9 @@ to every step including `uses:` actions.
 
 ## 8. Lint
 
-SwiftFormat and SwiftLint are not introduced. When they are, add one layer at a time, starting with
-this rule set (all at once would produce thousands of warnings that everyone learns to ignore):
+Layer-1 configs (`.swiftlint.yml` and `.swiftformat`) are checked in at the repo root (install `swiftlint` /
+`swiftformat` via Homebrew to run locally). `.swiftlint.yml` uses `only_rules` so lint starts with high-signal
+structural and safety checks without flooding the repo with formatting noise:
 
 ```yaml
 file_length: { warning: 1200, error: 2000 }
@@ -482,9 +483,9 @@ force_try: error
 todo: warning
 ```
 
-`HomeViewModel.swift` was split (move-only, 2026-12-14) from about 7,600 lines down to about 1,800 lines across
-17 `HomeViewModel+<Domain>.swift` extensions, so it now clears the 2,000-line `error` threshold (only above the
-1,200-line `warning` threshold; see [`roadmap.md`](roadmap.md)).
+`HomeViewModel.swift` was split (move-only, 2026-12-14) from about 7,600 lines down to about 910 lines across
+19 `HomeViewModel+<Domain>.swift` extensions, clearing both the 2,000-line `error` and 1,200-line `warning`
+thresholds.
 
 ---
 

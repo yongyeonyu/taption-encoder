@@ -377,9 +377,12 @@ From a command line only three can be produced:
 - **Relinking bundle: producible.** `prepare_relink_materials.sh` with the §4 paths gives
   `RelinkMaterials.tar.xz` (about 88 objects, 4.4 MB). Capture it **before** the DerivedData tree is
   deleted; the objects are not reproducible without a full rebuild.
-- **Corresponding-source bundle: not producible here.** It needs `--contrib-tarballs-dir` holding all 56
-  archives named in `libvlc-ios-contrib-manifest.tsv`, and the manifest records filenames and sha512
-  digests only, with no upstream URLs, so there is no fetch path.
+- **Corresponding-source bundle: 55/56 tarballs auto-fetchable.** `libvlc-ios-contrib-manifest.tsv` now
+  records verified `upstream_url` values for all 56 archives, and `prepare_open_source_source_bundle.sh
+  --fetch-missing-contribs` downloads and SHA-512-verifies the 55 direct tarballs. Only
+  `fluidlite-b0f187b404e393ee0a495b277154d55d7d03cbeb.tar.xz` is a VLC `download_git` archive
+  (`git+https://github.com/divideconcept/FluidLite.git#b0f187b404e393ee0a495b277154d55d7d03cbeb`) that must
+  be packed into `--contrib-tarballs-dir` first.
 - **App Thinning Size Report: not producible here** (§4).
 
 The gate is fail-closed on both, so it cannot pass from a command line; every shipped build so far has

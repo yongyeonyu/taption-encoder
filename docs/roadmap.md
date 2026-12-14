@@ -210,18 +210,18 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 
 **Code health**
 
-- `HomeViewModel.swift` is now ~1,800 lines (under the 2,000-line error threshold in `development.md` §8)
-  after move-only splits into 17 domain extensions; further splitting below the 1,200-line warning threshold
-  remains optional.
-- SwiftFormat and SwiftLint are not introduced (`development.md` §8).
+- `.swiftlint.yml` (layer-1 `only_rules`) and `.swiftformat` are checked in (`development.md` §8), and
+  `HomeViewModel.swift` is down to ~910 lines across 19 extensions (below the 1,200-line warning threshold);
+  running SwiftLint in CI/pre-push waits on installing `swiftlint` on the runner.
 
 ---
 
 ## 4. Release and CI tooling
 
-- **Open-source distribution gate cannot pass from a command line** (`release.md` §10): the manifest needs
-  upstream URLs for the 56 contrib archives so the corresponding-source bundle can be built, and the App
-  Thinning Size Report has to be generated from Xcode Organizer.
+- **Open-source distribution gate cannot pass from a command line** (`release.md` §10): `libvlc-ios-contrib-manifest.tsv`
+  now pins upstream URLs for all 56 contrib archives (55 auto-fetchable with `--fetch-missing-contribs`, plus
+  `fluidlite`'s pinned Git commit), leaving the App Thinning Size Report (must be generated from Xcode Organizer)
+  as the CLI blocker.
 - **CI depends on one Mac** and its runner. Moving to hosted `macos-26` has to wait for a hosted image with
   Xcode 27, or the runner has to move to a dedicated machine (`development.md` §7).
 
