@@ -185,13 +185,13 @@ final class HomeScreenReviewTests: XCTestCase {
     // fix is pinned in the source, the way the neighbouring Home tests do.
 
     func testFolderBatchNeverPreparesAFinishedItemAgain() throws {
-        let text = try sourceText("TaptionEncoder/Features/Home/HomeViewModel.swift")
+        let text = try sourceText("TaptionEncoder/Features/Home/HomeViewModel+FolderBatch.swift")
         XCTAssertTrue(text.contains("batch.itemStates[skipped]?.isEnabled == false || batch.itemStates[skipped]?.isFinished == true"))
         XCTAssertTrue(text.contains("                  !item.isFinished,\n                  let asset = item.asset else {"))
     }
 
     func testFolderPreflightChecksForCancellationBeforePreparingTheFirstItem() throws {
-        let text = try sourceText("TaptionEncoder/Features/Home/HomeViewModel.swift")
+        let text = try sourceText("TaptionEncoder/Features/Home/HomeViewModel+FolderBatch.swift")
         XCTAssertTrue(text.contains("try await preflightFolderBatch()\n                // Cancel can land"))
         XCTAssertTrue(text.contains("try Task.checkCancellation()\n                guard folderBatch?.hasEncodableFiles == true"))
     }

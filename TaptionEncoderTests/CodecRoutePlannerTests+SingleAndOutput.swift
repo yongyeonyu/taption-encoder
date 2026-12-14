@@ -688,17 +688,24 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(viewModelText.contains("endEncodingAdSuppressionIfNeeded()"))
     }
 
+    func allHomeViewModelSourceText(rootURL: URL) throws -> String {
+        let dir = rootURL.appendingPathComponent("TaptionEncoder/Features/Home")
+        let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("HomeViewModel") && $0.pathExtension == "swift" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        return try files.map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
+    }
+
     func testQueuePreviewCanMinimizeIntoBannerOnlyFloatingPlayer() throws {
         let rootURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let homeViewURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeView.swift")
         let previewViewURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Preview/QueuePreviewViews.swift")
-        let viewModelURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeViewModel.swift")
         let progressViewURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Encoding/EncodingProgressView.swift")
         let homeViewText = try String(contentsOf: homeViewURL, encoding: .utf8)
         let previewViewText = try String(contentsOf: previewViewURL, encoding: .utf8)
-        let viewModelText = try String(contentsOf: viewModelURL, encoding: .utf8)
+        let viewModelText = try allHomeViewModelSourceText(rootURL: rootURL)
         let progressViewText = try String(contentsOf: progressViewURL, encoding: .utf8)
 
         XCTAssertTrue(homeViewText.contains("viewModel.miniPlayerPreview"))

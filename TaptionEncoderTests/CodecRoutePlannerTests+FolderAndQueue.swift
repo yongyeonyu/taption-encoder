@@ -2308,16 +2308,13 @@ extension CodecRoutePlannerTests {
         let rootURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let text = try String(
-            contentsOf: rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeViewModel.swift"),
-            encoding: .utf8
-        )
-        XCTAssertTrue(text.contains("private var mergedInputSaveJobID: UUID?"))
+        let text = try allHomeViewModelSourceText(rootURL: rootURL)
+        XCTAssertTrue(text.contains("var mergedInputSaveJobID: UUID?"))
         // The save job is tied to the merged file when its encode finishes ...
         XCTAssertTrue(text.contains("mergedInputSaveJobID = pendingJob.id"))
         // ... saving only marks it, because the finished row still plays from the merged file ...
         XCTAssertTrue(text.contains("guard mergedSource != nil, mergedInputSaveJobID == job.id else { return }"))
-        let finishStart = try XCTUnwrap(text.range(of: "private func finishPendingSaveJob("))
+        let finishStart = try XCTUnwrap(text.range(of: "func finishPendingSaveJob("))
         XCTAssertTrue(text[finishStart.lowerBound...].contains("markMergedInputSaved(job: job)"))
         XCTAssertFalse(text.contains("removeMergedInputIfSaved"))
         // ... and the file goes when no finished row is left.
@@ -2332,11 +2329,10 @@ extension CodecRoutePlannerTests {
             .deletingLastPathComponent()
         let loadedFilesPanelURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/LoadedFilesPanelView.swift")
         let homeViewURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeView.swift")
-        let homeViewModelURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeViewModel.swift")
         let homeLayoutMetricsURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeLayoutMetrics.swift")
         let loadedFilesPanelText = try String(contentsOf: loadedFilesPanelURL, encoding: .utf8)
         let homeViewText = try String(contentsOf: homeViewURL, encoding: .utf8)
-        let homeViewModelText = try String(contentsOf: homeViewModelURL, encoding: .utf8)
+        let homeViewModelText = try allHomeViewModelSourceText(rootURL: rootURL)
         let homeLayoutMetricsText = try String(contentsOf: homeLayoutMetricsURL, encoding: .utf8)
 
         XCTAssertTrue(loadedFilesPanelText.contains("@State private var swipeOffset: CGFloat = 0"))
