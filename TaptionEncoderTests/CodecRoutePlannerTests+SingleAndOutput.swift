@@ -664,7 +664,7 @@ extension CodecRoutePlannerTests {
             .map { try String(contentsOf: $0, encoding: .utf8) }
             .joined(separator: "\n")
         let homeViewText = try String(contentsOf: homeViewURL, encoding: .utf8)
-        let viewModelText = try String(contentsOf: viewModelURL, encoding: .utf8)
+        let viewModelText = try allHomeViewModelSourceText(rootURL: rootURL)
 
         XCTAssertTrue(adProvidersText.contains("activeVideoPlaybackSuppressionCount"))
         XCTAssertTrue(adProvidersText.contains("activeCriticalFlowSuppressionCount"))

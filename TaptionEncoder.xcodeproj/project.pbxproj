@@ -42,6 +42,8 @@
 		499C22D40202C18B828DC8B7 /* HomeViewModel+Preparation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7252C06D2FC245716B68AA8E /* HomeViewModel+Preparation.swift */; };
 		60930A0241BE35CA8BA5F241 /* HomeViewModel+EncodingRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE405DCB4B3209378C582CD /* HomeViewModel+EncodingRun.swift */; };
 		FDEBB8BFF4C29D9834B973BD /* HomeViewModel+FolderBatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C5F0B3ADEB2D7ACF5206686 /* HomeViewModel+FolderBatch.swift */; };
+		547B8C87B5E246007E712FC4 /* HomeViewModel+PendingSaveFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B66928897CCA35F84312C77 /* HomeViewModel+PendingSaveFlow.swift */; };
+		0DBED04AE2A236FFCEE78526 /* HomeViewModel+CardSnapshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 268DE5AE9C2AD48C051A7E60 /* HomeViewModel+CardSnapshots.swift */; };
 		3A2B3C4D5E6F701000000006 /* HomeScreenState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000203 /* HomeScreenState.swift */; };
 		3A2B3C4D5E6F701000000007 /* EncoderService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000301 /* EncoderService.swift */; };
 		3A2B3C4D5E6F701000000008 /* MediaInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000302 /* MediaInspector.swift */; };
@@ -249,6 +251,8 @@
 		7252C06D2FC245716B68AA8E /* HomeViewModel+Preparation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+Preparation.swift"; sourceTree = "<group>"; };
 		CEE405DCB4B3209378C582CD /* HomeViewModel+EncodingRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+EncodingRun.swift"; sourceTree = "<group>"; };
 		7C5F0B3ADEB2D7ACF5206686 /* HomeViewModel+FolderBatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+FolderBatch.swift"; sourceTree = "<group>"; };
+		7B66928897CCA35F84312C77 /* HomeViewModel+PendingSaveFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+PendingSaveFlow.swift"; sourceTree = "<group>"; };
+		268DE5AE9C2AD48C051A7E60 /* HomeViewModel+CardSnapshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+CardSnapshots.swift"; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000203 /* HomeScreenState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeScreenState.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000301 /* EncoderService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncoderService.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000302 /* MediaInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaInspector.swift; sourceTree = "<group>"; };
@@ -558,6 +562,8 @@
 				7252C06D2FC245716B68AA8E /* HomeViewModel+Preparation.swift */,
 				CEE405DCB4B3209378C582CD /* HomeViewModel+EncodingRun.swift */,
 				7C5F0B3ADEB2D7ACF5206686 /* HomeViewModel+FolderBatch.swift */,
+				7B66928897CCA35F84312C77 /* HomeViewModel+PendingSaveFlow.swift */,
+				268DE5AE9C2AD48C051A7E60 /* HomeViewModel+CardSnapshots.swift */,
 				3A2B3C4D5E6F701000000203 /* HomeScreenState.swift */,
 				4A2B3C4D5E6F701000000101 /* SourceActionBar.swift */,
 				4A2B3C4D5E6F701000000109 /* HomeLayoutMetrics.swift */,
@@ -1088,6 +1094,8 @@
 				499C22D40202C18B828DC8B7 /* HomeViewModel+Preparation.swift in Sources */,
 				60930A0241BE35CA8BA5F241 /* HomeViewModel+EncodingRun.swift in Sources */,
 				FDEBB8BFF4C29D9834B973BD /* HomeViewModel+FolderBatch.swift in Sources */,
+				547B8C87B5E246007E712FC4 /* HomeViewModel+PendingSaveFlow.swift in Sources */,
+				0DBED04AE2A236FFCEE78526 /* HomeViewModel+CardSnapshots.swift in Sources */,
 				3A2B3C4D5E6F701000000006 /* HomeScreenState.swift in Sources */,
 				3A2B3C4D5E6F701000000007 /* EncoderService.swift in Sources */,
 				3A2B3C4D5E6F701000000008 /* MediaInspector.swift in Sources */,
