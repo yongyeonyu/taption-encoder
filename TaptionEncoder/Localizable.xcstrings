@@ -2891,6 +2891,23 @@
         }
       }
     },
+    "Folder complete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder complete"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더 완료"
+          }
+        }
+      }
+    },
     "Folder failed": {
       "extractionState": "manual",
       "localizations": {
@@ -2921,6 +2938,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "폴더 이동"
+          }
+        }
+      }
+    },
+    "Folder stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder stopped"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더 중지됨"
           }
         }
       }

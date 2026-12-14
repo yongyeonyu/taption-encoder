@@ -1311,6 +1311,13 @@ extension CodecRoutePlannerTests {
         }
 
         XCTAssertEqual(viewModel.watchAdButtonTitle, "Find Ad")
+        XCTAssertTrue(viewModel.showsWatchAdToSaveAction)
+        XCTAssertFalse(viewModel.showsSaveAction)
+
+        await withLifetimeUnlock(true) {
+            XCTAssertFalse(viewModel.showsWatchAdToSaveAction)
+            XCTAssertTrue(viewModel.showsSaveAction)
+        }
 
         viewModel.watchAdForStar()
         try await waitForCondition(timeout: 2) {

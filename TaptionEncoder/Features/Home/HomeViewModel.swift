@@ -5816,14 +5816,18 @@ final class HomeViewModel: ObservableObject {
             state = .pendingSave(nextPendingJob)
         } else {
             state = .completed(SavedOutput(
-                displayName: batch.stopMessage == nil ? "Folder complete" : "Folder stopped",
+                displayName: batch.stopMessage == nil
+                    ? String(localized: "Folder complete")
+                    : String(localized: "Folder stopped"),
                 destinationDescription: batch.folderName,
                 detailOverride: folderCompletionMessage(for: batch)
             ))
             folderPrompt = completedFolderPrompt
         }
         endEncodingActivity(
-            statusText: batch.stopMessage == nil ? "Folder complete" : "Folder stopped",
+            statusText: batch.stopMessage == nil
+                ? String(localized: "Folder complete")
+                : String(localized: "Folder stopped"),
             fractionCompleted: finalFolderActivityFraction(for: batch)
         )
         stopSecurityScopedAccess()
@@ -6082,7 +6086,7 @@ final class HomeViewModel: ObservableObject {
         for url in updatedBatch.fileURLs.dropFirst(updatedBatch.currentIndex) where updatedBatch.isInRunScope(url) {
             var item = updatedBatch.itemStates[url] ?? .queued
             item.progress = nil
-            item.statusText = "Stopped"
+            item.statusText = String(localized: "Stopped")
             item.detailText = reason.batchStopMessage
             item.isActive = false
             updatedBatch.itemStates[url] = item
@@ -6471,7 +6475,7 @@ final class HomeViewModel: ObservableObject {
                 }
                 otherItem.isActive = false
                 if otherItem.statusText == otherItem.videoInfo?.readinessStatusText {
-                    otherItem.statusText = otherItem.isEnabled ? "Queued" : otherItem.statusText
+                    otherItem.statusText = otherItem.isEnabled ? String(localized: "Queued") : otherItem.statusText
                     otherItem.detailText = otherItem.isEnabled
                         ? folderQueuedDetailText(for: otherItem)
                         : otherItem.detailText
@@ -6873,7 +6877,7 @@ final class HomeViewModel: ObservableObject {
             item.isRouteEncodable = info.isRouteEncodable
             item.isStarLimited = false
             item.isPreviewable = isPreviewableInCurrentBuild(asset: asset)
-            item.statusText = info.isRouteEncodable ? "Queued" : info.readinessStatusText
+            item.statusText = info.isRouteEncodable ? String(localized: "Queued") : info.readinessStatusText
             item.detailText = info.isRouteEncodable ? "\(routeSelection.displayTitle). Ready to encode." : info.readinessDetailText
             item.progress = nil
             item.isActive = false

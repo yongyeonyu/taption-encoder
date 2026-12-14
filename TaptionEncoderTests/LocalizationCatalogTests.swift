@@ -76,7 +76,7 @@ final class LocalizationCatalogTests: XCTestCase {
         XCTAssertEqual(plain, [], "Plain strings in the pending-save card")
 
         let assignment = try NSRegularExpression(
-            pattern: #"(?:saveGateMessage = |statusText: restorablePendingState\.requiresRewardedAd \? )"[A-Z]"#
+            pattern: #"(?:saveGateMessage = |statusText: restorablePendingState\.requiresRewardedAd \? |item\.statusText = )"[A-Z]"#
         )
         XCTAssertEqual(assignment.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text)), 0)
     }

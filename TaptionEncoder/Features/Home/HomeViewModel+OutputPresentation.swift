@@ -194,9 +194,15 @@ extension HomeViewModel {
         )
     }
 
+    var showsWatchAdToSaveAction: Bool {
+        guard !LifetimeUnlock.isActive else {
+            return false
+        }
+        return state.pendingSaveJob?.state.requiresRewardedAd == true
+    }
+
     var showsSaveAction: Bool {
-        if let pendingSaveJob = state.pendingSaveJob,
-           pendingSaveJob.state.requiresRewardedAd {
+        if showsWatchAdToSaveAction {
             return false
         }
         if state.completedTemporaryOutput != nil || state.pendingSaveJob != nil {
