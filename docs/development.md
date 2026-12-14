@@ -331,7 +331,7 @@ list is not proof of correctness; it exists so nothing is forgotten.
 
 **I. Readability** [T3]
 - [ ] Names say *what*, comments say *why*, not a restatement of the code
-- [ ] New logic is not piled into an already oversized file (`HomeViewModel.swift`); no complexity that moved instead of shrinking
+- [ ] New logic is not piled into `HomeViewModel.swift` (add to the matching `HomeViewModel+<Domain>.swift` extension instead); no complexity that moved instead of shrinking
 
 **Block on sight:** an unregistered test file; encoding failure still reported as success; missing
 `finishWriting` / `cancelWriting`; an unexplained `@unchecked Sendable`; a new required-reason API with
@@ -482,8 +482,9 @@ force_try: error
 todo: warning
 ```
 
-`HomeViewModel.swift` (about 7,600 lines) fails the first rule at once, which is expected: it should
-be split (see [`roadmap.md`](roadmap.md)).
+`HomeViewModel.swift` was split (move-only, 2026-12-14) from about 7,600 lines down to about 1,800 lines across
+17 `HomeViewModel+<Domain>.swift` extensions, so it now clears the 2,000-line `error` threshold (only above the
+1,200-line `warning` threshold; see [`roadmap.md`](roadmap.md)).
 
 ---
 

@@ -227,8 +227,10 @@ Display types in use, and what App Store Connect accepts:
 **Pipeline** (all outputs under `design/appstore/bokki/`):
 
 1. Capture the **English UI** once per device (iPhone 11 Pro Max, iPad Pro 13", iPhone Duo) into
-   `captures2/<device>/`. Debug builds take two launch arguments: `--taption-fake-store` (a fake store
-   so Stars can be "bought") and `--taption-debug-pro` (Unlimited without a purchase).
+   `captures2/<device>/`. Debug builds take three capture launch arguments: `--taption-fake-store` (a fake store
+   so Stars can be "bought"), `--taption-debug-pro` (Unlimited without a purchase), and `--taption-seed-queue`
+   (loads the seeded sample library, or `--taption-seed-queue=<path1>,<path2>` for specific clips, while hiding
+   ad slots and launch prompts).
 2. `python3 scripts/compose-appstore-screenshots.py [--device ipad] [--locale …]` composes every
    locale into the gitignored `out2/<locale>/` (frame, caption, RTL and complex scripts through raqm).
    `scripts/compose-appstore-duo.py` builds the two raw Duo images.
