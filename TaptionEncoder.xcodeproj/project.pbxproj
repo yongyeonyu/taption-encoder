@@ -29,6 +29,7 @@
 		9E8B28CE842D1BD3D72EDCD1 /* HomeViewModel+SaveFinalization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ED26A0C6A0E066B614E94BB /* HomeViewModel+SaveFinalization.swift */; };
 		E141D171AB82C98729F94884 /* HomeViewModel+EncodingActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9E6BBF73656AF5D9FBEC022 /* HomeViewModel+EncodingActivity.swift */; };
 		0DB40731D04B3C9D9E60A4CE /* HomeViewModel+ImportBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEA5E8AFFADD238D49D40452 /* HomeViewModel+ImportBrowser.swift */; };
+		36AD0FACF051B26BB15FE401 /* HomeViewModel+SaveDestination.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2400076EBAF4AF9011943EE6 /* HomeViewModel+SaveDestination.swift */; };
 		3A2B3C4D5E6F701000000006 /* HomeScreenState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000203 /* HomeScreenState.swift */; };
 		3A2B3C4D5E6F701000000007 /* EncoderService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000301 /* EncoderService.swift */; };
 		3A2B3C4D5E6F701000000008 /* MediaInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000302 /* MediaInspector.swift */; };
@@ -223,6 +224,7 @@
 		9ED26A0C6A0E066B614E94BB /* HomeViewModel+SaveFinalization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+SaveFinalization.swift"; sourceTree = "<group>"; };
 		F9E6BBF73656AF5D9FBEC022 /* HomeViewModel+EncodingActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+EncodingActivity.swift"; sourceTree = "<group>"; };
 		AEA5E8AFFADD238D49D40452 /* HomeViewModel+ImportBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+ImportBrowser.swift"; sourceTree = "<group>"; };
+		2400076EBAF4AF9011943EE6 /* HomeViewModel+SaveDestination.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeViewModel+SaveDestination.swift"; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000203 /* HomeScreenState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeScreenState.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000301 /* EncoderService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncoderService.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000302 /* MediaInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaInspector.swift; sourceTree = "<group>"; };
@@ -519,6 +521,7 @@
 				9ED26A0C6A0E066B614E94BB /* HomeViewModel+SaveFinalization.swift */,
 				F9E6BBF73656AF5D9FBEC022 /* HomeViewModel+EncodingActivity.swift */,
 				AEA5E8AFFADD238D49D40452 /* HomeViewModel+ImportBrowser.swift */,
+				2400076EBAF4AF9011943EE6 /* HomeViewModel+SaveDestination.swift */,
 				3A2B3C4D5E6F701000000203 /* HomeScreenState.swift */,
 				4A2B3C4D5E6F701000000101 /* SourceActionBar.swift */,
 				4A2B3C4D5E6F701000000109 /* HomeLayoutMetrics.swift */,
@@ -1036,6 +1039,7 @@
 				9E8B28CE842D1BD3D72EDCD1 /* HomeViewModel+SaveFinalization.swift in Sources */,
 				E141D171AB82C98729F94884 /* HomeViewModel+EncodingActivity.swift in Sources */,
 				0DB40731D04B3C9D9E60A4CE /* HomeViewModel+ImportBrowser.swift in Sources */,
+				36AD0FACF051B26BB15FE401 /* HomeViewModel+SaveDestination.swift in Sources */,
 				3A2B3C4D5E6F701000000006 /* HomeScreenState.swift in Sources */,
 				3A2B3C4D5E6F701000000007 /* EncoderService.swift in Sources */,
 				3A2B3C4D5E6F701000000008 /* MediaInspector.swift in Sources */,
