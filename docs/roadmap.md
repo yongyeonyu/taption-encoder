@@ -163,10 +163,6 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   files" above.
 - **The clock-free decode dropped the last frame once** (simulator, 2026-12-02, one run of nine on the
   sound-0.5-s-late sample: 153 of 154 frames). Not reproduced; watch for it.
-- **The VLC path's retry loop has no test** (self-review of `636c6e1`, 2026-11-29, no blocker found).
-  `transcodeRetrying` in `SW_AV1HEVCCodecAlgorithm.swift` decides what is run again after a failed
-  clock-free decode, no frames or a cut-short result; only the rate list and the error check it uses are tested. A test needs the single-run
-  conversion to be injectable.
 - **A clocked conversion fails when the app goes to the background** (iPhone 11 Pro, 2026-12-05, generated
   20 s 4K interlaced MPEG-2 with no sound, started through the debug launch options, then Settings brought to the
   front). iOS did not stop it: the plain background task expired after about 27 s (logged, ignored because the
@@ -181,33 +177,19 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   subtitle itself as iOS shows it was not seen). The conversion itself still fails in the background.
 - **A longer sound in an AVI**: the length now follows the sound. The VLC path's picture track ends about a
   second before the sound does, and the player holds the last picture.
-- **A second sound track can reject a good AVI conversion** (self-review of `6720661`, 2026-11-30, found by
-  reading, not reproduced). `durationIncludingAudio` takes the longest audio stream of the header, while a
-  conversion keeps one. With another stream more than the output check's tolerance longer than both the
-  picture and the kept one, the expected length would exceed the output's.
-- **An overstated AVI sound length is believed too easily** (same review, by reading). The claimed sound is
-  only checked against the size of the whole file, picture included, so a header that overstates it in a file
-  with video would raise the expected length and could reject a conversion that worked before. The unit
-  test's truncated case has no picture data.
+- **An overstated AVI sound length is believed too easily** (2026-11-30 review; `3895d8b` now checks only the
+  primary audio stream and excludes the `hdrl` list bytes, but video payload bytes are still included without
+  scanning the whole file).
 - **PCM and ALAC audio in MOV.** The catalog lists them as implemented, but the hardware HEVC path takes the
   sized writer only for AAC and otherwise falls back to `AVAssetExportSession`, which gets no PCM/ALAC
   settings. Output validation does not look at the audio codec. Confirm on a device what comes out, then
   either give the sized writer an LPCM / Apple Lossless input or mark the pair not implemented on the
   hardware path. A codec check should only warn at first: a false positive would delete valid outputs.
-- **The audio route planner ignores the container** for native transcodes (`AudioCodecRoutePlanner.swift`):
-  AAC to PCM, A-law or μ-law in MP4 plans as native while the output catalog calls it command-plan only.
-  Widen the per-container writable table first (A-law in MOV works today), then tighten the planner.
 - **Storage-space estimate: not off in the cases measured** (iPhone 11 Pro, 2026-12-05, the app's default output
   selection; the plan's estimate and the Home screen's are the same number). Against the real output: H.264 4K 60
   fps -2%, a real 1080x1920 H.264 camera clip +1%, VP9 4K +2%, HuffYUV 4K +2%, VP8 MKV +3%, the VFR VP8 +11% (the
   estimate counts the nominal 60 fps). Only the first is an underestimate. Real-camera HEVC and HDR sources were
   not tried.
-- **Self-review leftovers (`ea51c0c` to `09db900`, 2026-12-10).** Two questions, no bug shown. (1) The keep-app-open
-  notice learns that the app went to the background from the didEnterBackground notification; if a clocked
-  conversion ever starts while the app is already in the background, the flag never trips and the failure shows
-  the generic text. (2) `PlaybackClockKeepOpenNotice.begin()` does not reset the background flag while another
-  clocked run is active; harmless while only one runs at a time. The cancel path of the joined cut export and the
-  reader-start failures are now fixed and pinned by a source test (`7850727`); a real broken file was not used.
 
 **Preview and save** (T2)
 
@@ -224,18 +206,12 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   2026-11-29 after English text showed on the iPhone 11 Pro. The same day a simulator (iOS 27, 402×874 pt)
   showed a restored card and the bottom panel in Korean, both waiting to save and, with
   `requiresRewardedAd` edited by hand in `pending-saves.json`, waiting for an ad. Not seen: the detail
-  lines, the saving state, the Live Activity and a real device. Still plain English: the `Stopped` status of
-  batch items stopped for battery (`batchWithRemainingItemsStopped` in `HomeViewModel.swift`, found by
-  reading the code).
-- **The ad-gated pending state may be unreachable.** A search of the app sources found
-  `rewardedAdBeforeFinalSave` only where it is declared and compared, never assigned. In the hand-edited
-  state the bottom button was a disabled **Convert**; check whether the state can still occur (for example
-  from an older save) before fixing or removing it.
+  lines, the saving state, the Live Activity and a real device.
 
 **Code health**
 
-- `HomeViewModel.swift` is still about 7,600 lines, and growing. Splits so far were move-only (output presentation, save
-  finalisation); more are needed before any lint rule on file length can be enabled.
+- `HomeViewModel.swift` is still about 7,260 lines. Splits so far were move-only (output presentation, save
+  finalisation, encoding activity/resource monitoring); more are needed before any lint rule on file length can be enabled.
 - SwiftFormat and SwiftLint are not introduced (`development.md` §8).
 
 ---
@@ -263,6 +239,6 @@ locales. Screenshots cannot be changed while a version is in review.
   thirteen fall back to en-US.
 - Only a few of the composed locales were checked by eye. Walk through ar-SA, hi and th in particular
   (right-to-left layout and complex scripts), and the longest German and Russian captions.
-- The capture pipeline is still manual, because there is no way to seed the queue from a launch argument.
-  `--taption-fake-store` and `--taption-debug-pro` exist; a seed argument that loads fixture clips and
-  hides the ad slots would make the pipeline repeatable.
+- The capture pipeline is still manual, though `--taption-seed-queue` (and `--taption-seed-queue=<paths>`)
+  now loads fixture clips and hides ad slots and launch prompts alongside `--taption-fake-store` and
+  `--taption-debug-pro` (`2336e65`).
