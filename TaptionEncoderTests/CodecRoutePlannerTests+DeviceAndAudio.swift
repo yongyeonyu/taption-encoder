@@ -1044,16 +1044,17 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(manifestLines.count, 57)
         XCTAssertEqual(
             manifestLines.first,
-            "archive\tsha512\trole\tlicense_files\treview_status"
+            "archive\tsha512\trole\tlicense_files\treview_status\tupstream_url"
         )
 
         let rows = manifestLines.dropFirst().map { $0.split(separator: "\t").map(String.init) }
-        XCTAssertTrue(rows.allSatisfy { $0.count == 5 })
+        XCTAssertTrue(rows.allSatisfy { $0.count == 6 })
         XCTAssertTrue(rows.allSatisfy { row in
             row[1].range(of: "^[0-9a-f]{128}$", options: .regularExpression) != nil
         })
         XCTAssertEqual(Set(rows.map { $0[0] }).count, 56)
         XCTAssertTrue(rows.allSatisfy { $0[4] == "technical-inventory-only" })
+        XCTAssertTrue(rows.allSatisfy { $0[5].hasPrefix("https://") || $0[5].hasPrefix("git+https://") })
         XCTAssertFalse(rows.contains { $0[0].contains("x264") })
         XCTAssertFalse(rows.contains { $0[0].contains("x265") })
         XCTAssertFalse(rows.contains { $0[0].contains("dvdcss") })

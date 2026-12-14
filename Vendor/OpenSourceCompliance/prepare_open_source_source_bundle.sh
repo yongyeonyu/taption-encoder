@@ -8,6 +8,7 @@ PROVENANCE_PATH="$SCRIPT_DIR/libvlc-ios-provenance.json"
 
 OUTPUT_PATH=""
 CONTRIB_TARBALLS_DIR=""
+FETCH_MISSING_CONTRIBS=0
 MARKETING_VERSION=""
 BUILD_VERSION=""
 
@@ -23,6 +24,7 @@ usage() {
 Usage: $0 \\
   --output FILE.tar.xz \\
   --contrib-tarballs-dir DIR \\
+  [--fetch-missing-contribs] \\
   --marketing-version VERSION \\
   --build-version BUILD
 EOF
@@ -40,6 +42,10 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || usage
       CONTRIB_TARBALLS_DIR="$2"
       shift 2
+      ;;
+    --fetch-missing-contribs)
+      FETCH_MISSING_CONTRIBS=1
+      shift
       ;;
     --marketing-version)
       [[ $# -ge 2 ]] || usage
@@ -100,14 +106,22 @@ download_and_verify \
   "$STAGE_DIR/sources/ffmpeg-8.1.1.tar.xz"
 
 archive_count=0
-while IFS=$'\t' read -r archive expected_sha512 role license_files review_status; do
+while IFS=$'\t' read -r archive expected_sha512 role license_files review_status upstream_url; do
   if [[ "$archive" == "archive" ]]; then
     continue
   fi
   archive_count=$((archive_count + 1))
   source_path="$CONTRIB_TARBALLS_DIR/$archive"
+  if [[ ! -f "$source_path" && "$FETCH_MISSING_CONTRIBS" -eq 1 ]]; then
+    if [[ "$upstream_url" == https://* ]]; then
+      curl -fL -o "$source_path" "$upstream_url"
+    else
+      echo "Cannot auto-fetch non-tarball contrib $archive ($upstream_url); pack it with VLC download_git first." >&2
+      exit 1
+    fi
+  fi
   [[ -f "$source_path" ]] || {
-    echo "Missing contrib source archive: $source_path" >&2
+    echo "Missing contrib source archive: $source_path (upstream: $upstream_url)" >&2
     exit 1
   }
   actual_sha512="$(shasum -a 512 "$source_path" | awk '{print $1}')"

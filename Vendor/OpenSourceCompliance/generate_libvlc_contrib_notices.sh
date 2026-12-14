@@ -54,7 +54,7 @@ EOF
 entry_count=0
 runtime_entry_count=0
 
-while IFS=$'\t' read -r archive expected_sha512 role license_files review_status; do
+while IFS=$'\t' read -r archive expected_sha512 role license_files review_status upstream_url; do
   if [[ "$archive" == "archive" ]]; then
     continue
   fi
