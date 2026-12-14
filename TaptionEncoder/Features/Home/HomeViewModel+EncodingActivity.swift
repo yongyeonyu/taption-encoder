@@ -99,7 +99,7 @@ extension HomeViewModel {
     }
 
     #if DEBUG
-    private var debugCodecProbeID: String? {
+    var debugCodecProbeID: String? {
         ProcessInfo.processInfo.environment["TAPTION_CODEC_PROBE_ID"]
     }
 

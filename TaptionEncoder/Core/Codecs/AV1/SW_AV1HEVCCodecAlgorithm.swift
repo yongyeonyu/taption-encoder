@@ -634,7 +634,7 @@ extension SW_AV1HEVCTranscoder {
                 sourceCodecLabel: sourceCodecLabel,
                 playbackRate: playbackRate,
                 usesClockFreeDecode: usesClockFreeDecode,
-                onProgress: onProgress
+                progressHandler: onProgress
             )
         }
     }
