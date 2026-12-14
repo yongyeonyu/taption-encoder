@@ -61,6 +61,10 @@ final class HomeViewModel: ObservableObject {
     private static let folderOutputBookmarkKey = "folderEncoding.outputDirectoryBookmark"
 
     @Published private(set) var state: HomeScreenState
+
+    func updateEncodingProgressState(_ progress: EncodingProgressSnapshot) {
+        state = .encoding(progress)
+    }
     @Published private(set) var selectedOutput: TaptionOutputSelection
     @Published private(set) var multiFileEncodingPrompt: MultiFileEncodingPrompt?
     @Published private(set) var starLimitedSelectionPrompt: StarLimitedSelectionPrompt?

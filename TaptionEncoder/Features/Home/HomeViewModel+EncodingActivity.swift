@@ -124,7 +124,7 @@ extension HomeViewModel {
         )
         latestResourceUsage = decoratedSnapshot
         progress.resourceUsage = decoratedSnapshot
-        state = .encoding(progress)
+        updateEncodingProgressState(progress)
     }
 
     private var currentEncodingEstimatedRemainingTime: TimeInterval? {
