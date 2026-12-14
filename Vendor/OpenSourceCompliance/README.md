@@ -16,12 +16,14 @@ App Store upload/submission. License obligations remain unchanged.
   downloaded binary, device archive digest, and FFmpeg configuration observed
   in that archive.
 - `libvlc-ios-contrib-manifest.tsv` pins all 56 verified source archives used
-  by the VideoLAN iOS contrib selection. The license column identifies exact
-  upstream files to preserve; it is not a legal conclusion.
+  by the VideoLAN iOS contrib selection, including `upstream_url` (55 direct
+  tarball URLs and `fluidlite`'s pinned Git commit). The license column
+  identifies exact upstream files to preserve; it is not a legal conclusion.
 - `generate_libvlc_contrib_notices.sh` verifies every source digest and builds
   the in-app contrib notice from those upstream files.
 - `prepare_open_source_source_bundle.sh` assembles a deterministic source-offer
-  bundle from verified inputs.
+  bundle from verified inputs (pass `--fetch-missing-contribs` to download and
+  SHA-512-verify missing HTTP tarball archives from `upstream_url`).
 - `prepare_relink_materials.sh` captures the release LinkFileList, Mach-O app
   objects, normalized linker command, and release dependency lock into a
   version-bound technical relinking candidate.

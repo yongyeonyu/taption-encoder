@@ -25,12 +25,13 @@ hook, real-device checks and the review standard are in [`docs/development.md`](
 ## Layout
 
 ```
-TaptionEncoder/                 app target
+TaptionEncoder/                 iOS app target
   Core/                         codecs, encoding, video core, media inspection
   Features/                     Home, Preview, Encoding, and the rest of the UI
   Shared/                       design system and shared views
 TaptionEncoderLiveActivityExtension/
 TaptionEncoderThumbnailExtension/
+MacApp/                         native macOS menu-bar app (XcodeGen)
 TaptionEncoderTests/            unit tests and media fixtures
 Vendor/                         third-party binaries, frameworks and the open-source compliance tooling
 design/                         App Store assets and icon proposals (images only)
