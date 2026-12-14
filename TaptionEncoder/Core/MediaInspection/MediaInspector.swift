@@ -449,24 +449,25 @@ enum AVIOpenDMLHeader {
         return totalDuration
     }
 
-    /// Sound can outlast the picture, and the parsed duration follows the picture. The conversion keeps all the
-    /// sound, so the longer length is the one the output has to match. A stream that claims more sound than the file
-    /// has bytes for, at the stream's own byte rate, is not believed.
+    /// Sound can outlast the picture, and the parsed duration follows the picture. The conversion keeps the first
+    /// audio stream, so only that stream's length is checked. A stream that claims more sound than the file's
+    /// payload bytes after the header list, at the stream's own byte rate, is not believed.
     static func durationIncludingAudio(_ parsedDuration: TimeInterval?, sourceURL: URL) -> TimeInterval? {
         guard TaptionVideoContainer.inferred(from: sourceURL) == .avi,
               let parsedDuration,
               let fileSize = (try? sourceURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
-              let audioSeconds = header(of: sourceURL)?.audioStreams
-                  .filter({
-                      $0.seconds <= longestBelievableSeconds && $0.seconds * Double($0.bytesPerSecond) <= Double(fileSize)
-                  })
-                  .map(\.seconds)
-                  .max(),
-              // A shorter overhang already passes the output check, and encoder padding reaches this far.
-              audioSeconds > parsedDuration + 0.5 else {
+              let parsedHeader = header(of: sourceURL),
+              let primaryAudio = parsedHeader.audioStreams.first else {
             return parsedDuration
         }
-        return audioSeconds
+        let payloadBytes = max(0, fileSize - parsedHeader.headerEndOffset)
+        guard primaryAudio.seconds <= longestBelievableSeconds,
+              primaryAudio.seconds * Double(primaryAudio.bytesPerSecond) <= Double(payloadBytes),
+              // A shorter overhang already passes the output check, and encoder padding reaches this far.
+              primaryAudio.seconds > parsedDuration + 0.5 else {
+            return parsedDuration
+        }
+        return primaryAudio.seconds
     }
 
     /// `true` only when the header list was read and holds no audio stream; an unreadable header is not proof.
@@ -516,6 +517,7 @@ enum AVIOpenDMLHeader {
                 }
                 var header = Header()
                 header.isComplete = body.count == size - 4
+                header.headerEndOffset = Int(offset + 8 + UInt64(size) + UInt64(size & 1))
                 parse(body, depth: 0, into: &header)
                 return header
             }
@@ -533,6 +535,8 @@ enum AVIOpenDMLHeader {
         var pendingAudioSeconds: Double?
         /// A list cut short may be missing a stream.
         var isComplete = false
+        /// Byte offset immediately after the `hdrl` list.
+        var headerEndOffset = 0
     }
 
     private static func parse(_ data: Data, depth: Int, into header: inout Header) {
