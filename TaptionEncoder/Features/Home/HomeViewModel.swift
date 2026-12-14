@@ -14,7 +14,7 @@ private struct ActiveEncodingRun {
     let review: PreparedEncodingReview
 }
 
-private struct ActiveStarCharge: Equatable {
+struct ActiveStarCharge: Equatable {
     /// The conversion that paid. A run that reports back late must not touch a newer run of the same file.
     var planID: UUID
     var sourceName: String
@@ -69,7 +69,7 @@ final class HomeViewModel: ObservableObject {
     func setState(_ newState: HomeScreenState) {
         state = newState
     }
-    @Published private(set) var selectedOutput: TaptionOutputSelection
+    @Published var selectedOutput: TaptionOutputSelection
     @Published private(set) var multiFileEncodingPrompt: MultiFileEncodingPrompt?
     @Published private(set) var starLimitedSelectionPrompt: StarLimitedSelectionPrompt?
     /// The video the user was trying to select when the ad was offered; checked once the Star arrives.
