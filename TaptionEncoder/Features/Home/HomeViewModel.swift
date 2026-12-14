@@ -65,6 +65,10 @@ final class HomeViewModel: ObservableObject {
     func updateEncodingProgressState(_ progress: EncodingProgressSnapshot) {
         state = .encoding(progress)
     }
+
+    func setState(_ newState: HomeScreenState) {
+        state = newState
+    }
     @Published private(set) var selectedOutput: TaptionOutputSelection
     @Published private(set) var multiFileEncodingPrompt: MultiFileEncodingPrompt?
     @Published private(set) var starLimitedSelectionPrompt: StarLimitedSelectionPrompt?
@@ -81,7 +85,7 @@ final class HomeViewModel: ObservableObject {
     @Published var importBrowserContext: HomeImportBrowserContext?
     @Published var importBrowserFolders: [HomeImportBrowserFolderSnapshot]
     @Published var importBrowserFiles: [HomeImportBrowserFileSnapshot]
-    @Published private(set) var folderPreviewContext: FolderPreviewContext? {
+    @Published var folderPreviewContext: FolderPreviewContext? {
         didSet {
             if oldValue?.id != folderPreviewContext?.id {
                 previewAddedToListURLs.removeAll()
@@ -110,7 +114,7 @@ final class HomeViewModel: ObservableObject {
     let batterySettingsProvider: () -> BatteryEncodingSettings
     let previewFolderBookmarks: PreviewFolderBookmarkStore
     var hasRequestedInitialFolderAccess = false
-    private var activeTask: Task<Void, Never>?
+    var activeTask: Task<Void, Never>?
     /// While a merged file is being converted: the merged temp file and the first clip's folder, where the
     /// result is saved instead of next to the temp file.
     private var mergedSource: (mergedURL: URL, outputFolderURL: URL)?
@@ -126,9 +130,9 @@ final class HomeViewModel: ObservableObject {
     var latestResourceUsage: EncodingResourceUsageSnapshot?
     var folderBatch: FolderEncodingBatch?
     var currentReview: PreparedEncodingReview?
-    private var standaloneSelectedQueueIDs: Set<String> = []
+    var standaloneSelectedQueueIDs: Set<String> = []
     private(set) var pendingSaveQueue: [PendingSaveJob] = []
-    private var lastBatchFileCards: [EncodingFileCardSnapshot] = [] {
+    var lastBatchFileCards: [EncodingFileCardSnapshot] = [] {
         didSet {
             if lastBatchFileCards.isEmpty { removeSavedMergedInput() }
         }
@@ -136,8 +140,8 @@ final class HomeViewModel: ObservableObject {
     /// What a finished list needs to play its rows again: finishing a batch drops the queue and releases
     /// file access, so both are kept here and used only while the finished list is on screen.
     private var finishedBatchPreview: (context: SingleFilePreviewContext, scopeURLs: [URL])?
-    private var selectionInspectionTask: Task<Void, Never>?
-    private var previewInspectionTask: Task<Void, Never>?
+    var selectionInspectionTask: Task<Void, Never>?
+    var previewInspectionTask: Task<Void, Never>?
     private var inspectedMediaCache = TaptionInspectedMediaCache()
     private var hasRestoredPendingSaves = false
     private var hasLoadedStarWallet = false
@@ -519,7 +523,7 @@ final class HomeViewModel: ObservableObject {
         state = .readyToStart(review)
     }
 
-    private func resetMultiFileEncodingDecision() {
+    func resetMultiFileEncodingDecision() {
         multiFileEncodingPrompt = nil
         hasConfirmedSeparateMultiFileEncoding = false
     }
@@ -1055,207 +1059,11 @@ final class HomeViewModel: ObservableObject {
         startFolderFlow(url: folderURL)
     }
 
-    func openImportBrowser(mode: HomeImportBrowserMode) {
-        guard canStartNewSourceFlow() else {
-            return
-        }
-        guard state.canSelectSource else {
-            AppLogger.warning(
-                "Import browser ignored because source selection is disabled",
-                category: .fileImport,
-                metadata: ["mode": mode.rawValue, "state": "\(state)"]
-            )
-            return
-        }
-
-        if importBrowserMode != mode {
-            clearImportBrowserState(stoppingAccess: true)
-        }
-        importBrowserMode = mode
-        refreshImportBrowser()
-    }
-
-    func openImportBrowserRoot(url: URL, mode: HomeImportBrowserMode) {
-        openImportBrowserRoot(url: url, mode: mode, authorizedRootURL: nil)
-    }
-
-    func openImportBrowserRoot(url: URL, mode: HomeImportBrowserMode, authorizedRootURL: URL?) {
-        guard canStartNewSourceFlow() else {
-            return
-        }
-        guard state.canSelectSource else {
-            AppLogger.warning(
-                "Import browser root ignored because source selection is disabled",
-                category: .fileImport,
-                metadata: ["mode": mode.rawValue, "state": "\(state)"]
-            )
-            return
-        }
-
-        AppLogger.info(
-            "Import browser root opened",
-            category: .fileImport,
-            metadata: ["mode": mode.rawValue, "name": url.lastPathComponent]
-        )
-        dismissPreview()
-        activeTask?.cancel()
-        selectionInspectionTask?.cancel()
-        previewInspectionTask?.cancel()
-        currentReview = nil
-        standaloneSelectedQueueIDs.removeAll()
-        resetMultiFileEncodingDecision()
-        lastBatchFileCards = []
-        folderPreviewContext = nil
-        folderBatch = nil
-        let standardizedURL = url.standardizedFileURL
-        let authorizedRootURL = authorizedRootURL?.standardizedFileURL
-        let scopedURLs = [authorizedRootURL, standardizedURL].compactMap { $0 }
-        beginSecurityScopedAccessIfNeeded(for: scopedURLs)
-        let scope = importBrowserNavigationScope(
-            for: standardizedURL,
-            authorizedRootURL: authorizedRootURL
-        )
-        importBrowserMode = mode
-        importBrowserRootURL = scope.rootURL
-        importBrowserRootDisplayName = scope.displayName
-        importBrowserCurrentURL = standardizedURL
-        importBrowserHistory = []
-        importBrowserSelectedFileURLs = []
-        selectAllImportBrowserFilesIfNeeded(in: standardizedURL)
-        refreshImportBrowser()
-        state = .idle
-    }
-
-    func dismissImportBrowser() {
-        clearImportBrowserState(stoppingAccess: true)
-    }
-
-    func navigateImportBrowserIntoFolder(id: String) {
-        guard let folder = importBrowserFolders.first(where: { $0.id == id }) else {
-            return
-        }
-        if importBrowserCurrentURL == nil {
-            openImportBrowserRoot(
-                url: URL(fileURLWithPath: folder.id),
-                mode: importBrowserMode ?? .files
-            )
-            return
-        }
-
-        guard let currentURL = importBrowserCurrentURL else {
-            return
-        }
-        importBrowserHistory.append(currentURL)
-        let nextURL = URL(fileURLWithPath: folder.id).standardizedFileURL
-        importBrowserCurrentURL = nextURL
-        selectAllImportBrowserFilesIfNeeded(in: nextURL)
-        refreshImportBrowser()
-    }
-
-    func navigateImportBrowserBack() {
-        guard let previousURL = importBrowserHistory.popLast() else {
-            guard importBrowserRootURL != nil else {
-                return
-            }
-            importBrowserRootURL = nil
-            importBrowserRootDisplayName = nil
-            importBrowserCurrentURL = nil
-            importBrowserHistory = []
-            importBrowserSelectedFileURLs = []
-            stopSecurityScopedAccess()
-            refreshImportBrowser()
-            return
-        }
-        importBrowserCurrentURL = previousURL
-        selectAllImportBrowserFilesIfNeeded(in: previousURL)
-        refreshImportBrowser()
-    }
-
-    func navigateImportBrowserUp() {
-        guard let rootURL = importBrowserRootURL?.standardizedFileURL,
-              let currentURL = importBrowserCurrentURL?.standardizedFileURL,
-              currentURL != rootURL else {
-            guard importBrowserRootURL != nil else {
-                return
-            }
-            importBrowserRootURL = nil
-            importBrowserRootDisplayName = nil
-            importBrowserCurrentURL = nil
-            importBrowserHistory = []
-            importBrowserSelectedFileURLs = []
-            stopSecurityScopedAccess()
-            refreshImportBrowser()
-            return
-        }
-
-        let parentURL = currentURL.deletingLastPathComponent()
-        guard importBrowserURL(parentURL, isInsideRoot: rootURL) else {
-            return
-        }
-        importBrowserHistory.append(currentURL)
-        importBrowserCurrentURL = parentURL
-        selectAllImportBrowserFilesIfNeeded(in: parentURL)
-        refreshImportBrowser()
-    }
-
-    func toggleImportBrowserFileSelection(id: String) {
-        guard importBrowserMode != nil,
-              importBrowserFiles.contains(where: { $0.id == id }) else {
-            return
-        }
-        let url = URL(fileURLWithPath: id).standardizedFileURL
-        if importBrowserSelectedFileURLs.contains(url) {
-            importBrowserSelectedFileURLs.remove(url)
-        } else {
-            importBrowserSelectedFileURLs.insert(url)
-        }
-        refreshImportBrowser()
-    }
-
-    func importFromImportBrowser() {
-        guard let mode = importBrowserMode,
-              let currentURL = importBrowserCurrentURL else {
-            return
-        }
-
-        switch mode {
-        case .files:
-            let selectedURLs = importBrowserSelectedFileURLs.sorted {
-                $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
-            }
-            guard !selectedURLs.isEmpty else {
-                AppLogger.warning("Import browser file import ignored because no files are selected", category: .fileImport)
-                return
-            }
-            let rootURL = importBrowserRootURL
-            clearImportBrowserState(stoppingAccess: false)
-            openFilesPreviewBrowser(urls: selectedURLs, securityScopedRootURL: rootURL)
-        case .folder:
-            let visibleFileURLs = Set(importBrowserFiles.map { URL(fileURLWithPath: $0.id).standardizedFileURL })
-            let selectedURLs = importBrowserSelectedFileURLs
-                .filter { visibleFileURLs.contains($0.standardizedFileURL) }
-                .sorted {
-                    $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
-                }
-            guard !selectedURLs.isEmpty else {
-                AppLogger.warning("Import browser folder import ignored because no files are selected", category: .fileImport)
-                return
-            }
-            let rootURL = importBrowserRootURL
-            clearImportBrowserState(stoppingAccess: false)
-            openFolderSelectionPreviewBrowser(
-                folderURL: currentURL,
-                fileURLs: selectedURLs,
-                securityScopedRootURL: rootURL
-            )
-        }
-    }
-
     func openFilesPreviewBrowser(urls: [URL]) {
         openFilesPreviewBrowser(urls: urls, securityScopedRootURL: nil)
     }
 
-    private func openFilesPreviewBrowser(urls: [URL], securityScopedRootURL: URL?) {
+    func openFilesPreviewBrowser(urls: [URL], securityScopedRootURL: URL?) {
         AppLogger.info(
             "Files preview browser requested",
             category: .fileImport,
@@ -1307,7 +1115,7 @@ final class HomeViewModel: ObservableObject {
         state = .idle
     }
 
-    private func openFolderSelectionPreviewBrowser(
+    func openFolderSelectionPreviewBrowser(
         folderURL: URL,
         fileURLs: [URL],
         securityScopedRootURL: URL?
@@ -6080,7 +5888,7 @@ final class HomeViewModel: ObservableObject {
         return true
     }
 
-    private func canStartNewSourceFlow() -> Bool {
+    func canStartNewSourceFlow() -> Bool {
         guard pendingSaveQueue.isEmpty else {
             if let firstJob = pendingSaveQueue.first {
                 AppLogger.warning(

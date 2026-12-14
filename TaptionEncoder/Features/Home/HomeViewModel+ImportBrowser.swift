@@ -2,6 +2,202 @@ import Foundation
 
 @MainActor
 extension HomeViewModel {
+    func openImportBrowser(mode: HomeImportBrowserMode) {
+        guard canStartNewSourceFlow() else {
+            return
+        }
+        guard state.canSelectSource else {
+            AppLogger.warning(
+                "Import browser ignored because source selection is disabled",
+                category: .fileImport,
+                metadata: ["mode": mode.rawValue, "state": "\(state)"]
+            )
+            return
+        }
+
+        if importBrowserMode != mode {
+            clearImportBrowserState(stoppingAccess: true)
+        }
+        importBrowserMode = mode
+        refreshImportBrowser()
+    }
+
+    func openImportBrowserRoot(url: URL, mode: HomeImportBrowserMode) {
+        openImportBrowserRoot(url: url, mode: mode, authorizedRootURL: nil)
+    }
+
+    func openImportBrowserRoot(url: URL, mode: HomeImportBrowserMode, authorizedRootURL: URL?) {
+        guard canStartNewSourceFlow() else {
+            return
+        }
+        guard state.canSelectSource else {
+            AppLogger.warning(
+                "Import browser root ignored because source selection is disabled",
+                category: .fileImport,
+                metadata: ["mode": mode.rawValue, "state": "\(state)"]
+            )
+            return
+        }
+
+        AppLogger.info(
+            "Import browser root opened",
+            category: .fileImport,
+            metadata: ["mode": mode.rawValue, "name": url.lastPathComponent]
+        )
+        dismissPreview()
+        activeTask?.cancel()
+        selectionInspectionTask?.cancel()
+        previewInspectionTask?.cancel()
+        currentReview = nil
+        standaloneSelectedQueueIDs.removeAll()
+        resetMultiFileEncodingDecision()
+        lastBatchFileCards = []
+        folderPreviewContext = nil
+        folderBatch = nil
+        let standardizedURL = url.standardizedFileURL
+        let authorizedRootURL = authorizedRootURL?.standardizedFileURL
+        let scopedURLs = [authorizedRootURL, standardizedURL].compactMap { $0 }
+        beginSecurityScopedAccessIfNeeded(for: scopedURLs)
+        let scope = importBrowserNavigationScope(
+            for: standardizedURL,
+            authorizedRootURL: authorizedRootURL
+        )
+        importBrowserMode = mode
+        importBrowserRootURL = scope.rootURL
+        importBrowserRootDisplayName = scope.displayName
+        importBrowserCurrentURL = standardizedURL
+        importBrowserHistory = []
+        importBrowserSelectedFileURLs = []
+        selectAllImportBrowserFilesIfNeeded(in: standardizedURL)
+        refreshImportBrowser()
+        setState(.idle)
+    }
+
+    func dismissImportBrowser() {
+        clearImportBrowserState(stoppingAccess: true)
+    }
+
+    func navigateImportBrowserIntoFolder(id: String) {
+        guard let folder = importBrowserFolders.first(where: { $0.id == id }) else {
+            return
+        }
+        if importBrowserCurrentURL == nil {
+            openImportBrowserRoot(
+                url: URL(fileURLWithPath: folder.id),
+                mode: importBrowserMode ?? .files
+            )
+            return
+        }
+
+        guard let currentURL = importBrowserCurrentURL else {
+            return
+        }
+        importBrowserHistory.append(currentURL)
+        let nextURL = URL(fileURLWithPath: folder.id).standardizedFileURL
+        importBrowserCurrentURL = nextURL
+        selectAllImportBrowserFilesIfNeeded(in: nextURL)
+        refreshImportBrowser()
+    }
+
+    func navigateImportBrowserBack() {
+        guard let previousURL = importBrowserHistory.popLast() else {
+            guard importBrowserRootURL != nil else {
+                return
+            }
+            importBrowserRootURL = nil
+            importBrowserRootDisplayName = nil
+            importBrowserCurrentURL = nil
+            importBrowserHistory = []
+            importBrowserSelectedFileURLs = []
+            stopSecurityScopedAccess()
+            refreshImportBrowser()
+            return
+        }
+        importBrowserCurrentURL = previousURL
+        selectAllImportBrowserFilesIfNeeded(in: previousURL)
+        refreshImportBrowser()
+    }
+
+    func navigateImportBrowserUp() {
+        guard let rootURL = importBrowserRootURL?.standardizedFileURL,
+              let currentURL = importBrowserCurrentURL?.standardizedFileURL,
+              currentURL != rootURL else {
+            guard importBrowserRootURL != nil else {
+                return
+            }
+            importBrowserRootURL = nil
+            importBrowserRootDisplayName = nil
+            importBrowserCurrentURL = nil
+            importBrowserHistory = []
+            importBrowserSelectedFileURLs = []
+            stopSecurityScopedAccess()
+            refreshImportBrowser()
+            return
+        }
+
+        let parentURL = currentURL.deletingLastPathComponent()
+        guard importBrowserURL(parentURL, isInsideRoot: rootURL) else {
+            return
+        }
+        importBrowserHistory.append(currentURL)
+        importBrowserCurrentURL = parentURL
+        selectAllImportBrowserFilesIfNeeded(in: parentURL)
+        refreshImportBrowser()
+    }
+
+    func toggleImportBrowserFileSelection(id: String) {
+        guard importBrowserMode != nil,
+              importBrowserFiles.contains(where: { $0.id == id }) else {
+            return
+        }
+        let url = URL(fileURLWithPath: id).standardizedFileURL
+        if importBrowserSelectedFileURLs.contains(url) {
+            importBrowserSelectedFileURLs.remove(url)
+        } else {
+            importBrowserSelectedFileURLs.insert(url)
+        }
+        refreshImportBrowser()
+    }
+
+    func importFromImportBrowser() {
+        guard let mode = importBrowserMode,
+              let currentURL = importBrowserCurrentURL else {
+            return
+        }
+
+        switch mode {
+        case .files:
+            let selectedURLs = importBrowserSelectedFileURLs.sorted {
+                $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+            }
+            guard !selectedURLs.isEmpty else {
+                AppLogger.warning("Import browser file import ignored because no files are selected", category: .fileImport)
+                return
+            }
+            let rootURL = importBrowserRootURL
+            clearImportBrowserState(stoppingAccess: false)
+            openFilesPreviewBrowser(urls: selectedURLs, securityScopedRootURL: rootURL)
+        case .folder:
+            let visibleFileURLs = Set(importBrowserFiles.map { URL(fileURLWithPath: $0.id).standardizedFileURL })
+            let selectedURLs = importBrowserSelectedFileURLs
+                .filter { visibleFileURLs.contains($0.standardizedFileURL) }
+                .sorted {
+                    $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+                }
+            guard !selectedURLs.isEmpty else {
+                AppLogger.warning("Import browser folder import ignored because no files are selected", category: .fileImport)
+                return
+            }
+            let rootURL = importBrowserRootURL
+            clearImportBrowserState(stoppingAccess: false)
+            openFolderSelectionPreviewBrowser(
+                folderURL: currentURL,
+                fileURLs: selectedURLs,
+                securityScopedRootURL: rootURL
+            )
+        }
+    }
+
     func folderContents(in folderURL: URL) throws -> FolderContentsScanResult {
         let result = try FolderContentsScanner.scan(folderURL: folderURL)
         AppLogger.info(
