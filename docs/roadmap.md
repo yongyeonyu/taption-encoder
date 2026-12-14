@@ -210,9 +210,10 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 
 **Code health**
 
-- `HomeViewModel.swift` is still about 6,580 lines. Splits so far were move-only (output presentation, save
+- `HomeViewModel.swift` is still about 5,650 lines. Splits so far were move-only (output presentation, save
   finalisation, encoding activity/resource monitoring, import browser, save destination/security scope,
-  preview folder access); more are needed before any lint rule on file length can be enabled.
+  preview folder access, output selection, trim editor, stars and ads); more are needed before any lint rule
+  on file length can be enabled.
 - SwiftFormat and SwiftLint are not introduced (`development.md` §8).
 
 ---
