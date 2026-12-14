@@ -197,7 +197,7 @@ final class HomeScreenReviewTests: XCTestCase {
     }
 
     func testOptimizationProfileChangeDoesNotReplaceAWaitingSave() throws {
-        let text = try sourceText("TaptionEncoder/Features/Home/HomeViewModel.swift")
+        let text = try sourceText("TaptionEncoder/Features/Home/HomeViewModel+OutputSelection.swift")
         XCTAssertTrue(text.contains("guard canChangeOutputSelection,\n              state.pendingSaveJob == nil,\n              state.completedTemporaryOutput == nil else {"))
     }
 
@@ -287,7 +287,7 @@ final class HomeScreenReviewTests: XCTestCase {
     }
 
     func testManualSizeIsNotOfferedWhenTheVideoLengthIsUnknown() throws {
-        let model = try sourceText("TaptionEncoder/Features/Home/HomeViewModel.swift")
+        let model = try sourceText("TaptionEncoder/Features/Home/HomeViewModel+OutputSelection.swift")
         XCTAssertTrue(model.contains("guard preset != .manual || canUseManualOutputSize else {"))
         XCTAssertTrue(model.contains("guard canChangeOutputSizeSelection, canUseManualOutputSize else {"))
         let presentation = try sourceText("TaptionEncoder/Features/Home/HomeViewModel+OutputPresentation.swift")
