@@ -870,11 +870,7 @@ extension CodecRoutePlannerTests {
         let rootURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let viewModelURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeViewModel.swift")
-        let activityURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeViewModel+EncodingActivity.swift")
-        let source = try String(contentsOf: viewModelURL, encoding: .utf8)
-            + "\n"
-            + (try String(contentsOf: activityURL, encoding: .utf8))
+        let source = try allHomeViewModelSourceText(rootURL: rootURL)
 
         XCTAssertTrue(source.contains("func startResourceMonitoring(sampleIntervalNanoseconds: UInt64)"))
         XCTAssertTrue(source.contains("optimizationProfile.resourceSampleIntervalNanoseconds"))

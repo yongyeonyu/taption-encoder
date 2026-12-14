@@ -186,6 +186,8 @@ final class HomeScreenReviewTests: XCTestCase {
 
     func testFolderBatchNeverPreparesAFinishedItemAgain() throws {
         let text = try sourceText("TaptionEncoder/Features/Home/HomeViewModel+FolderBatch.swift")
+            + "\n"
+            + (try sourceText("TaptionEncoder/Features/Home/HomeViewModel+QueueManagement.swift"))
         XCTAssertTrue(text.contains("batch.itemStates[skipped]?.isEnabled == false || batch.itemStates[skipped]?.isFinished == true"))
         XCTAssertTrue(text.contains("                  !item.isFinished,\n                  let asset = item.asset else {"))
     }
