@@ -618,15 +618,51 @@ extension SW_AV1HEVCTranscoder {
         startedAt: Date,
         progressEmitter: EncodingProgressEmitter
     ) async throws -> SW_AV1SoftwareTranscodeRunStats {
-        let hasAudioOutput = audioConfiguration != nil
-        var playbackRate = requestedDecoderPlaybackRate(
+        try await transcodeRetrying(
+            sourceURL: sourceURL,
             optimizationProfile: configuration.optimizationProfile,
+            hasAudioOutput: audioConfiguration != nil,
+            expectedFrameCount: configuration.expectedFrameCount,
+            sourceCodecLabel: sourceCodecLabel,
+            startedAt: startedAt,
+            progressEmitter: progressEmitter
+        ) { playbackRate, usesClockFreeDecode, onProgress in
+            try await transcode(
+                sourceURL: sourceURL,
+                configuration: configuration,
+                audioConfiguration: audioConfiguration,
+                sourceCodecLabel: sourceCodecLabel,
+                playbackRate: playbackRate,
+                usesClockFreeDecode: usesClockFreeDecode,
+                onProgress: onProgress
+            )
+        }
+    }
+
+    static func transcodeRetrying(
+        sourceURL: URL,
+        optimizationProfile: TaptionEncodingOptimizationProfile,
+        hasAudioOutput: Bool,
+        expectedFrameCount: Int,
+        sourceCodecLabel: String,
+        startedAt: Date,
+        progressEmitter: EncodingProgressEmitter,
+        initialClockFreeDecode: Bool = SW_ClockFreeDecode.isEnabled,
+        retryDelayNanoseconds: UInt64 = 500_000_000,
+        attempt: (
+            _ playbackRate: Float,
+            _ usesClockFreeDecode: Bool,
+            _ onProgress: @escaping @Sendable (Double) -> Void
+        ) async throws -> SW_AV1SoftwareTranscodeRunStats
+    ) async throws -> SW_AV1SoftwareTranscodeRunStats {
+        var playbackRate = requestedDecoderPlaybackRate(
+            optimizationProfile: optimizationProfile,
             hasAudioOutput: hasAudioOutput,
             isProgramStream: TaptionVideoContainer.inferred(from: sourceURL) == .mpegProgramStream
         )
         var slowerRates = slowerDecoderPlaybackRates(below: playbackRate, hasAudioOutput: hasAudioOutput)
         var canRetryWithoutFrames = true
-        var usesClockFreeDecode = SW_ClockFreeDecode.isEnabled
+        var usesClockFreeDecode = initialClockFreeDecode
         let progressAcrossAttempts = SW_ProgressAcrossAttempts()
         var keepOpenNoticeBegun = false
         defer {
@@ -642,14 +678,7 @@ extension SW_AV1HEVCTranscoder {
                 keepOpenNoticeBegun = true
             }
             do {
-                return try await transcode(
-                    sourceURL: sourceURL,
-                    configuration: configuration,
-                    audioConfiguration: audioConfiguration,
-                    sourceCodecLabel: sourceCodecLabel,
-                    playbackRate: playbackRate,
-                    usesClockFreeDecode: usesClockFreeDecode
-                ) { fraction in
+                return try await attempt(playbackRate, usesClockFreeDecode) { fraction in
                     let attemptFraction = min(max(fraction, 0.02), 0.99)
                     let normalizedFraction = min(max(progressAcrossAttempts.overall(attemptFraction), 0.02), 0.99)
                     let attemptElapsed = Date().timeIntervalSince(attemptStartedAt)
@@ -661,8 +690,8 @@ extension SW_AV1HEVCTranscoder {
                         fractionCompleted: normalizedFraction,
                         elapsedTime: Date().timeIntervalSince(startedAt),
                         estimatedRemainingTime: remaining,
-                        currentFrame: Int64((Double(configuration.expectedFrameCount) * attemptFraction).rounded()),
-                        totalFrames: Int64(configuration.expectedFrameCount)
+                        currentFrame: Int64((Double(expectedFrameCount) * attemptFraction).rounded()),
+                        totalFrames: Int64(expectedFrameCount)
                     ))
                 }
             } catch is CancellationError {
@@ -705,7 +734,9 @@ extension SW_AV1HEVCTranscoder {
                 elapsedTime: Date().timeIntervalSince(startedAt),
                 estimatedRemainingTime: nil
             ), force: true)
-            try await Task.sleep(nanoseconds: 500_000_000)
+            if retryDelayNanoseconds > 0 {
+                try await Task.sleep(nanoseconds: retryDelayNanoseconds)
+            }
         }
     }
 

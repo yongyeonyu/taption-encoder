@@ -15,16 +15,30 @@ enum PlaybackClockKeepOpenNotice {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var activeRuns = 0
     nonisolated(unsafe) private static var appIsInBackground = false
+    nonisolated(unsafe) private static var hasObservedAppState = false
     nonisolated(unsafe) private static var wentToBackgroundStorage = false
 
-    private static let observers: [NSObjectProtocol] = [
-        NotificationCenter.default.addObserver(
-            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
-        ) { _ in PlaybackClockKeepOpenNotice.appMoved(toBackground: true) },
-        NotificationCenter.default.addObserver(
-            forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil
-        ) { _ in PlaybackClockKeepOpenNotice.appMoved(toBackground: false) }
-    ]
+    private static let observers: [NSObjectProtocol] = {
+        if Thread.isMainThread {
+            let inBackground = MainActor.assumeIsolated {
+                UIApplication.shared.applicationState == .background
+            }
+            lock.lock()
+            if !hasObservedAppState {
+                appIsInBackground = inBackground
+                hasObservedAppState = true
+            }
+            lock.unlock()
+        }
+        return [
+            NotificationCenter.default.addObserver(
+                forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
+            ) { _ in PlaybackClockKeepOpenNotice.appMoved(toBackground: true) },
+            NotificationCenter.default.addObserver(
+                forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil
+            ) { _ in PlaybackClockKeepOpenNotice.appMoved(toBackground: false) }
+        ]
+    }()
 
     /// Starts watching the app's state. Called at launch so a conversion started later knows where the app is.
     static func startObserving() {
@@ -33,6 +47,7 @@ enum PlaybackClockKeepOpenNotice {
 
     static func appMoved(toBackground: Bool) {
         lock.lock()
+        hasObservedAppState = true
         appIsInBackground = toBackground
         if toBackground, activeRuns > 0 {
             wentToBackgroundStorage = true

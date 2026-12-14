@@ -437,6 +437,128 @@ final class EncodingPropertyTests: XCTestCase {
         XCTAssertFalse(PlaybackClockKeepOpenNotice.retriesCutShortRun(slowerRateLeft: false, wentToBackground: true))
     }
 
+    func testVLCRetryLoopFallsBackFromClockFreeAndRetriesNoFramesAndCutShort() async throws {
+        PlaybackClockKeepOpenNotice.appMoved(toBackground: false)
+        defer { PlaybackClockKeepOpenNotice.appMoved(toBackground: false) }
+
+        let sourceURL = URL(fileURLWithPath: "/tmp/sample.mkv")
+        let dummyStats = SW_AV1SoftwareTranscodeRunStats(
+            outputAudioTrackCount: 0,
+            frameCount: 30,
+            videoBackpressureWaitCount: 0,
+            videoBackpressureWaitMicroseconds: 0,
+            audioSampleBufferCount: 0,
+            audioSampleCount: 0,
+            audioBackpressureWaitCount: 0,
+            audioBackpressureWaitMicroseconds: 0,
+            finishDurationMilliseconds: "1",
+            totalDurationMilliseconds: "2"
+        )
+        let emitter = EncodingProgressEmitter(progress: { _ in })
+        let noFrameError = NSError(domain: "TaptionEncoder", code: -105)
+        let cutShortError = NSError(domain: "TaptionEncoder", code: -120)
+        let outOfSpaceError = NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))
+        let genericClockFreeError = NSError(domain: "TaptionEncoder", code: -999)
+
+        // 1. Clock-free failure -> clocked fallback -> no-frame retry -> cut-short slower rate -> success.
+        var trace: [(rate: Float, clockFree: Bool, noticeActive: Bool)] = []
+        let stats = try await SW_AV1HEVCTranscoder.transcodeRetrying(
+            sourceURL: sourceURL,
+            optimizationProfile: .balanced,
+            hasAudioOutput: false,
+            expectedFrameCount: 30,
+            sourceCodecLabel: "VP9",
+            startedAt: Date(),
+            progressEmitter: emitter,
+            initialClockFreeDecode: true,
+            retryDelayNanoseconds: 0
+        ) { rate, usesClockFree, _ in
+            trace.append((rate, usesClockFree, PlaybackClockKeepOpenNotice.isActive))
+            switch trace.count {
+            case 1: throw genericClockFreeError
+            case 2: throw noFrameError
+            case 3: throw cutShortError
+            default: return dummyStats
+            }
+        }
+        XCTAssertEqual(stats.frameCount, 30)
+        XCTAssertEqual(trace.map(\.clockFree), [true, false, false, false])
+        XCTAssertEqual(trace.map(\.noticeActive), [false, true, true, true])
+        XCTAssertEqual(trace[1].rate, trace[2].rate, "no-frame retry keeps the same rate")
+        XCTAssertLessThan(trace[3].rate, trace[2].rate, "cut-short retry steps down to a slower rate")
+        XCTAssertFalse(PlaybackClockKeepOpenNotice.isActive, "notice ends when transcodeRetrying exits")
+
+        // 2. Out-of-storage on clock-free does not fall back to clocked decode.
+        var storageAttempts = 0
+        do {
+            _ = try await SW_AV1HEVCTranscoder.transcodeRetrying(
+                sourceURL: sourceURL,
+                optimizationProfile: .balanced,
+                hasAudioOutput: false,
+                expectedFrameCount: 30,
+                sourceCodecLabel: "VP9",
+                startedAt: Date(),
+                progressEmitter: emitter,
+                initialClockFreeDecode: true,
+                retryDelayNanoseconds: 0
+            ) { _, _, _ in
+                storageAttempts += 1
+                throw outOfSpaceError
+            }
+            XCTFail("Expected out-of-space error to be rethrown")
+        } catch let error as NSError {
+            XCTAssertEqual(error.code, Int(ENOSPC))
+            XCTAssertEqual(storageAttempts, 1)
+        }
+
+        // 3. Cut-short after moving to background is not retried slower.
+        var backgroundAttempts = 0
+        do {
+            _ = try await SW_AV1HEVCTranscoder.transcodeRetrying(
+                sourceURL: sourceURL,
+                optimizationProfile: .balanced,
+                hasAudioOutput: false,
+                expectedFrameCount: 30,
+                sourceCodecLabel: "VP9",
+                startedAt: Date(),
+                progressEmitter: emitter,
+                initialClockFreeDecode: false,
+                retryDelayNanoseconds: 0
+            ) { _, _, _ in
+                backgroundAttempts += 1
+                PlaybackClockKeepOpenNotice.appMoved(toBackground: true)
+                throw cutShortError
+            }
+            XCTFail("Expected cut-short error in background to fail immediately")
+        } catch let error as NSError {
+            XCTAssertEqual(error.code, -120)
+            XCTAssertEqual(backgroundAttempts, 1)
+        }
+        XCTAssertFalse(PlaybackClockKeepOpenNotice.isActive)
+
+        // 4. CancellationError propagates without retry.
+        var cancelAttempts = 0
+        do {
+            _ = try await SW_AV1HEVCTranscoder.transcodeRetrying(
+                sourceURL: sourceURL,
+                optimizationProfile: .balanced,
+                hasAudioOutput: false,
+                expectedFrameCount: 30,
+                sourceCodecLabel: "VP9",
+                startedAt: Date(),
+                progressEmitter: emitter,
+                initialClockFreeDecode: true,
+                retryDelayNanoseconds: 0
+            ) { _, _, _ in
+                cancelAttempts += 1
+                throw CancellationError()
+            }
+            XCTFail("Expected CancellationError")
+        } catch is CancellationError {
+            XCTAssertEqual(cancelAttempts, 1)
+        }
+    }
+
     /// A full disk fails the clocked decode just the same, so it ends the conversion instead of starting it again.
     func testRunningOutOfStorageIsNotRetriedAtTheClock() {
         let full: [NSError] = [
