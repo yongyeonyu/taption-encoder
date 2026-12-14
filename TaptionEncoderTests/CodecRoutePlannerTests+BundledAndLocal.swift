@@ -1629,7 +1629,7 @@ extension CodecRoutePlannerTests {
     func testAudioDescriptorRegistrySeparatesHardwareSoftwareAndBlockedRoutes() {
         let registry = TaptionAudioCodecDescriptorRegistry.live
         let copyRoute = TaptionAudioCodecRoute(sourceCodec: .aac, outputCodec: .aac)
-        let nativeRoute = TaptionAudioCodecRoute(sourceCodec: .aac, outputCodec: .pcm)
+        let nativeRoute = TaptionAudioCodecRoute(sourceCodec: .mp3, outputCodec: .aac)
         let softwareRoute = TaptionAudioCodecRoute(sourceCodec: .opus, outputCodec: .flac)
         let blockedRoute = TaptionAudioCodecRoute(sourceCodec: .aac, outputCodec: .xheAAC)
 

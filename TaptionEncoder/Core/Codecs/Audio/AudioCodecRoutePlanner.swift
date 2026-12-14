@@ -156,7 +156,7 @@ enum TaptionAudioCodecRoutePlanner {
         }
 
         if HW_AudioCodecCapabilityCatalog.canNativeDecode(sourceCodec),
-           HW_AudioCodecCapabilityCatalog.canNativeEncode(outputCodec) {
+           HW_AudioCodecCapabilityCatalog.canNativeEncode(outputCodec, into: outputContainer) {
             return TaptionAudioCodecRouteSelection(
                 route: route,
                 support: .nativeTranscode,
@@ -169,7 +169,7 @@ enum TaptionAudioCodecRoutePlanner {
         }
 
         if SW_AudioCodecSupportCatalog.canSoftwareDecode(sourceCodec),
-           HW_AudioCodecCapabilityCatalog.canNativeEncode(outputCodec) {
+           HW_AudioCodecCapabilityCatalog.canNativeEncode(outputCodec, into: outputContainer) {
             let decodeBackend = SW_AudioCodecSupportCatalog.currentBuildBundledDecodeBackend(
                 for: sourceCodec,
                 outputCodec: outputCodec,
@@ -192,7 +192,9 @@ enum TaptionAudioCodecRoutePlanner {
             route: route,
             support: .planned,
             decodeBackend: SW_AudioCodecSupportCatalog.canSoftwareDecode(sourceCodec) ? .ffmpegFamily : nil,
-            encodeBackend: HW_AudioCodecCapabilityCatalog.canNativeEncode(outputCodec) ? .appleAVAssetExport : .ffmpegFamily,
+            encodeBackend: HW_AudioCodecCapabilityCatalog.canNativeEncode(outputCodec, into: outputContainer)
+                ? .appleAVAssetExport
+                : .ffmpegFamily,
             shouldCopy: false,
             fixtureStatus: fixtureStatus,
             reason: "This audio route is represented but still needs an implementation decision."

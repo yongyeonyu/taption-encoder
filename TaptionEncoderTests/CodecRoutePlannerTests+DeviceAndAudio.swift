@@ -131,12 +131,28 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(copyItem.hasCommandPlan)
 
         let nativeItem = TaptionAudioCodecExecutionReadinessReporter.item(
-            for: TaptionAudioCodecRoute(sourceCodec: .aac, outputCodec: .pcm),
+            for: TaptionAudioCodecRoute(sourceCodec: .mp3, outputCodec: .aac),
             outputContainer: .mp4
         )
         XCTAssertEqual(nativeItem.readiness, .nativeTranscodeInCurrentBuild)
         XCTAssertTrue(nativeItem.isRunnableInCurrentBuild)
         XCTAssertFalse(nativeItem.hasCommandPlan)
+
+        for movOnlyCodec in [TaptionAudioCodec.pcm, .aLaw, .muLaw, .alac] {
+            let mp4Item = TaptionAudioCodecExecutionReadinessReporter.item(
+                for: TaptionAudioCodecRoute(sourceCodec: .aac, outputCodec: movOnlyCodec),
+                outputContainer: .mp4
+            )
+            XCTAssertEqual(mp4Item.readiness, .commandPlanOnly, "\(movOnlyCodec.displayName) in MP4")
+            XCTAssertFalse(mp4Item.isRunnableInCurrentBuild, "\(movOnlyCodec.displayName) in MP4")
+
+            let movItem = TaptionAudioCodecExecutionReadinessReporter.item(
+                for: TaptionAudioCodecRoute(sourceCodec: .aac, outputCodec: movOnlyCodec),
+                outputContainer: .mov
+            )
+            XCTAssertEqual(movItem.readiness, .nativeTranscodeInCurrentBuild, "\(movOnlyCodec.displayName) in MOV")
+            XCTAssertTrue(movItem.isRunnableInCurrentBuild, "\(movOnlyCodec.displayName) in MOV")
+        }
 
         let commandOnlyItem = TaptionAudioCodecExecutionReadinessReporter.item(
             for: TaptionAudioCodecRoute(sourceCodec: .opus, outputCodec: .flac),

@@ -30,6 +30,23 @@ enum HW_AudioCodecCapabilityCatalog {
         nativeEncodeCodecs.contains(codec)
     }
 
+    static func canNativeEncode(
+        _ codec: TaptionAudioCodec,
+        into container: TaptionVideoContainer
+    ) -> Bool {
+        guard canNativeEncode(codec) else {
+            return false
+        }
+        switch container {
+        case .mp4, .m4v:
+            return codec == .aac
+        case .mov:
+            return true
+        default:
+            return false
+        }
+    }
+
     static func canCopyWithoutTranscode(
         codec: TaptionAudioCodec,
         into container: TaptionVideoContainer

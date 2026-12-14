@@ -94,7 +94,7 @@ enum SW_AudioCodecSupportCatalog {
         outputContainer: TaptionVideoContainer
     ) -> Bool {
         switch (outputCodec, outputContainer) {
-        case (.aac, .mp4), (.aac, .mov), (.pcm, .mov), (.alac, .mov):
+        case (.aac, .mp4), (.aac, .mov), (.pcm, .mov), (.alac, .mov), (.aLaw, .mov), (.muLaw, .mov):
             return true
         default:
             return false
