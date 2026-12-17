@@ -125,6 +125,11 @@ enum MacSettingsChecks {
             let result = try await engine.encodePreparedJob(job) { _ in }
             if let state = result.pendingSaveState { try await engine.services.pendingSaveStore.removePendingState(id: state.id) }
             let elapsed = ProcessInfo.processInfo.systemUptime - start
+            if software {
+                let expected = try SW_VP8FrameAudit.sourceCount(source)
+                try await SW_VP8FrameAudit.verify(output, expected: expected)
+                print("VERIFIED", index, expected)
+            }
             let copied = result.usedLosslessCopy == true
             let label = software ? (fast ? "clockFree" : "paced") : (fast ? "performance" : "default")
             print("SPEED", index, label, copied ? "copy" : "encode", elapsed, SW_ClockFreeDecode.completedRunCount - prior)

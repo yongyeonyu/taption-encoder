@@ -632,7 +632,8 @@ extension SW_AV1HEVCTranscoder {
             expectedFrameCount: configuration.expectedFrameCount,
             sourceCodecLabel: sourceCodecLabel,
             startedAt: startedAt,
-            progressEmitter: progressEmitter
+            progressEmitter: progressEmitter,
+            retryIncompleteAudioRun: requiredPictures != nil
         ) { playbackRate, usesClockFreeDecode, onProgress in
             let stats = try await transcode(
                 sourceURL: sourceURL,
@@ -663,6 +664,7 @@ extension SW_AV1HEVCTranscoder {
         sourceCodecLabel: String,
         startedAt: Date,
         progressEmitter: EncodingProgressEmitter,
+        retryIncompleteAudioRun: Bool = false,
         initialClockFreeDecode: Bool = SW_ClockFreeDecode.isEnabled,
         retryDelayNanoseconds: UInt64 = 500_000_000,
         attempt: (
@@ -677,6 +679,8 @@ extension SW_AV1HEVCTranscoder {
             isProgramStream: TaptionVideoContainer.inferred(from: sourceURL) == .mpegProgramStream
         )
         var slowerRates = slowerDecoderPlaybackRates(below: playbackRate, hasAudioOutput: hasAudioOutput)
+        // Slower playback distorts audio. Give a short paced run one fresh attempt at normal speed.
+        if retryIncompleteAudioRun && hasAudioOutput { slowerRates = [1] }
         var canRetryWithoutFrames = true
         var usesClockFreeDecode = initialClockFreeDecode
         let progressAcrossAttempts = SW_ProgressAcrossAttempts()
@@ -713,7 +717,7 @@ extension SW_AV1HEVCTranscoder {
             } catch is CancellationError {
                 throw CancellationError()
             } catch where usesClockFreeDecode && !SW_ClockFreeDecode.isOutOfStorage(error) {
-                // Whatever went wrong without the clock, the paced decode below is the path proven on devices.
+                // The paced fallback must pass the same output checks.
                 usesClockFreeDecode = false
                 AppLogger.warning(
                     "Software \(sourceCodecLabel) clock-free decode failed; converting at the playback clock",
@@ -736,7 +740,7 @@ extension SW_AV1HEVCTranscoder {
             ) {
                 playbackRate = slowerRates.removeFirst()
                 AppLogger.warning(
-                    "Software \(sourceCodecLabel) video came out cut short; retrying at a slower playback rate",
+                    "Software \(sourceCodecLabel) video came out cut short; retrying with a fresh player",
                     category: .encoding,
                     metadata: [
                         "source": sourceURL.lastPathComponent,
@@ -1697,8 +1701,8 @@ enum SW_VP8FrameAudit {
                 let id = try vint(limit, id: true)
                 let size = try vint(limit)
                 guard size >= 0 || (parent == 0 && id == 0x18538067) else { throw Invalid.unsupported }
+                guard size < 0 || UInt64(size) <= limit - position else { throw Invalid.unsupported }
                 let next = size < 0 ? limit : position + UInt64(size)
-                guard next <= limit else { throw Invalid.unsupported }
                 switch (parent, id) {
                 case (0, 0x18538067), (0x18538067, 0x1654AE6B), (0x1654AE6B, 0xAE),
                      (0x18538067, 0x1F43B675), (0x1F43B675, 0xA0):
