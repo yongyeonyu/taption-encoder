@@ -1877,16 +1877,20 @@ extension CodecRoutePlannerTests {
             videoBitrate: 8_000_000
         )
 
-        func bitrate(_ preset: TaptionOutputResolutionPreset) -> Int? {
-            TaptionOutputSelection(resolutionPreset: preset)
+        func bitrate(_ preset: TaptionOutputResolutionPreset, size: TaptionOutputSizePreset) -> Int? {
+            TaptionOutputSelection(resolutionPreset: preset, sizePreset: size)
                 .outputPolicy(for: source)
                 .advancedOptions
                 .targetBitrate
         }
 
-        let highDefinition = bitrate(.hd720)
-        let fullHighDefinition = bitrate(.fullHD)
-        let ultraHighDefinition = bitrate(.uhd4k)
+        for preset in [TaptionOutputResolutionPreset.hd720, .fullHD, .uhd4k] {
+            XCTAssertEqual(bitrate(preset, size: .auto), 8_000_000)
+        }
+
+        let highDefinition = bitrate(.hd720, size: .medium)
+        let fullHighDefinition = bitrate(.fullHD, size: .medium)
+        let ultraHighDefinition = bitrate(.uhd4k, size: .medium)
 
         // The point of the explicit-bitrate path: these numbers have to differ, or the resolution choice would
         // only change the pixel count and the file would still be encoded at the preset's fixed bitrate.
