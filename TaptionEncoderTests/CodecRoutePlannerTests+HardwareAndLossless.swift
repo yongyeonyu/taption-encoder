@@ -950,7 +950,9 @@ extension CodecRoutePlannerTests {
 
     /// Writes a mono 16-bit PCM tone, so the fixture carries real audio the encoder has to deal with.
     private func waitForFixtureInput(_ input: AVAssetWriterInput, writer: AVAssetWriter) async throws {
-        let deadline = ContinuousClock.now + .seconds(15)
+        // A busy simulator can take over 15 seconds to accept fixture frames.
+        // Keep a finite stall limit and still fail immediately on writer errors.
+        let deadline = ContinuousClock.now + .seconds(60)
         while !input.isReadyForMoreMediaData {
             guard writer.status == .writing, ContinuousClock.now < deadline else {
                 throw writer.error ?? NSError(
