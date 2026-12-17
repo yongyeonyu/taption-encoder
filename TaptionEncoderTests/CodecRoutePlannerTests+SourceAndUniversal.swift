@@ -244,7 +244,11 @@ extension CodecRoutePlannerTests {
         let declarations = try XCTUnwrap(
             plist["UTExportedTypeDeclarations"] as? [[String: Any]]
         )
-        XCTAssertNil(plist["UTImportedTypeDeclarations"])
+        let imported = try XCTUnwrap(plist["UTImportedTypeDeclarations"] as? [[String: Any]])
+        XCTAssertEqual(imported.compactMap { $0["UTTypeIdentifier"] as? String }, ["com.bokki.creator.project"])
+        XCTAssertEqual(imported.first?["UTTypeConformsTo"] as? [String], ["public.json"])
+        let schemes = try XCTUnwrap(plist["CFBundleURLTypes"] as? [[String: Any]])
+        XCTAssertEqual(schemes.first?["CFBundleURLSchemes"] as? [String], ["bokkiencoder"])
         let documentTypes = try XCTUnwrap(
             plist["CFBundleDocumentTypes"] as? [[String: Any]]
         )
@@ -432,6 +436,138 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(ImportableVideoTypes.fileExtensions.contains("h261"))
     }
 
+    @MainActor
+    func testCreatorWhilePickingKeepsSelectionAndAcceptsNextLink() throws {
+        _ = ExternalVideoOpenInbox.drainPendingURLs()
+        defer { _ = ExternalVideoOpenInbox.drainPendingURLs() }
+        let link = try XCTUnwrap(URL(string: "bokkiencoder://creator/\(UUID())"))
+        let file = URL(fileURLWithPath: "/tmp/\(UUID()).bokkicreator")
+        let video = URL(fileURLWithPath: "/tmp/clip.mov")
+        let plist = try XCTUnwrap(Bundle.main.infoDictionary)
+        let schemes = try XCTUnwrap(plist["CFBundleURLTypes"] as? [[String: Any]])
+        XCTAssertTrue(schemes.contains { ($0["CFBundleURLSchemes"] as? [String])?.contains("bokkiencoder") == true })
+        XCTAssertTrue(HomeSystemDocumentPickerMode.files.allowedContentTypes.contains(CreatorProject.fileType))
+        for mode in [HomeSystemDocumentPickerMode.files, .folder, .outputFolder] {
+            let picker = HomeDocumentPickerHandoff()
+            picker.begin(mode)
+            let request = try XCTUnwrap(picker.requestID)
+            XCTAssertNil(picker.didDismiss())
+            for item in [link, file, video] { ExternalVideoOpenInbox.enqueue(item, postsNotification: false) }
+            picker.protectSelection(otherPickerActive: false)
+            XCTAssertEqual(ExternalVideoOpenInbox.drainPendingURLs(), [video])
+            let completed = try XCTUnwrap(picker.receive(.success([file]), requestID: request))
+            XCTAssertEqual(try completed.1.get(), [file])
+            XCTAssertNil(picker.requestID)
+            ExternalVideoOpenInbox.enqueue(link, postsNotification: false)
+            ExternalVideoOpenInbox.enqueue(link, postsNotification: false)
+            picker.protectSelection(otherPickerActive: false)
+            XCTAssertEqual(ExternalVideoOpenInbox.drainPendingURLs(), [link])
+        }
+    }
+
+    func testCreatorLargeProjectGroupsAndFallsBackWithoutPhotosAccess() throws {
+        let id = UUID()
+        var json = #"{"version":1,"id":"\#(id)","name":"Bangkok","updatedAt":1,"assets":["#
+        for i in 0..<25_000 {
+            let kind = i.isMultiple(of: 2) ? "video" : "photo"
+            let time = 25_000 - i
+            if i != 0 { json += "," }
+            json += #"{"kind":"\#(kind)","role":"original","capturedAt":\#(time).123,"duration":1,"localIdentifier":"a\#(i)"},"#
+            json += #"{"kind":"\#(kind)","role":"processed","capturedAt":\#(time).123,"duration":1,"localIdentifier":"b\#(i)"}"#
+        }
+        let project = try CreatorProject.decode(Data((json + "]}").utf8), expected: id)
+        XCTAssertEqual(project.assets.count, 50_000)
+        XCTAssertEqual(project.videoIDs, (0..<12_500).reversed().map { "b\($0 * 2)" })
+        let available = ["a0", "a2", "b2", "a1", "other"].map {
+            PhotoLibraryVideo(id: $0, fileName: "\($0).mov", duration: 1, allowsNetworkAccess: false)
+        }
+        let videos = project.preferredVideos(Dictionary(uniqueKeysWithValues: available.map { ($0.id, $0) }))
+        XCTAssertEqual(videos.map(\.id), ["b2", "a0"])
+        XCTAssertFalse(videos.contains(where: \.allowsNetworkAccess))
+        let extra = #",{"kind":"photo","role":"primary","capturedAt":1,"duration":0,"localIdentifier":"extra"}]}"#
+        XCTAssertThrowsError(try CreatorProject.decode(Data((json + extra).utf8)))
+    }
+
+    func testCreatorProjectValidatesReferenceAndTimeBounds() throws {
+        let projectID = UUID()
+        func decode(id: String = "A/L0/001", updated: Double = 1, captured: Double = 0.125,
+                    duration: Double = 0) throws -> CreatorProject {
+            let asset: [String: Any] = ["kind": "video", "role": "primary", "localIdentifier": id,
+                                        "capturedAt": captured, "duration": duration]
+            let data = try JSONSerialization.data(withJSONObject: [
+                "version": 1, "id": projectID.uuidString, "name": "Bangkok", "updatedAt": updated, "assets": [asset]
+            ] as [String: Any])
+            return try CreatorProject.decode(data, expected: projectID)
+        }
+
+        let full = String(repeating: "é", count: 256)
+        XCTAssertEqual(try decode(id: full).videoIDs, [full])
+        for invalid in ["", full + "a", "bokki-temp", "a:b", " a", "a b", "a\u{00A0}b", "a\n", "a\u{7F}b"] {
+            XCTAssertThrowsError(try decode(id: invalid))
+        }
+        for limit in [-253_402_300_800.0, 253_402_300_800.0] {
+            XCTAssertThrowsError(try decode(updated: limit))
+            XCTAssertThrowsError(try decode(captured: limit))
+            let inside = limit.sign == .minus ? limit + 0.5 : limit - 0.5
+            XCTAssertEqual(try decode(updated: inside, captured: inside).assets.first?.capturedAt, inside)
+        }
+        XCTAssertEqual(try decode(duration: 863_999.875).assets.first?.duration, 863_999.875)
+        XCTAssertThrowsError(try decode(duration: -0.001))
+        XCTAssertThrowsError(try decode(duration: 864_000))
+    }
+
+    func testCreatorProjectReadsOnlyNamedFolderAndPrefersUnambiguousProcessedVideo() throws {
+        let id = UUID()
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let folder = root.appendingPathComponent("BOKKI Creator", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let suite = "creator-test-" + id.uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let json = """
+        {"version":1,"id":"\(id)","name":"Bangkok","updatedAt":40,"assets":[
+          {"kind":"video","role":"original","capturedAt":3,"duration":3,"localIdentifier":"a"},
+          {"kind":"photo","role":"primary","capturedAt":2,"duration":0,"localIdentifier":"still"},
+          {"kind":"video","role":"processed","capturedAt":3,"duration":3,"localIdentifier":"b"},
+          {"kind":"video","role":"primary","capturedAt":1,"duration":5,"localIdentifier":"c"},
+          {"kind":"video","role":"primary","capturedAt":1,"duration":5,"localIdentifier":"c"},
+          {"kind":"video","role":"original","capturedAt":4,"duration":3,"localIdentifier":"d"},
+          {"kind":"video","role":"processed","capturedAt":4,"duration":3,"localIdentifier":"e"},
+          {"kind":"video","role":"primary","capturedAt":4,"duration":3,"localIdentifier":"f"}]}
+        """
+        let data = Data(json.utf8)
+        let file = folder.appendingPathComponent("\(id).bokkicreator")
+        try data.write(to: file)
+        try data.write(to: folder.appendingPathComponent("\(UUID()).bokkicreator"))
+        let result = try CreatorProject.load(root, defaults: defaults)
+        XCTAssertEqual(result.skipped, 1)
+        XCTAssertEqual(result.projects.map(\.id), [id])
+        let project = try XCTUnwrap(result.projects.first)
+        XCTAssertEqual(project.videoIDs, ["c","b","d","e","f"])
+        let original = PhotoLibraryVideo(id: "a", fileName: "a.mov", duration: 3)
+        XCTAssertEqual(project.preferredVideos(["a": original]), [original])
+        XCTAssertEqual(try CreatorProject.load(file, defaults: defaults).projects.first?.id, id)
+        let link = try XCTUnwrap(URL(string: "bokkiencoder://creator/\(id)"))
+        XCTAssertEqual(try CreatorProject.load(link, defaults: defaults).projects.first?.id, id)
+        let saved = try XCTUnwrap(defaults.data(forKey: CreatorProject.bookmarkKey))
+        let wrongFolder = root.appendingPathComponent("Other/BOKKI Creator", isDirectory: true)
+        try FileManager.default.createDirectory(at: wrongFolder, withIntermediateDirectories: true)
+        XCTAssertThrowsError(try CreatorProject.load(wrongFolder, requested: id, defaults: defaults))
+        XCTAssertEqual(defaults.data(forKey: CreatorProject.bookmarkKey), saved)
+        XCTAssertEqual(try CreatorProject.load(link, defaults: defaults).projects.first?.id, id)
+        XCTAssertEqual(try Data(contentsOf: file), data)
+        XCTAssertThrowsError(try CreatorProject.decode(data, expected: UUID()))
+        let conflicting = json.replacingOccurrences(of: #""localIdentifier":"b""#, with: #""localIdentifier":"a""#)
+        XCTAssertThrowsError(try CreatorProject.decode(Data(conflicting.utf8)))
+        XCTAssertThrowsError(try CreatorProject.decode(Data(json.replacingOccurrences(of: "Bangkok", with: String(repeating: "x", count: 101)).utf8)))
+        XCTAssertThrowsError(try CreatorProject.decode(Data(json.replacingOccurrences(of: "\"version\":1", with: "\"version\":2").utf8)))
+        XCTAssertFalse(CreatorProject.accepts(URL(string: "https://example.com/file.bokkicreator")!))
+        XCTAssertFalse(CreatorProject.accepts(URL(string: "bokkiencoder://creator/\(id)?file=other")!))
+    }
+
     func testExternalVideoOpenPolicyHandlesOnlySupportedFileURLs() {
         XCTAssertTrue(ExternalVideoOpenPolicy.canHandle(url: URL(fileURLWithPath: "/tmp/Movie.MP4")))
         XCTAssertTrue(ExternalVideoOpenPolicy.canHandle(url: URL(fileURLWithPath: "/tmp/Legacy.AVI")))
@@ -450,7 +586,13 @@ extension CodecRoutePlannerTests {
 
         ExternalVideoOpenInbox.enqueue(url, postsNotification: false)
 
-        XCTAssertEqual(ExternalVideoOpenInbox.drainPendingURLs(), [url])
+        let second = URL(fileURLWithPath: "/tmp/Chart.mov")
+        for item in [url, second, URL(string: "https://example.com/video.mov")!,
+                     URL(fileURLWithPath: "/tmp/folder.mov", isDirectory: true)] {
+            ExternalVideoOpenInbox.enqueue(item, postsNotification: false)
+        }
+        XCTAssertEqual(ExternalVideoOpenInbox.drainPendingURLs(whenReady: false), [])
+        XCTAssertEqual(ExternalVideoOpenInbox.drainPendingURLs(whenReady: true), [url, second])
         XCTAssertEqual(ExternalVideoOpenInbox.drainPendingURLs(), [])
     }
 

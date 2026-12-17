@@ -205,8 +205,11 @@ final class EncodingPropertyTests: XCTestCase {
         XCTAssertTrue(hw.contains("guard reader.startReading() else {\n            // The writer has already created the output file; remove it with the writer.\n            writer.abandonUnfinishedOutput()"))
         XCTAssertTrue(hw.contains("!reader.startReading() {\n            writer.abandonUnfinishedOutput()"))
         let trim = try sourceText("TaptionEncoder/Core/Encoding/SourceTrim.swift")
-        XCTAssertTrue(trim.contains("if Task.isCancelled {\n            // The caller removes the file; stop the reader and writer first so the writer is not left running.\n            reader.cancelReading()\n            writer.abandonUnfinishedOutput()\n        }\n        try Task.checkCancellation()"))
-        XCTAssertTrue(trim.contains("reader.cancelReading()\n            writer.abandonUnfinishedOutput()\n            throw TaptionVideoCoreError.exportFailed(\"The kept parts could not be joined"))
+        XCTAssertTrue(trim.contains("try await LosslessCopy.finishTransfer("))
+        XCTAssertTrue(trim.contains("defer { try? FileManager.default.removeItem(at: staging) }"))
+        let transfer = try sourceText("../bokki-encoder-kit/Sources/BokkiEncoderCore/LosslessCopy.swift")
+        XCTAssertTrue(transfer.contains("if reader.status == .reading { reader.cancelReading() }"))
+        XCTAssertTrue(transfer.contains("if writer.status == .writing { writer.cancelWriting() }"))
     }
 
     // MARK: Frame timing

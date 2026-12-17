@@ -135,7 +135,7 @@ final class HomeViewModel: ObservableObject {
     var folderBatch: FolderEncodingBatch?
     var currentReview: PreparedEncodingReview?
     var standaloneSelectedQueueIDs: Set<String> = []
-    var pendingSaveQueue: [PendingSaveJob] = []
+    @Published var pendingSaveQueue: [PendingSaveJob] = []
     var lastBatchFileCards: [EncodingFileCardSnapshot] = [] {
         didSet {
             if lastBatchFileCards.isEmpty { removeSavedMergedInput() }
@@ -752,6 +752,13 @@ final class HomeViewModel: ObservableObject {
             ]
         )
         return true
+    }
+
+    var canAcceptExternalVideo: Bool {
+        switch state {
+        case .pendingSave, .waitingForReward: return false
+        default: return state.canSelectSource && pendingSaveQueue.isEmpty
+        }
     }
 
     func canStartNewSourceFlow() -> Bool {

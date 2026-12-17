@@ -409,6 +409,7 @@ extension HomeViewModel {
     func removeSavedMergedInput() {
         guard isMergedInputSaved, let mergedSource else { return }
         try? FileManager.default.removeItem(at: mergedSource.mergedURL)
+        VideoMerger.removeEmptyRunDirectory(for: mergedSource.mergedURL)
         self.mergedSource = nil
         mergedInputSaveJobID = nil
         isMergedInputSaved = false

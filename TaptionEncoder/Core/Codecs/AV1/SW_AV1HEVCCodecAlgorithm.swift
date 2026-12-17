@@ -1,3 +1,4 @@
+import BokkiEncoderCore
 import AudioToolbox
 import CLibVLC
 @preconcurrency import AVFoundation
@@ -244,7 +245,7 @@ enum SW_AV1HEVCWriterColorProperties {
             return AVVideoYCbCrMatrix_ITU_R_709_2
         case .bt2020NonConstantLuminance:
             return AVVideoYCbCrMatrix_ITU_R_2020
-        case .smpte240M:
+        case .bt601, .smpte240M:
             return AVVideoYCbCrMatrix_ITU_R_601_4
         case .identity, .unknown:
             return nil
@@ -765,17 +766,20 @@ extension SW_AV1HEVCTranscoder {
             outputURL: configuration.outputURL,
             fileType: configuration.outputFileType
         )
-        let videoInput = AVAssetWriterInput(
-            mediaType: .video,
-            outputSettings: writerVideoOutputSettings(
+        if writer.outputFileType == .mov {
+            writer.metadata = await EncoderMovieMetadata.handoff(from: sourceURL)
+        }
+        let videoInput = VideoEncoding.offlineInput(
+            settings: writerVideoOutputSettings(
                 targetSize: configuration.targetSize,
                 targetBitrate: configuration.targetBitrate,
                 frameDuration: configuration.frameDuration,
                 optimizationProfile: configuration.optimizationProfile,
                 color: configuration.color
-            )
+            ),
+            transform: .identity,
+            timescale: configuration.frameDuration.timescale
         )
-        videoInput.expectsMediaDataInRealTime = false
         if configuration.optimizationProfile == .performance {
             videoInput.performsMultiPassEncodingIfSupported = false
         }
@@ -1498,9 +1502,9 @@ extension SW_AV1HEVCTranscoder {
     ) -> [String: Any] {
         let width = Int(max(targetSize.width.rounded(), 2))
         let height = Int(max(targetSize.height.rounded(), 2))
-        var compressionProperties: [String: Any] = [
-            AVVideoAverageBitRateKey: targetBitrate
-        ]
+        var compressionProperties = VideoEncoding.compression(
+            codec: .hevc, tenBit: false, bitrate: targetBitrate, includeProfile: false
+        )
         if optimizationProfile == .performance {
             let fps = frameDuration.seconds > 0 ? Int((1.0 / frameDuration.seconds).rounded()) : 30
             compressionProperties[AVVideoExpectedSourceFrameRateKey] = min(max(fps, 1), 240)

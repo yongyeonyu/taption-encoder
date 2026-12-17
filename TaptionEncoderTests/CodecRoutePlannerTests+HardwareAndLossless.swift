@@ -18,6 +18,24 @@ import XCTest
 extension CodecRoutePlannerTests {
     // MARK: - Lossless copy
 
+    func testWriterReadinessBoundsEachStalledSample() {
+        let deadline = DispatchTime.now() + .seconds(120)
+        XCTAssertNil(WriterReadiness.failure(stopped: nil, deadline: deadline, now: deadline - .seconds(1)))
+        XCTAssertNotNil(WriterReadiness.failure(stopped: nil, deadline: deadline, now: deadline))
+        let failure = NSError(domain: "test", code: 42)
+        XCTAssertEqual(WriterReadiness.failure(stopped: failure, deadline: deadline, now: deadline) as NSError?, failure)
+    }
+
+    func testSharedFrameRateMatchingKeepsNTSCSeparate() {
+        for rate in [24.0, 30.0, 60.0] {
+            let ntsc = rate / 1.001
+            XCTAssertFalse(SW_FrameTiming.ratesMatch(rate, ntsc))
+            XCTAssertTrue(SW_FrameTiming.ratesMatch(ntsc, (ntsc * 1000).rounded() / 1000))
+        }
+        XCTAssertFalse(SW_FrameTiming.ratesMatch(0, 0))
+        XCTAssertFalse(SW_FrameTiming.ratesMatch(.nan, 30))
+    }
+
     func testLosslessCopyIsUsedOnlyWhenThePlanChangesNothingAndAsksForNoSmallerFile() {
         let hevcSource = makeAsset(
             sourceCodec: .hevc,
@@ -46,6 +64,15 @@ extension CodecRoutePlannerTests {
                 plan: plan(targetBitrate: 12_000_000, resizeTo: nil, source: hevcSource)
             )
         )
+        var edited = plan(targetBitrate: 12_000_000, resizeTo: nil, source: hevcSource)
+        edited.sourceKeptRanges = [TaptionTimeRange(start: 1, duration: 2)]
+        XCTAssertFalse(TaptionLosslessCopyPlanner.isEligible(plan: edited))
+        edited.sourceKeptRanges = []
+        edited.outputPolicy.advancedOptions.frameRate = TaptionRationalFrameRate(numerator: 30_000, denominator: 1_001)
+        XCTAssertFalse(TaptionLosslessCopyPlanner.isEligible(plan: edited), "29.97 is not 30 fps")
+        edited.outputPolicy.advancedOptions.frameRate = nil
+        edited.outputPolicy.advancedOptions.resizeTo = TaptionPixelSize(width: 1919, height: 1080)
+        XCTAssertFalse(TaptionLosslessCopyPlanner.isEligible(plan: edited))
         // Asking for a smaller file is the whole point of an encoder: a copy cannot deliver it.
         XCTAssertFalse(
             TaptionLosslessCopyPlanner.isEligible(
@@ -556,8 +583,11 @@ extension CodecRoutePlannerTests {
         fill: EvidenceFill,
         to url: URL,
         withPCMAudio: Bool = false,
+        audioDelay: Double = 0,
         frameDuration: CMTime = CMTime(value: 1, timescale: 30),
-        transform: CGAffineTransform = .identity
+        transform: CGAffineTransform = .identity,
+        colorProperties: [String: String]? = nil,
+        metadata: [AVMetadataItem] = []
     ) async throws {
         try? FileManager.default.removeItem(at: url)
         let width = Int(size.width)
@@ -569,14 +599,14 @@ extension CodecRoutePlannerTests {
         default: fileType = .mp4
         }
         let writer = try AVAssetWriter(outputURL: url, fileType: fileType)
-        let input = AVAssetWriterInput(
-            mediaType: .video,
-            outputSettings: [
-                AVVideoCodecKey: AVVideoCodecType.h264,
-                AVVideoWidthKey: width,
-                AVVideoHeightKey: height
-            ]
-        )
+        writer.metadata = metadata
+        var settings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height
+        ]
+        if let colorProperties { settings[AVVideoColorPropertiesKey] = colorProperties }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         input.expectsMediaDataInRealTime = false
         input.transform = transform
         input.mediaTimeScale = max(frameDuration.timescale, 600)
@@ -633,11 +663,14 @@ extension CodecRoutePlannerTests {
         }
         writer.startSession(atSourceTime: .zero)
 
+        // The muxer can back-pressure either track while it waits for the other.
+        async let audio: Void = appendPCMToneAudio(
+            to: audioInput, seconds: seconds - audioDelay, sampleRate: 44_100,
+            writer: writer, delay: audioDelay
+        )
         let frameCount = max(1, Int((seconds / frameDuration.seconds).rounded()))
         for index in 0..<frameCount {
-            while !input.isReadyForMoreMediaData {
-                try await Task.sleep(nanoseconds: 5_000_000)
-            }
+            try await waitForFixtureInput(input, writer: writer)
             guard let pool = adaptor.pixelBufferPool else {
                 throw NSError(
                     domain: "TaptionEncoderTests",
@@ -690,16 +723,8 @@ extension CodecRoutePlannerTests {
             }
         }
 
-        if let audioInput {
-            try await appendPCMToneAudio(
-                to: audioInput,
-                seconds: seconds,
-                sampleRate: 44_100,
-                writer: writer
-            )
-        }
-
         input.markAsFinished()
+        try await audio
         await writer.finishWriting()
         guard writer.status == .completed else {
             throw writer.error ?? NSError(
@@ -924,12 +949,27 @@ extension CodecRoutePlannerTests {
     }
 
     /// Writes a mono 16-bit PCM tone, so the fixture carries real audio the encoder has to deal with.
-    internal func appendPCMToneAudio(
-        to input: AVAssetWriterInput,
+    private func waitForFixtureInput(_ input: AVAssetWriterInput, writer: AVAssetWriter) async throws {
+        let deadline = ContinuousClock.now + .seconds(15)
+        while !input.isReadyForMoreMediaData {
+            guard writer.status == .writing, ContinuousClock.now < deadline else {
+                throw writer.error ?? NSError(
+                    domain: "TaptionEncoderTests", code: -9,
+                    userInfo: [NSLocalizedDescriptionKey: "Fixture writer stalled on \(input.mediaType.rawValue)."]
+                )
+            }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+    }
+
+    private func appendPCMToneAudio(
+        to input: AVAssetWriterInput?,
         seconds: Double,
         sampleRate: Double,
-        writer: AVAssetWriter
+        writer: AVAssetWriter,
+        delay: Double = 0
     ) async throws {
+        guard let input else { return }
         var streamDescription = AudioStreamBasicDescription(
             mSampleRate: sampleRate,
             mFormatID: kAudioFormatLinearPCM,
@@ -965,16 +1005,7 @@ extension CodecRoutePlannerTests {
         let chunkFrames = 1_024
         var written = 0
         while written < totalFrames {
-            while !input.isReadyForMoreMediaData {
-                try await Task.sleep(nanoseconds: 5_000_000)
-                if writer.status == .failed || writer.status == .cancelled {
-                    throw writer.error ?? NSError(
-                        domain: "TaptionEncoderTests",
-                        code: -9,
-                        userInfo: [NSLocalizedDescriptionKey: "The fixture writer stopped during audio."]
-                    )
-                }
-            }
+            try await waitForFixtureInput(input, writer: writer)
             let frames = min(chunkFrames, totalFrames - written)
             let byteCount = frames * MemoryLayout<Int16>.size
             var samples = [Int16](repeating: 0, count: frames)
@@ -1019,7 +1050,8 @@ extension CodecRoutePlannerTests {
 
             var timing = CMSampleTimingInfo(
                 duration: CMTime(value: 1, timescale: timescale),
-                presentationTimeStamp: CMTime(value: CMTimeValue(written), timescale: timescale),
+                presentationTimeStamp: CMTime(value: CMTimeValue(written), timescale: timescale)
+                    + CMTime(seconds: delay, preferredTimescale: timescale),
                 decodeTimeStamp: .invalid
             )
             var sampleBuffer: CMSampleBuffer?

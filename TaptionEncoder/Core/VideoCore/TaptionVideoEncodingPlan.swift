@@ -190,6 +190,113 @@ enum TaptionEncodingOptimizationProfile: String, Codable, Equatable, CaseIterabl
     }
 }
 
+enum TaptionOutputResolutionPreset: String, Codable, Equatable, CaseIterable {
+    case source
+    case uhd4k
+    case qhd1440
+    case fullHD
+    case hd720
+    case sd480
+    case phone18Pro, phone18Max, padPro11
+
+    static let devices: [Self] = [.phone18Pro, .phone18Max, .padPro11]
+
+    var quickTitle: String {
+        guard let size = referenceSize, Self.devices.contains(self) else { return menuTitle }
+        return "\(menuTitle) · \(size.width)×\(size.height)"
+    }
+
+    var menuTitle: String {
+        switch self {
+        case .source:
+            return String(localized: "Source")
+        case .phone18Pro: return "iPhone 18 Pro"
+        case .phone18Max: return "iPhone 18 Pro Max"
+        case .padPro11: return "iPad Pro 11″"
+        case .uhd4k:
+            return "4K"
+        case .qhd1440:
+            return "1440p"
+        case .fullHD:
+            return "1080p"
+        case .hd720:
+            return "720p"
+        case .sd480:
+            return "480p"
+        }
+    }
+
+    var referenceSize: TaptionPixelSize? {
+        switch self {
+        case .source:
+            return nil
+        case .phone18Pro: return TaptionPixelSize(width: 2622, height: 1206)
+        case .phone18Max: return TaptionPixelSize(width: 2868, height: 1320)
+        case .padPro11: return TaptionPixelSize(width: 2420, height: 1668)
+        case .uhd4k:
+            return TaptionPixelSize(width: 3840, height: 2160)
+        case .qhd1440:
+            return TaptionPixelSize(width: 2560, height: 1440)
+        case .fullHD:
+            return TaptionPixelSize(width: 1920, height: 1080)
+        case .hd720:
+            return TaptionPixelSize(width: 1280, height: 720)
+        case .sd480:
+            return TaptionPixelSize(width: 854, height: 480)
+        }
+    }
+
+    func alignedReferenceSize(for sourceSize: TaptionPixelSize) -> TaptionPixelSize? {
+        guard let referenceSize else {
+            return nil
+        }
+        guard (sourceSize.height > sourceSize.width) != (referenceSize.height > referenceSize.width) else {
+            return referenceSize
+        }
+        return TaptionPixelSize(width: referenceSize.height, height: referenceSize.width)
+    }
+
+    /// The exact frame this preset produces, turned to match the source's orientation.
+    ///
+    /// A preset is a *standard* frame (1920×1080, 3840×2160 ...). Fitting the source's shape inside that frame
+    /// produced sizes nobody asked for (a 4:3 source became 1440×1080), which then failed the output check
+    /// because the file was no longer the size the preset promised.
+    func standardSize(for sourceSize: TaptionPixelSize?) -> TaptionPixelSize? {
+        guard let referenceSize else {
+            return nil
+        }
+        guard let sourceSize,
+              sourceSize.width > 0,
+              sourceSize.height > 0 else {
+            return referenceSize
+        }
+        return alignedReferenceSize(for: sourceSize) ?? referenceSize
+    }
+
+    /// True when the preset's frame has a different shape than the source, so a fit/fill/stretch choice is needed.
+    func needsScaleModeChoice(for sourceSize: TaptionPixelSize?) -> Bool {
+        guard let sourceSize,
+              sourceSize.width > 0,
+              sourceSize.height > 0,
+              let targetSize = standardSize(for: sourceSize) else {
+            return false
+        }
+        // Compare shapes with a little tolerance so 1918×1080 or 1080×1918 are not treated as different shapes.
+        let sourceRatio = Double(sourceSize.width) / Double(sourceSize.height)
+        let targetRatio = Double(targetSize.width) / Double(targetSize.height)
+        return abs(sourceRatio - targetRatio) > 0.01
+    }
+
+    /// True when the preset enlarges the picture instead of shrinking it.
+    func upscales(sourceSize: TaptionPixelSize?) -> Bool {
+        guard let sourceSize,
+              let targetSize = standardSize(for: sourceSize) else {
+            return false
+        }
+        return targetSize.width * targetSize.height > sourceSize.width * sourceSize.height
+    }
+}
+
 /// How a picture that does not have the output frame's shape is placed in that frame.
 ///
 /// A standard preset (1080p, 720p, 4K ...) is a fixed frame, so a source with a different shape has to be

@@ -569,6 +569,7 @@ enum TaptionColorTransfer: String, Codable, Equatable, CaseIterable {
 }
 
 enum TaptionColorMatrix: String, Codable, Equatable, CaseIterable {
+    case bt601
     case bt709
     case bt2020NonConstantLuminance
     case smpte240M

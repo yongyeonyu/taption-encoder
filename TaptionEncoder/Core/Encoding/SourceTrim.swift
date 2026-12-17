@@ -1,5 +1,6 @@
 @preconcurrency import AVFoundation
 import Foundation
+import BokkiEncoderCore
 
 /// The part of a source the person kept with the trim handles. Times are seconds on the source's own timeline.
 ///
@@ -231,6 +232,16 @@ protocol TaptionSourceTrimExporting: Sendable {
     ) async throws
 }
 
+enum ClipTiming {
+    /// Clip to the picture timeline while retaining a delayed first audio packet.
+    static func audioPlacement(audio: CMTimeRange, video: CMTimeRange, cursor: CMTime)
+        -> (range: CMTimeRange, start: CMTime)? {
+        let overlap = audio.intersection(video)
+        guard overlap.isValid, !overlap.isEmpty else { return nil }
+        return (overlap, cursor + (overlap.start - video.start))
+    }
+}
+
 struct AVFoundationSourceTrimExporter: TaptionSourceTrimExporting {
     /// Fine enough to land between frames at any common rate, 29.97 and 59.94 included.
     private static let timescale: CMTimeScale = 90_000
@@ -243,6 +254,8 @@ struct AVFoundationSourceTrimExporter: TaptionSourceTrimExporting {
         to outputURL: URL,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws {
+        try MediaFileIdentity.validateEncodingOutput(source: sourceURL, temporary: outputURL)
+        try Task.checkCancellation()
         guard !ranges.isEmpty else {
             throw TaptionVideoCoreError.exportFailed("There is nothing to cut out.")
         }
@@ -250,23 +263,15 @@ struct AVFoundationSourceTrimExporter: TaptionSourceTrimExporting {
             at: outputURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        try? FileManager.default.removeItem(at: outputURL)
-        do {
-            if ranges.count == 1 {
-                try await exportSingleRange(from: sourceURL, range: ranges[0], to: outputURL, progress: progress)
-            } else {
-                try await exportJoinedRanges(from: sourceURL, ranges: ranges, to: outputURL, progress: progress)
-            }
-        } catch is CancellationError {
-            try? FileManager.default.removeItem(at: outputURL)
-            throw CancellationError()
-        } catch {
-            try? FileManager.default.removeItem(at: outputURL)
-            throw error
+        let staging = outputURL.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".mov")
+        defer { try? FileManager.default.removeItem(at: staging) }
+        if ranges.count == 1 {
+            try await exportSingleRange(from: sourceURL, range: ranges[0], to: staging, progress: progress)
+        } else {
+            try await exportJoinedRanges(from: sourceURL, ranges: ranges, to: staging, progress: progress)
         }
-        guard FileManager.default.fileExists(atPath: outputURL.path) else {
-            throw TaptionVideoCoreError.exportFailed("The kept parts could not be cut out.")
-        }
+        try Task.checkCancellation()
+        try FileManager.default.moveItem(at: staging, to: outputURL)
         progress(1)
     }
 
@@ -286,6 +291,7 @@ struct AVFoundationSourceTrimExporter: TaptionSourceTrimExporting {
         guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough) else {
             throw TaptionVideoCoreError.exportFailed("This video can't be trimmed: its format can't be copied.")
         }
+        session.metadata = try await asset.load(.metadata)
         session.timeRange = CMTimeRange(start: cmTime(range.start), duration: cmTime(range.duration))
         session.shouldOptimizeForNetworkUse = false
 
@@ -325,6 +331,7 @@ struct AVFoundationSourceTrimExporter: TaptionSourceTrimExporting {
             )
         }
         let sourceAudio = audioTracks.first
+        let audioRange = try await sourceAudio?.load(.timeRange)
 
         let composition = AVMutableComposition()
         guard let video = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
@@ -335,13 +342,22 @@ struct AVFoundationSourceTrimExporter: TaptionSourceTrimExporting {
             ? nil
             : composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
 
+        if sourceAudio != nil && audio == nil {
+            throw TaptionVideoCoreError.exportFailed("The audio track could not be created.")
+        }
+
         var cursor = CMTime.zero
         var seams: [CMTime] = []
         for (index, range) in ranges.enumerated() {
             let sourceRange = CMTimeRange(start: cmTime(range.start), duration: cmTime(range.duration))
             try video.insertTimeRange(sourceRange, of: sourceVideo, at: cursor)
-            if let audio, let sourceAudio {
-                try audio.insertTimeRange(sourceRange, of: sourceAudio, at: cursor)
+            if let audio, let sourceAudio, let audioRange,
+               let placement = ClipTiming.audioPlacement(audio: audioRange, video: sourceRange, cursor: cursor) {
+                let end = audio.timeRange.end
+                if end < placement.start {
+                    audio.insertEmptyTimeRange(CMTimeRange(start: end, end: placement.start))
+                }
+                try audio.insertTimeRange(placement.range, of: sourceAudio, at: placement.start)
             }
             if index > 0 { seams.append(cursor) }
             cursor = cursor + sourceRange.duration
@@ -364,18 +380,29 @@ struct AVFoundationSourceTrimExporter: TaptionSourceTrimExporting {
         let reader = try AVAssetReader(asset: composition)
         let videoOutput = AVAssetReaderTrackOutput(track: video, outputSettings: nil)
         videoOutput.alwaysCopiesSampleData = false
+        guard reader.canAdd(videoOutput) else {
+            throw TaptionVideoCoreError.exportFailed("The video reader could not be configured.")
+        }
         reader.add(videoOutput)
 
         var audioOutput: AVAssetReaderAudioMixOutput?
         var audioInput: AVAssetWriterInput?
         let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mov)
+        // Several cuts of the same take still describe the same camera and pixels.
+        writer.metadata = try await asset.load(.metadata)
+        writer.movieTimeScale = Self.timescale
         let videoFormats = try await sourceVideo.load(.formatDescriptions)
         let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: videoFormats.first)
+        let scale = try await sourceVideo.load(.naturalTimeScale)
+        if scale > 0 { videoInput.mediaTimeScale = scale }
         videoInput.transform = try await sourceVideo.load(.preferredTransform)
         videoInput.expectsMediaDataInRealTime = false
+        guard writer.canAdd(videoInput) else {
+            throw TaptionVideoCoreError.exportFailed("The video writer could not be configured.")
+        }
         writer.add(videoInput)
 
-        if let audio, let sourceAudio {
+        if let audio, let sourceAudio, !audio.timeRange.isEmpty {
             let (sampleRate, channels) = try await Self.audioFormat(of: sourceAudio)
             let output = AVAssetReaderAudioMixOutput(audioTracks: [audio], audioSettings: [
                 AVFormatIDKey: kAudioFormatLinearPCM,
@@ -387,6 +414,9 @@ struct AVFoundationSourceTrimExporter: TaptionSourceTrimExporting {
                 AVNumberOfChannelsKey: channels
             ])
             output.audioMix = audioMix
+            guard reader.canAdd(output) else {
+                throw TaptionVideoCoreError.exportFailed("The audio reader could not be configured.")
+            }
             reader.add(output)
             audioOutput = output
             let input = AVAssetWriterInput(mediaType: .audio, outputSettings: TaptionAACWriterSettings.outputSettings(
@@ -395,6 +425,9 @@ struct AVFoundationSourceTrimExporter: TaptionSourceTrimExporting {
                 requestedBitrate: channels == 1 ? 96_000 : 160_000
             ))
             input.expectsMediaDataInRealTime = false
+            guard writer.canAdd(input) else {
+                throw TaptionVideoCoreError.exportFailed("The audio writer could not be configured.")
+            }
             writer.add(input)
             audioInput = input
         }
@@ -408,39 +441,17 @@ struct AVFoundationSourceTrimExporter: TaptionSourceTrimExporting {
         }
         writer.startSession(atSourceTime: .zero)
 
-        let pump = SamplePump(reader: reader, writer: writer)
-        await withTaskCancellationHandler {
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask {
-                    await pump.run(output: videoOutput, input: videoInput, label: "video") { sample in
-                        progress(min(1, CMSampleBufferGetPresentationTimeStamp(sample).seconds / totalSeconds) * 0.99)
-                    }
-                }
-                if let audioOutput, let audioInput {
-                    group.addTask {
-                        await pump.run(output: audioOutput, input: audioInput, label: "audio") { _ in }
-                    }
-                }
+        var tracks: [(output: AVAssetReaderOutput, input: AVAssetWriterInput)] = [(videoOutput, videoInput)]
+        if let audioOutput, let audioInput { tracks.append((audioOutput, audioInput)) }
+        do {
+            try await LosslessCopy.finishTransfer(reader: reader, writer: writer, tracks: tracks) { seconds in
+                if seconds.isFinite { progress(min(1, max(0, seconds / totalSeconds)) * 0.99) }
             }
-        } onCancel: {
-            pump.cancel()
-        }
-        if Task.isCancelled {
-            // The caller removes the file; stop the reader and writer first so the writer is not left running.
-            reader.cancelReading()
-            writer.abandonUnfinishedOutput()
-        }
-        try Task.checkCancellation()
-        if reader.status == .failed || writer.status == .failed {
-            let reason = reader.error ?? writer.error
-            // A failed reader leaves the writer running; stop it before the caller removes the file.
-            reader.cancelReading()
-            writer.abandonUnfinishedOutput()
-            throw TaptionVideoCoreError.exportFailed("The kept parts could not be joined: \(reason?.localizedDescription ?? "unknown error")")
-        }
-        await writer.finishWriting()
-        guard writer.status == .completed else {
-            throw TaptionVideoCoreError.exportFailed("The joined copy could not be finished: \(writer.error?.localizedDescription ?? "unknown error")")
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            let reason = reader.error ?? writer.error ?? error
+            throw TaptionVideoCoreError.exportFailed("The kept parts could not be joined: \(reason.localizedDescription)")
         }
     }
 
@@ -453,51 +464,6 @@ struct AVFoundationSourceTrimExporter: TaptionSourceTrimExporting {
         let rate = stream.mSampleRate > 0 ? stream.mSampleRate : 44_100
         let channels = min(max(Int(stream.mChannelsPerFrame), 1), 2)
         return (rate, channels)
-    }
-}
-
-/// Moves samples from reader outputs to writer inputs, each on its own queue, and stops them all when cancelled.
-private final class SamplePump: @unchecked Sendable {
-    private let reader: AVAssetReader
-    private let writer: AVAssetWriter
-
-    init(reader: AVAssetReader, writer: AVAssetWriter) {
-        self.reader = reader
-        self.writer = writer
-    }
-
-    func run(
-        output: AVAssetReaderOutput,
-        input: AVAssetWriterInput,
-        label: String,
-        onSample: @escaping @Sendable (CMSampleBuffer) -> Void
-    ) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let queue = DispatchQueue(label: "taption.trim.join.\(label)")
-            nonisolated(unsafe) var finished = false
-            input.requestMediaDataWhenReady(on: queue) {
-                while input.isReadyForMoreMediaData, !finished {
-                    guard let sample = output.copyNextSampleBuffer() else {
-                        finished = true
-                        input.markAsFinished()
-                        continuation.resume()
-                        return
-                    }
-                    onSample(sample)
-                    if !input.append(sample) {
-                        finished = true
-                        input.markAsFinished()
-                        continuation.resume()
-                        return
-                    }
-                }
-            }
-        }
-    }
-
-    func cancel() {
-        reader.cancelReading()
-        writer.cancelWriting()
     }
 }
 

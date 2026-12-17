@@ -10,13 +10,20 @@ enum ExternalVideoOpenInbox {
     private static var pendingURLs: [URL] = []
 
     static func enqueue(_ url: URL, postsNotification: Bool = true) {
+        guard ExternalVideoOpenPolicy.canHandle(url: url) || CreatorProject.accepts(url),
+              !pendingURLs.contains(where: { $0.standardizedFileURL == url.standardizedFileURL }) else { return }
         pendingURLs.append(url)
         if postsNotification {
             NotificationCenter.default.post(name: .taptionExternalVideoOpenRequested, object: nil)
         }
     }
 
-    static func drainPendingURLs() -> [URL] {
+    static func discardCompetingProjects() {
+        pendingURLs.removeAll(where: CreatorProject.accepts)
+    }
+
+    static func drainPendingURLs(whenReady ready: Bool = true) -> [URL] {
+        guard ready else { return [] }
         let urls = pendingURLs
         pendingURLs.removeAll()
         return urls
@@ -60,12 +67,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         open url: URL,
         options: [UIApplication.OpenURLOptionsKey: Any] = [:]
     ) -> Bool {
-        let canHandleURL = ExternalVideoOpenPolicy.canHandle(url: url)
+        let canHandleURL = ExternalVideoOpenPolicy.canHandle(url: url) || CreatorProject.accepts(url)
         AppLogger.info(
             "Application received external URL",
             category: .fileImport,
             metadata: [
-                "name": url.lastPathComponent,
+                "name": CreatorProject.accepts(url) ? "BOKKI Creator" : url.lastPathComponent,
                 "handled": "\(canHandleURL)"
             ]
         )

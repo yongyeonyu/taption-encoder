@@ -12,6 +12,9 @@ enum AdAvailability {
     /// Debug builds launched with `--taption-no-ads` or `--taption-seed-queue` hide ad slots so
     /// paid-only and screenshot capture screens can be checked on a simulator.
     static func isAllowed(isiOSAppOnMac: Bool, arguments: [String]) -> Bool {
+        #if os(macOS)
+        return false
+        #else
         if isiOSAppOnMac { return false }
         #if DEBUG
         if arguments.contains("--taption-no-ads") || DebugQueueSeedLaunchOption.isPresent(in: arguments) {
@@ -19,6 +22,7 @@ enum AdAvailability {
         }
         #endif
         return true
+        #endif
     }
 }
 

@@ -5,6 +5,7 @@ struct PhotoLibraryVideo: Identifiable, Equatable, Sendable {
     let id: String
     let fileName: String
     let duration: TimeInterval
+    var allowsNetworkAccess = true
 }
 
 struct PhotoLibrarySelection: Sendable {
@@ -72,7 +73,7 @@ actor PhotoKitVideoLoader: PhotoVideoLoading {
             try PhotoImportStorage.ensureSpace(forBytes: bytes, at: destination.deletingLastPathComponent())
         }
         let options = PHAssetResourceRequestOptions()
-        options.isNetworkAccessAllowed = true
+        options.isNetworkAccessAllowed = video.allowsNetworkAccess
         do {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 PHAssetResourceManager.default().writeData(for: resource, toFile: destination, options: options) { error in

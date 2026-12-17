@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreGraphics
+import Darwin
 
 /// "Merge into One": joins several videos end to end into one temporary file, which then goes through the
 /// normal single-video convert. The output frame is the first clip's displayed size and frame rate; every
@@ -28,10 +29,17 @@ enum VideoMerger {
         }
     }
 
-    /// Where the merged file for a run goes. The folder is emptied before every merge, so at most one
-    /// merged file is ever kept.
+    /// Each run owns a separate subdirectory so an older export can still be saving.
     static var workingDirectory: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("MergedInputs", isDirectory: true)
+    }
+
+    /// Only remove a per-run directory, and only if it is still empty.
+    static func removeEmptyRunDirectory(for file: URL) {
+        let directory = file.deletingLastPathComponent()
+        guard UUID(uuidString: directory.lastPathComponent) != nil,
+              MediaFileIdentity.refersToSameFile(directory.deletingLastPathComponent(), workingDirectory) else { return }
+        _ = directory.withUnsafeFileSystemRepresentation { path in path.map { rmdir($0) } }
     }
 
     static func outputURL(firstClip: URL, directory: URL = workingDirectory) -> URL {
@@ -105,6 +113,9 @@ enum VideoMerger {
         progress: @escaping @Sendable (Double) -> Void
     ) async throws {
         guard urls.count > 1 else { throw MergeError.tooFewClips }
+        for url in urls {
+            try MediaFileIdentity.validateEncodingOutput(source: url, temporary: outputURL)
+        }
         let composition = AVMutableComposition()
         guard let videoTrack = composition.addMutableTrack(
             withMediaType: .video,
@@ -145,44 +156,36 @@ enum VideoMerger {
             }
             try videoTrack.insertTimeRange(videoRange, of: source, at: cursor)
 
-            if let audio = try? await asset.loadTracks(withMediaType: .audio).first,
-               let audioRange = try? await audio.load(.timeRange) {
+            let audioSources = try await asset.loadTracks(withMediaType: .audio)
+            guard audioSources.count <= 1 else { throw MergeError.audioUnmergeable(displayName(url)) }
+            if let audio = audioSources.first {
+                let range = try await audio.load(.timeRange)
+                guard let placement = ClipTiming.audioPlacement(audio: range, video: videoRange, cursor: cursor) else {
+                    throw MergeError.audioUnmergeable(displayName(url))
+                }
                 if audioTrack == nil {
                     audioTrack = composition.addMutableTrack(
-                        withMediaType: .audio,
-                        preferredTrackID: kCMPersistentTrackID_Invalid
+                        withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid
                     )
                 }
-                if let audioTrack {
-                    // A clip without sound before this one leaves a silent gap to keep the sound in sync.
-                    let audioEnd = audioTrack.timeRange.end
-                    if audioEnd < cursor {
-                        audioTrack.insertEmptyTimeRange(CMTimeRange(start: audioEnd, end: cursor))
-                    }
-                    // Never longer than the picture, or the next clip's sound would land inside this one.
-                    let clipped = CMTimeRange(
-                        start: audioRange.start,
-                        duration: CMTimeMinimum(audioRange.duration, videoRange.duration)
-                    )
-                    do {
-                        try audioTrack.insertTimeRange(clipped, of: audio, at: cursor)
-                    } catch {
-                        AppLogger.error(
-                            "Merge stopped because a clip's audio could not be inserted",
-                            category: .encoding,
-                            metadata: ["error": error.localizedDescription]
-                        )
-                        throw MergeError.audioUnmergeable(displayName(url))
-                    }
+                guard let audioTrack else { throw MergeError.audioUnmergeable(displayName(url)) }
+                let audioEnd = audioTrack.timeRange.end
+                if audioEnd < placement.start {
+                    audioTrack.insertEmptyTimeRange(CMTimeRange(start: audioEnd, end: placement.start))
+                }
+                do {
+                    try audioTrack.insertTimeRange(placement.range, of: audio, at: placement.start)
+                } catch {
+                    throw MergeError.audioUnmergeable(displayName(url))
                 }
             }
 
             if renderSize == nil {
                 color = ColorTags(formatDescriptions: (try? await source.load(.formatDescriptions)) ?? [])
                 renderSize = displaySize(naturalSize: naturalSize, preferredTransform: transform)
-                if frameRate > 0 {
-                    frameDuration = CMTime(seconds: 1.0 / Double(frameRate), preferredTimescale: 600_000)
-                }
+                frameDuration = HW_AppleHEVCCodecAlgorithm.sourceFrameDuration(
+                    nominalFrameRate: frameRate, minFrameDuration: try? await source.load(.minFrameDuration)
+                )
             }
             let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: videoTrack)
             layer.setTransform(
@@ -218,8 +221,10 @@ enum VideoMerger {
         ) else {
             throw MergeError.exportUnavailable
         }
+        // A single clip's look, lens correction or capture role cannot describe a montage.
+        session.metadata = []
         session.videoComposition = videoComposition
-        try? FileManager.default.removeItem(at: outputURL)
+        guard !FileManager.default.fileExists(atPath: outputURL.path) else { throw CocoaError(.fileWriteFileExists) }
         try FileManager.default.createDirectory(
             at: outputURL.deletingLastPathComponent(),
             withIntermediateDirectories: true

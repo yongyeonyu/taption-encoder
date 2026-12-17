@@ -553,6 +553,8 @@ enum SW_FFmpegCodecCommandPlanner {
             return "bt709"
         case .bt2020NonConstantLuminance:
             return "bt2020nc"
+        case .bt601:
+            return "smpte170m"
         case .smpte240M:
             return "smpte240m"
         case .identity:

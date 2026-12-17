@@ -24,13 +24,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "BOKKI Encoder uses Photos access so you can choose a video from an album and preview the previous and next videos in the same album."
+            "value": "BOKKI Encoder uses Photos access to preview videos in an album and open the videos in a BOKKI Creator project you choose."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "BOKKI Encoder는 앨범에서 영상을 고르고 같은 앨범의 이전/다음 영상을 미리 볼 수 있도록 사진 접근 권한을 사용합니다."
+            "value": "BOKKI Encoder는 앨범 영상을 미리 보거나 선택한 BOKKI Creator 프로젝트의 영상을 열기 위해 사진 접근 권한을 사용합니다."
           }
         }
       }

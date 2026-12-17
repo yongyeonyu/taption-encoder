@@ -1006,7 +1006,7 @@ extension CodecRoutePlannerTests {
         )
         XCTAssertTrue(homeViewText.contains("drainPendingExternalVideoOpens(source: \"delegate\")"))
         XCTAssertTrue(homeViewText.contains("drainPendingExternalVideoOpens(source: \"pending\")"))
-        XCTAssertTrue(homeViewText.contains("for url in ExternalVideoOpenInbox.drainPendingURLs()"))
+        XCTAssertTrue(homeViewText.contains("ExternalVideoOpenInbox.drainPendingURLs(whenReady: viewModel.canAcceptExternalVideo)"))
         XCTAssertTrue(homeViewText.contains("Duplicate external video URL ignored"))
         XCTAssertTrue(homeViewText.contains("Queue mini player cleared for new source"))
         XCTAssertLessThan(miniPlayerClearRange.lowerBound, suppressionRange.lowerBound)

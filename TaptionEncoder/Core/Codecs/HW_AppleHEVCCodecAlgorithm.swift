@@ -26,6 +26,18 @@ enum TaptionHEVCWriterPerformanceHints {
     }
 }
 
+enum EncoderMovieMetadata {
+    /// Software decoders can open files AVFoundation cannot inspect. Carry only the
+    /// three handoff tags on routes which previously wrote no movie metadata.
+    static func handoff(from url: URL) async -> [AVMetadataItem] {
+        guard let items = try? await AVURLAsset(url: url).load(.metadata) else { return [] }
+        let keys = [VideoEncoding.captureIdentifier, VideoEncoding.lookIdentifier, VideoEncoding.referenceIdentifier]
+        return await VideoEncoding.renderedCameraMetadata(items.filter { item in
+            item.identifier.map(keys.contains) ?? false
+        })
+    }
+}
+
 enum HW_AppleHEVCCodecAlgorithm {
     struct Selection {
         var mode: TaptionEncoderMode
@@ -180,6 +192,9 @@ enum HW_AppleHEVCCodecAlgorithm {
             )
             exportSession.outputURL = request.outputURL
             exportSession.outputFileType = outputFileType
+            if outputFileType == .mov {
+                exportSession.metadata = try await VideoEncoding.renderedCameraMetadata(asset.load(.metadata))
+            }
             exportSession.shouldOptimizeForNetworkUse = optimizationProfile != .performance
             exportSession.canPerformMultiplePassesOverSourceMediaData = false
             let resolvedTargetSize = try await resolvedTargetSize(
@@ -347,9 +362,7 @@ enum HW_AppleHEVCCodecAlgorithm {
         if let requestedFrameRate = outputPolicy.advancedOptions.frameRate?.value,
            requestedFrameRate.isFinite,
            requestedFrameRate > 0,
-           nominalFrameRate.isFinite,
-           nominalFrameRate > 0,
-           abs(requestedFrameRate - Double(nominalFrameRate)) > 0.1 {
+           !SW_FrameTiming.ratesMatch(requestedFrameRate, Double(nominalFrameRate)) {
             return nil
         }
         if let requestedRotation = outputPolicy.advancedOptions.rotationDegrees,
@@ -433,6 +446,9 @@ enum HW_AppleHEVCCodecAlgorithm {
             outputURL: request.outputURL,
             fileType: avFileType(for: outputPolicy.container, supportedFileTypes: [.mp4, .mov])
         )
+        if writer.outputFileType == .mov {
+            writer.metadata = await EncoderMovieMetadata.handoff(from: request.sourceURL)
+        }
         let frameRate = normalizedFrameRate(Double(nominalFrameRate))
         let targetBitrate = outputPolicy.advancedOptions.targetBitrate
             ?? max(2_000_000, Int(Double(width * height) * frameRate * 0.25))
@@ -440,30 +456,32 @@ enum HW_AppleHEVCCodecAlgorithm {
             1,
             Int((timeRange.duration.seconds * frameRate).rounded())
         )
-        var compressionProperties: [String: Any] = [
-            AVVideoAverageBitRateKey: targetBitrate,
-            AVVideoExpectedSourceFrameRateKey: Int(frameRate.rounded()),
-            AVVideoAllowFrameReorderingKey: false,
-            AVVideoMaxKeyFrameIntervalKey: Int(frameRate.rounded()),
-            AVVideoProfileLevelKey: EncoderProfile.profileLevel(codec: .hevc, tenBit: false)
-        ]
+        var compressionProperties = VideoEncoding.compression(
+            codec: .hevc, tenBit: false, bitrate: targetBitrate,
+            keyFrameInterval: Int(frameRate.rounded()), allowReordering: false
+        )
+        compressionProperties[AVVideoExpectedSourceFrameRateKey] = Int(frameRate.rounded())
         TaptionHEVCWriterPerformanceHints.apply(
             to: &compressionProperties,
             optimizationProfile: .performance,
             sourceFrameCount: sourceFrameCount
         )
-        let videoInput = AVAssetWriterInput(
-            mediaType: .video,
-            outputSettings: [
-                AVVideoCodecKey: AVVideoCodecType.hevc,
-                AVVideoWidthKey: width,
-                AVVideoHeightKey: height,
-                AVVideoCompressionPropertiesKey: compressionProperties
-            ]
+        var videoSettings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.hevc,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height,
+            AVVideoCompressionPropertiesKey: compressionProperties
+        ]
+        let sourceColor = TaptionVideoColorDescriptionProbe.colorDescription(from: formatDescriptions)
+        if sourceColor.matrix != .unknown, let properties = SW_AV1HEVCWriterColorProperties.make(for: sourceColor) {
+            videoSettings[AVVideoColorPropertiesKey] = properties
+        }
+        let videoInput = VideoEncoding.offlineInput(
+            settings: videoSettings,
+            transform: preferredTransform,
+            timescale: try await videoTrack.load(.naturalTimeScale)
         )
-        videoInput.expectsMediaDataInRealTime = false
         videoInput.performsMultiPassEncodingIfSupported = false
-        videoInput.transform = preferredTransform
         guard writer.canAdd(videoInput) else {
             throw TaptionVideoCoreError.exportFailed("Apple native fast-path HEVC writer input could not be added.")
         }
@@ -612,11 +630,13 @@ enum HW_AppleHEVCCodecAlgorithm {
     /// quality preset, so this path hands that number to the encoder instead of letting the preset guess.
     ///
     /// Returns `nil` when the source cannot use this path; the caller then falls back to the export session.
-    private static func transcodeWithSizedWriterIfEligible(
+    static func transcodeWithSizedWriterIfEligible(
         request: TaptionCodecTranscodeRequest,
         progress: @escaping (TaptionEncodingProgress) -> Void
     ) async throws -> TaptionCodecTranscodeOutput? {
-        guard requestsSizedWriterEncode(request) else {
+        let codec = request.options.outputPolicy.videoCodec
+        guard codec == request.route.outputCodec, codec == .hevc || codec == .h264,
+              requestsSizedWriterEncode(request) else {
             return nil
         }
 
@@ -657,7 +677,7 @@ enum HW_AppleHEVCCodecAlgorithm {
         // 8-bit SDR, so an HDR source sent through it would be tone-mapped without saying so. Those keep going to
         // the export session, which applies Apple's tone mapping deliberately.
         let writesHighBitDepth = sourceColor.isHDR || (sourceColor.bitDepth ?? 8) > 8
-        guard !writesHighBitDepth || composition == nil else {
+        guard !writesHighBitDepth || (codec == .hevc && composition == nil) else {
             return nil
         }
         // A request for a deeper picture than the source has cannot be honoured by re-encoding it — the precision
@@ -700,7 +720,7 @@ enum HW_AppleHEVCCodecAlgorithm {
 
         let startedAt = Date()
         let trace = TaptionEncodingPerformanceTrace(
-            name: "hw_sized_hevc_writer",
+            name: codec == .h264 ? "hw_sized_h264_writer" : "hw_sized_hevc_writer",
             category: .encoding,
             metadata: [
                 "source": request.sourceURL.lastPathComponent,
@@ -792,24 +812,23 @@ enum HW_AppleHEVCCodecAlgorithm {
             fileType: avFileType(for: outputPolicy.container, supportedFileTypes: [.mp4, .mov])
         )
         writer.shouldOptimizeForNetworkUse = (options.optimizationProfile ?? .balanced) != .performance
-        writer.metadata = try await asset.load(.metadata)
+        writer.metadata = try await VideoEncoding.renderedCameraMetadata(asset.load(.metadata))
 
         let targetBitrate = options.targetBitrate
             ?? max(2_000_000, Int(Double(width * height) * frameRate * 0.25))
         let sourceFrameCount = max(1, Int((timeRange.duration.seconds * frameRate).rounded()))
-        var compressionProperties: [String: Any] = [
-            AVVideoAverageBitRateKey: targetBitrate,
-            AVVideoExpectedSourceFrameRateKey: Int(frameRate.rounded()),
-            AVVideoMaxKeyFrameIntervalKey: Int(frameRate.rounded()),
-            AVVideoProfileLevelKey: EncoderProfile.profileLevel(codec: .hevc, tenBit: writesHighBitDepth)
-        ]
+        var compressionProperties = VideoEncoding.compression(
+            codec: codec == .h264 ? .h264 : .hevc, tenBit: writesHighBitDepth, bitrate: targetBitrate,
+            keyFrameInterval: Int(frameRate.rounded())
+        )
+        compressionProperties[AVVideoExpectedSourceFrameRateKey] = Int(frameRate.rounded())
         TaptionHEVCWriterPerformanceHints.apply(
             to: &compressionProperties,
             optimizationProfile: options.optimizationProfile ?? .balanced,
             sourceFrameCount: sourceFrameCount
         )
         var videoOutputSettings: [String: Any] = [
-            AVVideoCodecKey: AVVideoCodecType.hevc,
+            AVVideoCodecKey: codec == .h264 ? AVVideoCodecType.h264 : AVVideoCodecType.hevc,
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
             AVVideoCompressionPropertiesKey: compressionProperties
@@ -817,26 +836,19 @@ enum HW_AppleHEVCCodecAlgorithm {
         // Without these the encoder would tag the output BT.709 and a player would read HDR values as SDR, which
         // looks washed out rather than broken. The tags come from the source, not from the request, because the
         // pixels going in are the source's own.
-        if writesHighBitDepth,
+        if writesHighBitDepth || sourceColor.matrix != .unknown,
            let colorProperties = SW_AV1HEVCWriterColorProperties.make(for: sourceColor) {
             videoOutputSettings[AVVideoColorPropertiesKey] = colorProperties
         }
-        let videoInput = AVAssetWriterInput(
-            mediaType: .video,
-            outputSettings: videoOutputSettings
+        // A composition already rotates the picture and supplies its own frame clock.
+        let videoInput = VideoEncoding.offlineInput(
+            settings: videoOutputSettings,
+            transform: composition == nil ? preferredTransform : .identity,
+            timescale: composition?.frameDuration.timescale ?? sourceTimeScale
         )
-        videoInput.expectsMediaDataInRealTime = false
         videoInput.performsMultiPassEncodingIfSupported = false
-        // A composition has already rotated and scaled the picture, so the writer must not transform it again.
-        videoInput.transform = composition == nil ? preferredTransform : .identity
-        // The default 1/600 s track clock cannot hold 1001/30000, so 29.97 fps frames alternated between 1/30 and
-        // 1/28.6 s. Use the composition's frame clock, or the source track's own.
-        let mediaTimeScale = composition?.frameDuration.timescale ?? sourceTimeScale
-        if mediaTimeScale > 0 {
-            videoInput.mediaTimeScale = mediaTimeScale
-        }
         guard writer.canAdd(videoInput) else {
-            throw TaptionVideoCoreError.exportFailed("Sized-encode HEVC writer input could not be added.")
+            throw TaptionVideoCoreError.exportFailed("Sized-encode video writer input could not be added.")
         }
         writer.add(videoInput)
 
@@ -950,7 +962,7 @@ enum HW_AppleHEVCCodecAlgorithm {
                 route: request.route,
                 usedMode: .hardware,
                 usedBackend: .appleVideoToolbox,
-                outputVideoCodec: .hevc,
+                outputVideoCodec: codec,
                 outputAudioTrackCount: audioInput == nil ? 0 : 1
             )
         } catch {
@@ -1357,10 +1369,9 @@ enum HW_AppleHEVCCodecAlgorithm {
         targetBitrate: Int,
         optimizationProfile: TaptionEncodingOptimizationProfile
     ) -> [String: Any] {
-        var compressionProperties: [String: Any] = [
-            AVVideoAverageBitRateKey: targetBitrate,
-            AVVideoProfileLevelKey: EncoderProfile.profileLevel(codec: .hevc, tenBit: false)
-        ]
+        var compressionProperties = VideoEncoding.compression(
+            codec: .hevc, tenBit: false, bitrate: targetBitrate
+        )
         TaptionHEVCWriterPerformanceHints.apply(
             to: &compressionProperties,
             optimizationProfile: optimizationProfile
@@ -1581,9 +1592,7 @@ enum HW_AppleHEVCCodecAlgorithm {
         let frameRateShouldChange = targetFrameRateValue.map { target in
             target.isFinite
                 && target > 0
-                && nominalFrameRate.isFinite
-                && nominalFrameRate > 0
-                && abs(Double(nominalFrameRate) - target) > 0.1
+                && !SW_FrameTiming.ratesMatch(Double(nominalFrameRate), target)
         } ?? false
         let sizeShouldChange = !sizesAreEquivalent(displayedSize, renderSize)
 
@@ -1638,6 +1647,14 @@ enum HW_AppleHEVCCodecAlgorithm {
         instruction.layerInstructions = [layerInstruction]
 
         let composition = AVMutableVideoComposition()
+        // CAM SDR may carry 709 primaries and transfer with a 601 matrix.
+        let descriptions = try await videoTrack.load(.formatDescriptions)
+        let color = TaptionVideoColorDescriptionProbe.colorDescription(from: descriptions)
+        if color.matrix != .unknown, let tags = SW_AV1HEVCWriterColorProperties.make(for: color) {
+            composition.colorPrimaries = tags[AVVideoColorPrimariesKey]
+            composition.colorTransferFunction = tags[AVVideoTransferFunctionKey]
+            composition.colorYCbCrMatrix = tags[AVVideoYCbCrMatrixKey]
+        }
         composition.renderSize = renderSize
         composition.frameDuration = targetFrameRateValue.map { frameDuration(for: $0) }
             ?? sourceFrameDuration(nominalFrameRate: nominalFrameRate, minFrameDuration: minFrameDuration)

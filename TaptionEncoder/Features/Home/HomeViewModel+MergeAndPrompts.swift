@@ -62,9 +62,9 @@ extension HomeViewModel {
         )
         dismissPreview()
         invalidateEncodingStart()
-        let names = Dictionary(uniqueKeysWithValues: urls.map { ($0, $0.lastPathComponent) })
+        let names = Dictionary(urls.map { ($0, $0.lastPathComponent) }, uniquingKeysWith: { first, _ in first })
         let directory = VideoMerger.workingDirectory
-        try? FileManager.default.removeItem(at: directory)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
         let outputURL = VideoMerger.outputURL(firstClip: URL(fileURLWithPath: names[first] ?? first.lastPathComponent),
                                               directory: directory)
         let startedAt = Date()
@@ -111,6 +111,7 @@ extension HomeViewModel {
     func finishMerge(outputURL: URL, outputFolderURL: URL, count: Int) {
         guard case .encoding(let current) = state, current.backendLabel == "Merge" else {
             try? FileManager.default.removeItem(at: outputURL)
+            VideoMerger.removeEmptyRunDirectory(for: outputURL)
             return
         }
         AppLogger.info("Multi-file merge finished", category: .encoding, metadata: ["count": "\(count)"])
@@ -124,6 +125,7 @@ extension HomeViewModel {
 
     func handleMergeFailure(_ error: Error, outputURL: URL) {
         try? FileManager.default.removeItem(at: outputURL)
+        VideoMerger.removeEmptyRunDirectory(for: outputURL)
         if error is CancellationError || state == .cancelling {
             AppLogger.info("Multi-file merge cancelled", category: .encoding)
             activeTask = nil

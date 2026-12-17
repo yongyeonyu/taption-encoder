@@ -1,6 +1,279 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Quick Settings": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "빠른 설정"}}}},
+    "Finish or clear the current queue before opening a Creator project.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish or clear the current queue before opening a Creator project."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creator 프로젝트를 열려면 현재 대기열의 작업을 마치거나 대기열을 비워 주세요."
+          }
+        }
+      }
+    },
+    "Choose one BOKKI Creator project at a time, separately from videos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose one BOKKI Creator project at a time, separately from videos."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "영상과 별도로 BOKKI Creator 프로젝트 한 개를 선택해 주세요."
+          }
+        }
+      }
+    },
+    "Connect BOKKI Creator folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect BOKKI Creator folder"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BOKKI Creator 폴더 연결"
+          }
+        }
+      }
+    },
+    "Unavailable videos: %lld. Check Photos access and local downloads.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable videos: %lld. Check Photos access and local downloads."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "영상 %lld개를 찾을 수 없습니다. 사진 접근 권한과 기기에 다운로드한 파일을 확인해 주세요."
+          }
+        }
+      }
+    },
+    "This project has no videos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This project has no videos."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 프로젝트에 영상이 없습니다."
+          }
+        }
+      }
+    },
+    "Only selected local videos are prepared for encoding. The project stays unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only selected local videos are prepared for encoding. The project stays unchanged."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기에 있는 선택한 영상만 인코딩 대기열에 추가합니다. 프로젝트는 변경되지 않습니다."
+          }
+        }
+      }
+    },
+    "Unreadable projects: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreadable projects: %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽을 수 없는 프로젝트 %lld개"
+          }
+        }
+      }
+    },
+    "No projects found in BOKKI Creator.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No projects found in BOKKI Creator."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BOKKI Creator에 프로젝트가 없습니다."
+          }
+        }
+      }
+    },
+    "This project is missing or unreadable. Check the BOKKI Creator folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This project is missing or unreadable. Check the BOKKI Creator folder."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프로젝트가 없거나 읽을 수 없습니다. BOKKI Creator 폴더를 확인해 주세요."
+          }
+        }
+      }
+    },
+    "Cannot read this local BOKKI Creator project. Check the file and version.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot read this local BOKKI Creator project. Check the file and version."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BOKKI Creator 프로젝트를 읽을 수 없습니다. 파일과 버전을 확인해 주세요."
+          }
+        }
+      }
+    },
+    "In Files, choose On My iPhone or iPad → BOKKI CAM → BOKKI Creator, or open a .bokkicreator file.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Files, choose On My iPhone or iPad → BOKKI CAM → BOKKI Creator, or open a .bokkicreator file."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 앱에서 나의 iPhone 또는 iPad → BOKKI CAM → BOKKI Creator 폴더를 선택하거나 .bokkicreator 파일 하나를 열어 주세요."
+          }
+        }
+      }
+    },
+    "Allow access to the project videos in Settings → Photos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow access to the project videos in Settings → Photos."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정에서 BOKKI Encoder의 사진 접근 권한을 열고 프로젝트 영상을 허용해 주세요."
+          }
+        }
+      }
+    },
+    "Open": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "열기"
+          }
+        }
+      }
+    },
+    "Select All": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select All"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체 선택"
+          }
+        }
+      }
+    },
+    "Deselect All": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deselect All"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체 선택 해제"
+          }
+        }
+      }
+    },
+    "BOKKI Creator": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BOKKI Creator"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BOKKI Creator"
+          }
+        }
+      }
+    },
     " Retry will save without another ad.": {
       "extractionState": "manual",
       "localizations": {

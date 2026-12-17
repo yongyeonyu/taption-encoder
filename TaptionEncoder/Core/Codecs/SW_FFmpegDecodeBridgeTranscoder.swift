@@ -1,3 +1,4 @@
+import BokkiEncoderCore
 @preconcurrency import AVFoundation
 import CoreMedia
 import CoreVideo
@@ -556,9 +557,11 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
             outputURL: commandPlan.outputURL,
             fileType: avFileType(for: commandPlan.outputURL)
         )
-        let videoInput = AVAssetWriterInput(
-            mediaType: .video,
-            outputSettings: writerVideoOutputSettings(
+        if writer.outputFileType == .mov {
+            writer.metadata = await EncoderMovieMetadata.handoff(from: commandPlan.sourceURL)
+        }
+        let videoInput = VideoEncoding.offlineInput(
+            settings: writerVideoOutputSettings(
                 targetSize: targetSize,
                 targetBitrate: targetBitrate,
                 frameRate: frameRate,
@@ -568,9 +571,10 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
                 // not stretch it a second time. Only a straight copy keeps the original ratio.
                 pixelAspectRatioHorizontalSpacing: resizesFrame ? 1 : Int(probe.sampleAspectRatioNumerator),
                 pixelAspectRatioVerticalSpacing: resizesFrame ? 1 : Int(probe.sampleAspectRatioDenominator)
-            )
+            ),
+            transform: .identity,
+            timescale: frameDuration.timescale
         )
-        videoInput.expectsMediaDataInRealTime = false
         videoInput.performsMultiPassEncodingIfSupported = false
 
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(
@@ -945,11 +949,10 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
             ),
             200_000_000
         )
-        var compressionProperties: [String: Any] = [
-            AVVideoAverageBitRateKey: estimatedBitrate,
-            AVVideoExpectedSourceFrameRateKey: Int(max(frameRate.rounded(), 1)),
-            AVVideoAllowFrameReorderingKey: false
-        ]
+        var compressionProperties = VideoEncoding.compression(
+            codec: .hevc, tenBit: false, bitrate: estimatedBitrate, allowReordering: false, includeProfile: false
+        )
+        compressionProperties[AVVideoExpectedSourceFrameRateKey] = Int(max(frameRate.rounded(), 1))
         TaptionHEVCWriterPerformanceHints.apply(
             to: &compressionProperties,
             optimizationProfile: optimizationProfile

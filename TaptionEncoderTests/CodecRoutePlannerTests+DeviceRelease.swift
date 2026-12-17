@@ -16,7 +16,8 @@ extension CodecRoutePlannerTests {
         _ sourceURL: URL,
         to outputURL: URL,
         resizeTo: TaptionPixelSize? = nil,
-        keepAudio: Bool
+        keepAudio: Bool,
+        container: TaptionVideoContainer = .mp4
     ) async throws {
         _ = try await HW_AppleHEVCCodecAlgorithm.transcode(
             request: TaptionCodecTranscodeRequest(
@@ -26,7 +27,7 @@ extension CodecRoutePlannerTests {
                 options: TaptionCodecTranscodeOptions(
                     outputPolicy: TaptionVideoOutputPolicy(
                         videoCodec: .hevc,
-                        container: .mp4,
+                        container: container,
                         advancedOptions: TaptionAdvancedOutputOptions(
                             resizeTo: resizeTo,
                             targetBitrate: 2_000_000
@@ -63,7 +64,7 @@ extension CodecRoutePlannerTests {
         #else
         let directory = try makeEvidenceDirectory(named: "ntsc-resize")
         defer { try? FileManager.default.removeItem(at: directory) }
-        let sourceURL = directory.appendingPathComponent("ntsc.mp4")
+        let sourceURL = directory.appendingPathComponent("ntsc.mov")
         try await writeEvidenceVideo(
             size: CGSize(width: 1280, height: 720),
             // One second: writeEvidenceVideo writes all frames before the sound, and AVAssetWriter stops
@@ -192,5 +193,108 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(Double(fps), 29.97, accuracy: 0.1)
         XCTAssertEqual(audioTracks.count, 1)
         #endif
+    }
+}
+
+extension CodecRoutePlannerTests {
+    func testCameraSDRMatrixSurvivesResize() async throws {
+        let directory = try makeEvidenceDirectory(named: "CameraMatrix")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("source.mov")
+        let output = directory.appendingPathComponent("small.mov")
+        let tags = [
+            AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+            AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+            AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_601_4
+        ]
+        try await writeEvidenceVideo(size: CGSize(width: 640, height: 360), seconds: 0.5,
+                                     fill: .white, to: source, colorProperties: tags)
+        try await hevcTranscode(source, to: output, resizeTo: TaptionPixelSize(width: 320, height: 180),
+                                keepAudio: false, container: .mov)
+        for url in [source, output] {
+            let tracks = try await AVURLAsset(url: url).loadTracks(withMediaType: .video)
+            let descriptions = try await XCTUnwrap(tracks.first).load(.formatDescriptions)
+            let color = TaptionVideoColorDescriptionProbe.colorDescription(from: descriptions)
+            XCTAssertEqual(color.matrix, .bt601, url.lastPathComponent)
+            XCTAssertEqual(SW_AV1HEVCWriterColorProperties.make(for: color), tags, url.lastPathComponent)
+        }
+    }
+
+    func testCameraHandoffThroughCutRenderAndMerge() async throws {
+        let dir = try makeEvidenceDirectory(named: "CameraHandoff")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let source = dir.appendingPathComponent("take.mov")
+        let capture = "mdta/com.taption.shotguide.capture"
+        let look = "mdta/com.bokki.look.applied"
+        let reference = "mdta/com.bokki.colorreference"
+        let raw = #"{"lutRecipeVersion":"1","lutIdentifier":"shotguide-golden_years_film","lutIntensity":"0.8","lutScope":"full_frame","lutApplied":"0","outputRole":"original","nativeOriginalPreserved":"1","camera":"wide"}"#
+        let lens = #"{"version":1,"matrix":[1,0,0,0,1,0,0,0,1],"appliedToPixels":true}"#
+        func tag(_ key: String, _ value: String) -> AVMetadataItem {
+            let item = AVMutableMetadataItem()
+            item.identifier = AVMetadataIdentifier(rawValue: key)
+            item.dataType = kCMMetadataBaseDataType_UTF8 as String
+            item.value = value as NSString
+            return item
+        }
+        func read(_ url: URL) async throws -> [String: String] {
+            var tags: [String: String] = [:]
+            for item in try await AVURLAsset(url: url).load(.metadata) {
+                guard let key = item.identifier?.rawValue, [capture, look, reference].contains(key) else { continue }
+                XCTAssertNil(tags[key])
+                tags[key] = try await item.load(.stringValue)
+            }
+            return tags
+        }
+        let rate = CMTime(value: 1001, timescale: 30000)
+        try await writeEvidenceVideo(size: CGSize(width: 320, height: 180), seconds: 3, fill: .white,
+                                     to: source, frameDuration: rate, metadata: [tag(capture, raw), tag(reference, lens)])
+        let expected = [capture: raw, reference: lens]
+        let ranges = [TaptionTimeRange(start: 0, duration: 1.001), TaptionTimeRange(start: 2.002, duration: 1.001)]
+        let joined = dir.appendingPathComponent("joined.mov")
+        for n in 1...2 {
+            let url = n == 1 ? dir.appendingPathComponent("cut.mov") : joined
+            try await AVFoundationSourceTrimExporter().exportTrimmedSource(
+                from: source, ranges: Array(ranges.prefix(n)), to: url, progress: { _ in })
+            let tags = try await read(url)
+            XCTAssertEqual(tags, expected)
+            let video = try await AVURLAsset(url: url).loadTracks(withMediaType: .video)
+            let clock = try await XCTUnwrap(video.first).load(.naturalTimeScale)
+            XCTAssertEqual(clock % 30000, 0)
+        }
+        let rendered = dir.appendingPathComponent("rendered.mov")
+        try await hevcTranscode(joined, to: rendered, keepAudio: false, container: .mov)
+        let tags = try await read(rendered)
+        XCTAssertEqual(tags[reference], lens)
+        let fields = try JSONDecoder().decode([String: String].self, from: Data(XCTUnwrap(tags[capture]).utf8))
+        XCTAssertEqual(fields["camera"], "wide")
+        for key in ["lutApplied", "lutRecipeVersion", "outputRole", "nativeOriginalPreserved"] {
+            XCTAssertNil(fields[key])
+        }
+        let qr = dir.appendingPathComponent("qr.mov")
+        try await writeEvidenceVideo(size: CGSize(width: 320, height: 180), seconds: 0.6, fill: .white,
+                                     to: qr, frameDuration: rate, metadata: [tag(look, "1"), tag(reference, lens)])
+        let graded = dir.appendingPathComponent("graded.mov")
+        try await hevcTranscode(qr, to: graded, keepAudio: false, container: .mov)
+        let gradedTags = try await read(graded)
+        XCTAssertEqual(gradedTags, [look: "1", reference: lens])
+        let merged = dir.appendingPathComponent("mixed.mov")
+        try await VideoMerger.merge(urls: [graded, source], to: merged, progress: { _ in })
+        let mixedTags = try await read(merged)
+        XCTAssertTrue(mixedTags.isEmpty)
+    }
+
+    func testMergeRetainsAudioOffsetAndClipsAtPictureEnd() throws {
+        func range(_ start: Int64, _ duration: Int64) -> CMTimeRange {
+            CMTimeRange(start: CMTime(value: start, timescale: 1000), duration: CMTime(value: duration, timescale: 1000))
+        }
+        let video = range(200, 1000)
+        let cursor = CMTime(value: 3, timescale: 1)
+        let late = try XCTUnwrap(ClipTiming.audioPlacement(audio: range(275, 1100), video: video, cursor: cursor))
+        XCTAssertEqual(late.start.seconds, 3.075, accuracy: 0.0001)
+        XCTAssertEqual(late.range.duration.seconds, 0.925, accuracy: 0.0001)
+        let early = try XCTUnwrap(ClipTiming.audioPlacement(audio: range(10, 800), video: video, cursor: cursor))
+        XCTAssertEqual(early.start, cursor)
+        XCTAssertEqual(early.range.start, video.start)
+        XCTAssertNil(ClipTiming.audioPlacement(audio: range(1400, 100), video: video, cursor: cursor))
     }
 }

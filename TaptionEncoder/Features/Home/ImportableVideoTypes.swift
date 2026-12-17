@@ -96,7 +96,7 @@ enum SupportedVideoFileExtensions {
 
 enum ExternalVideoOpenPolicy {
     static func canHandle(url: URL) -> Bool {
-        guard url.isFileURL else {
+        guard url.isFileURL, !url.hasDirectoryPath else {
             return false
         }
         return SupportedVideoFileExtensions.contains(url.pathExtension)

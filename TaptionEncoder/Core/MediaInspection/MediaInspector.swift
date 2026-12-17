@@ -1617,6 +1617,8 @@ enum TaptionVideoColorDescriptionProbe {
 
     private static func mapColorMatrix(_ value: String?) -> TaptionColorMatrix {
         switch value {
+        case string(kCMFormatDescriptionYCbCrMatrix_ITU_R_601_4):
+            return .bt601
         case string(kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2):
             return .bt709
         case string(kCMFormatDescriptionYCbCrMatrix_ITU_R_2020):

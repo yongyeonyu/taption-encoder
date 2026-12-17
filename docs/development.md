@@ -412,6 +412,11 @@ only has Xcode 26.6 and the project needs the iOS 27 SDK, so hosted CI cannot ev
 hook call one script on purpose: "verified" has exactly one definition, or someone eventually has local
 green and CI red and trusts neither.
 
+The runner needs the same local `../bokki-encoder-kit` checkout as the Xcode projects.
+Provision it alongside the runner's repository checkout before starting the job.
+The checkout action fetches only Encoder. See [shared core requirements and media checks](encoder-integration.md).
+Run the package tests separately when changing the core.
+
 **CI works only while that Mac and the runner are online.** When they are not, jobs queue; they do not
 turn red or green.
 

@@ -1,3 +1,4 @@
+import BokkiEncoderCore
 import Accelerate
 import AudioToolbox
 import CLibVLC
@@ -7,6 +8,18 @@ import CoreMedia
 import CoreVideo
 import Darwin
 import Foundation
+
+/// Bound one uninterrupted wait for a sample, never the duration of the conversion.
+/// A codec service can stop accepting frames while AVAssetWriter still reports .writing.
+enum WriterReadiness {
+    nonisolated static func failure(stopped: Error?, deadline: DispatchTime, now: DispatchTime = .now()) -> Error? {
+        if let stopped { return stopped }
+        guard now >= deadline else { return nil }
+        return NSError(domain: "TaptionEncoder", code: -123, userInfo: [
+            NSLocalizedDescriptionKey: "The media writer did not accept the next sample for two minutes."
+        ])
+    }
+}
 
 extension AVAssetWriter {
     /// Why no input of this writer will be ready again, or nil while it is still writing.
@@ -305,6 +318,7 @@ final class SW_AV1AudioWriterContext: @unchecked Sendable {
             stateLock.unlock()
             guard !shouldAbort else { return }
 
+            let deadline = DispatchTime.now() + .seconds(120)
             while !audioInput.isReadyForMoreMediaData {
                 stateLock.lock()
                 let cancelled = cancellationRequested || pendingError != nil
@@ -314,7 +328,7 @@ final class SW_AV1AudioWriterContext: @unchecked Sendable {
                 if cancelled {
                     return
                 }
-                if let stopped = writer.errorIfNoLongerWriting {
+                if let stopped = WriterReadiness.failure(stopped: writer.errorIfNoLongerWriting, deadline: deadline) {
                     stateLock.lock()
                     pendingError = pendingError ?? stopped
                     stateLock.unlock()
@@ -529,20 +543,13 @@ private final class SW_SendablePixelBufferBox: @unchecked Sendable {
 /// about 3.6 s an hour. An NTSC rate is kept as its exact 1001/(N×1000) ratio; any other rate uses a 90 kHz tick,
 /// which divides every common integer rate exactly.
 enum SW_FrameTiming {
-    static let defaultTimescale: Int32 = 90_000
+    /// Match rounded metadata (23.976, 29.97, 59.94) without conflating it with integral rates.
+    static func ratesMatch(_ a: Double, _ b: Double) -> Bool {
+        a.isFinite && b.isFinite && a > 0 && b > 0 && abs(a - b) < 0.0015
+    }
 
     static func frameDuration(framesPerSecond: Double) -> CMTime {
-        guard framesPerSecond.isFinite, framesPerSecond > 0 else {
-            return CMTime(value: 3_000, timescale: defaultTimescale)
-        }
-        let ntscBase = (framesPerSecond * 1.001).rounded()
-        if ntscBase >= 1, ntscBase <= 1_000,
-           abs(framesPerSecond - ntscBase / 1.001) < 0.0015,
-           abs(framesPerSecond - ntscBase) > 0.01 {
-            return CMTime(value: 1_001, timescale: Int32(ntscBase) * 1_000)
-        }
-        let ticks = max((Double(defaultTimescale) / framesPerSecond).rounded(), 1)
-        return CMTime(value: CMTimeValue(ticks), timescale: defaultTimescale)
+        EncoderOutputPolicy.frameDuration(framesPerSecond: framesPerSecond)
     }
 
     static func presentationTime(frameIndex: Int, frameDuration: CMTime) -> CMTime {
@@ -1061,6 +1068,7 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
             stateLock.unlock()
             guard !shouldAbort else { return }
 
+            let deadline = DispatchTime.now() + .seconds(120)
             while !videoInput.isReadyForMoreMediaData {
                 stateLock.lock()
                 let cancelled = cancellationRequested || pendingError != nil
@@ -1070,7 +1078,7 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
                 if cancelled {
                     return
                 }
-                if let stopped = writer.errorIfNoLongerWriting {
+                if let stopped = WriterReadiness.failure(stopped: writer.errorIfNoLongerWriting, deadline: deadline) {
                     stateLock.lock()
                     pendingError = pendingError ?? stopped
                     stateLock.unlock()

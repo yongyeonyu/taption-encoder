@@ -16,6 +16,13 @@ import XCTest
 @testable import Taption_Encoder
 
 extension CodecRoutePlannerTests {
+    private var downloadedSamplesPath: String {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Samples/Downloaded").path
+    }
+
     func testSingleAssetPlanOmitsAudioPlanWhenSourceHasNoAudio() {
         let asset = TaptionVideoAsset(
             displayName: "silent-av1.mp4",
@@ -103,7 +110,7 @@ extension CodecRoutePlannerTests {
     func testLocalRealVP8WebMSampleCanPrepareHEVCJob() async throws {
         try requireLocalRealSampleProofs()
 
-        let sampleURL = URL(fileURLWithPath: "/Users/u_mo_c/Documents/taption_encoder/Samples/Downloaded/real_samples/Demo_Video_Tutorial_8s.webm")
+        let sampleURL = URL(fileURLWithPath: "\(downloadedSamplesPath)/real_samples/Demo_Video_Tutorial_8s.webm")
         guard FileManager.default.fileExists(atPath: sampleURL.path) else {
             throw XCTSkip("Local real-sample proof requires Demo_Video_Tutorial_8s.webm.")
         }
@@ -1073,7 +1080,7 @@ extension CodecRoutePlannerTests {
     func testLocalRealVP8WebMSampleCanEncodeHEVCWithAACAudio() async throws {
         try requireLocalRealSampleProofs()
 
-        let sampleURL = URL(fileURLWithPath: "/Users/u_mo_c/Documents/taption_encoder/Samples/Downloaded/real_samples/Demo_Video_Tutorial_8s.webm")
+        let sampleURL = URL(fileURLWithPath: "\(downloadedSamplesPath)/real_samples/Demo_Video_Tutorial_8s.webm")
         guard FileManager.default.fileExists(atPath: sampleURL.path) else {
             throw XCTSkip("Local real-sample proof requires Demo_Video_Tutorial_8s.webm.")
         }
@@ -1113,7 +1120,7 @@ extension CodecRoutePlannerTests {
         try requireLocalRealSampleProofs()
 
         let samplePath = ProcessInfo.processInfo.environment["TAPTION_VC1_SAMPLE_PATH"]
-            ?? "/Users/u_mo_c/Documents/taption_encoder/Samples/Downloaded/internet_supported_missing_2026-07-06/sample_videos/vc1_advanced_profile_2.vc1"
+            ?? "\(downloadedSamplesPath)/internet_supported_missing_2026-07-06/sample_videos/vc1_advanced_profile_2.vc1"
         let sampleURL = URL(fileURLWithPath: samplePath)
         guard FileManager.default.fileExists(atPath: sampleURL.path) else {
             throw XCTSkip("Local VC-1 real-sample proof requires \(sampleURL.path).")
@@ -1225,7 +1232,7 @@ extension CodecRoutePlannerTests {
         try requireLocalRealSampleProofs()
 
         let samplePath = ProcessInfo.processInfo.environment["TAPTION_RPZA_SAMPLE_PATH"]
-            ?? "/Users/u_mo_c/Documents/taption_encoder/Samples/Downloaded/internet_supported_missing_2026-07-06/sample_videos/rpza_1701-D.mov"
+            ?? "\(downloadedSamplesPath)/internet_supported_missing_2026-07-06/sample_videos/rpza_1701-D.mov"
         let sampleURL = URL(fileURLWithPath: samplePath)
         guard FileManager.default.fileExists(atPath: sampleURL.path) else {
             throw XCTSkip("Local QuickTime RPZA real-sample proof requires \(sampleURL.path).")
@@ -1270,7 +1277,7 @@ extension CodecRoutePlannerTests {
         try requireLocalRealSampleProofs()
 
         let samplePath = ProcessInfo.processInfo.environment["TAPTION_Y41P_SAMPLE_PATH"]
-            ?? "/Users/u_mo_c/Documents/taption_encoder/Samples/Downloaded/internet_supported_missing_2026-07-06/sample_videos/y41p_from_internet_image.avi"
+            ?? "\(downloadedSamplesPath)/internet_supported_missing_2026-07-06/sample_videos/y41p_from_internet_image.avi"
         let sampleURL = URL(fileURLWithPath: samplePath)
         guard FileManager.default.fileExists(atPath: sampleURL.path) else {
             throw XCTSkip("Local Y41P real-sample proof requires \(sampleURL.path).")
@@ -1316,7 +1323,7 @@ extension CodecRoutePlannerTests {
         try requireLocalRealSampleProofs()
 
         let samplePath = ProcessInfo.processInfo.environment["TAPTION_AMR_NB_SAMPLE_PATH"]
-            ?? "/Users/u_mo_c/Documents/taption_encoder/Samples/Downloaded/internet_supported_missing_2026-07-06/sample_videos/amr_nb_h263_video.3gp"
+            ?? "\(downloadedSamplesPath)/internet_supported_missing_2026-07-06/sample_videos/amr_nb_h263_video.3gp"
         let sampleURL = URL(fileURLWithPath: samplePath)
         guard FileManager.default.fileExists(atPath: sampleURL.path) else {
             throw XCTSkip("Local AMR-NB real-sample proof requires \(sampleURL.path).")
@@ -1372,7 +1379,7 @@ extension CodecRoutePlannerTests {
         try requireLocalRealSampleProofs()
 
         let samplePath = ProcessInfo.processInfo.environment["TAPTION_AMR_WB_SAMPLE_PATH"]
-            ?? "/Users/u_mo_c/Documents/taption_encoder/Samples/Downloaded/internet_supported_missing_2026-07-07/sample_videos/amr_wb_h263_video.3gp"
+            ?? "\(downloadedSamplesPath)/internet_supported_missing_2026-07-07/sample_videos/amr_wb_h263_video.3gp"
         let sampleURL = URL(fileURLWithPath: samplePath)
         guard FileManager.default.fileExists(atPath: sampleURL.path) else {
             throw XCTSkip("Local AMR-WB real-sample proof requires \(sampleURL.path).")
@@ -1437,7 +1444,7 @@ extension CodecRoutePlannerTests {
             .path
         let samplePath = ProcessInfo.processInfo.environment["TAPTION_XHE_AAC_SAMPLE_PATH"]
             ?? bundledSamplePath
-            ?? "/Users/u_mo_c/Documents/taption_encoder/Samples/Downloaded/internet_supported_missing_2026-07-06/sample_videos/xhe_aac_hevc_video.mp4"
+            ?? "\(downloadedSamplesPath)/internet_supported_missing_2026-07-06/sample_videos/xhe_aac_hevc_video.mp4"
         let sampleURL = URL(fileURLWithPath: samplePath)
         guard FileManager.default.fileExists(atPath: sampleURL.path) else {
             throw XCTSkip("Local xHE-AAC real-sample proof requires \(sampleURL.path).")

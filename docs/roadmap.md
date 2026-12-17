@@ -46,11 +46,15 @@ with the pictures at the right times in all three sections), and matched the clo
 90° display rotation (240/240, 2.4 to 2.9 times faster). Preview start-up and a retry in the background were
 measured the same day (section 3).
 
+On 2026-12-15, the iPhone 11 Pro passed 24 targeted checks on the local 1.2.2 (72) development build.
+A generated 1280×720 clip resized to 640×360 retained 30/30 frames at 1001/30000 s per frame.
+Portrait 3GP and MOV outputs displayed at 360×640. Merging retained 10-bit BT.2020 HLG, and a
+separate landscape/portrait merge retained 29.97 fps and audio. See [integration evidence](encoder-integration.md).
+
 Still to check on a device (simulator and unit tests only so far):
 
 - **Codec paths**
-  - converting a 29.97 fps source while changing resolution (the iPhone camera cannot record one);
-  - a portrait 3GP with rotation and an HDR source whose VLC probe fails.
+  - an HDR source whose VLC probe fails.
 - **Purchases** (needs a sandbox tester in Settings → Developer)
   - a sandbox purchase of each pack; a refund Apple grants removes only the refunded pack's unused Stars (no in-app request). Since build 67 the app also scans `Transaction.all` at launch, so check that a pack refunded while the app was closed is taken back on the next launch (only the replay logic is unit tested);
   - Restore Purchases brings back Unlimited, and a refunded Unlimited turns ads back on.

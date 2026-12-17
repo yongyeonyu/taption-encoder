@@ -111,6 +111,24 @@ extension CodecRoutePlannerTests {
     }
 
     /// Two kept stretches joined: exactly the kept frames, in order.
+    func testJoinedCutsPreserveDelayedAudioThroughLastFrame() async throws {
+        let directory = try makeEvidenceDirectory(named: "DelayedCut")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("take.mov")
+        let joined = directory.appendingPathComponent("joined.mov")
+        try await writeEvidenceVideo(size: CGSize(width: 160, height: 96), seconds: 0.9,
+                                     fill: .white, to: source, withPCMAudio: true, audioDelay: 0.125)
+        try await AVFoundationSourceTrimExporter().exportTrimmedSource(
+            from: source, ranges: [.init(start: 0, duration: 0.3), .init(start: 0.6, duration: 0.3)],
+            to: joined, progress: { _ in })
+        let asset = AVURLAsset(url: joined)
+        let tracks = try await asset.loadTracks(withMediaType: .audio)
+        let audio = try await XCTUnwrap(tracks.first).load(.timeRange)
+        XCTAssertEqual(audio.end.seconds, 0.6, accuracy: 0.03)
+        let frames = try await decodedVideoFrameCount(at: joined)
+        XCTAssertEqual(frames, 18)
+    }
+
     func testJoinedCutsKeepExactlyTheKeptFrames() async throws {
         let directory = try makeEvidenceDirectory(named: "SourceCutJoin")
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -508,4 +526,41 @@ private final class CancelOnProgressBox: @unchecked Sendable {
         set { lock.withLock { stored = newValue } }
     }
     func cancel() { task?.cancel() }
+}
+
+extension CodecRoutePlannerTests {
+    func testTrimAndMergeRejectSourceAliasesWithoutDeletingFiles() async throws {
+        let folder = try makeEvidenceDirectory(named: "ProtectedInputs")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appendingPathComponent("camera.mov")
+        let alias = folder.appendingPathComponent("alias.mov")
+        let data = Data("protected".utf8)
+        try data.write(to: source)
+        try FileManager.default.linkItem(at: source, to: alias)
+        do {
+            try await AVFoundationSourceTrimExporter().exportTrimmedSource(
+                from: source, ranges: [.init(start: 0, duration: 1)], to: alias, progress: { _ in })
+            XCTFail("Expected a source alias error")
+        } catch is TaptionVideoCoreError {}
+        XCTAssertEqual(try Data(contentsOf: alias), data)
+        do {
+            try await VideoMerger.merge(urls: [source, source], to: alias, progress: { _ in })
+            XCTFail("Expected a source alias error")
+        } catch is TaptionVideoCoreError {}
+        XCTAssertEqual(try Data(contentsOf: source), data)
+        XCTAssertEqual(try Data(contentsOf: alias), data)
+    }
+
+    func testMergeCleanupDoesNotTouchAnotherPendingFile() throws {
+        let folder = VideoMerger.workingDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pending = folder.appendingPathComponent("pending.mov")
+        try Data([1]).write(to: pending)
+        VideoMerger.removeEmptyRunDirectory(for: pending)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: pending.path))
+        try FileManager.default.removeItem(at: pending)
+        VideoMerger.removeEmptyRunDirectory(for: pending)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+    }
 }

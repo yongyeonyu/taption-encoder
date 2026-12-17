@@ -12,7 +12,7 @@ enum HomeSystemDocumentPickerMode: String, Identifiable {
     var id: String { rawValue }
     var allowedContentTypes: [UTType] {
         switch self {
-        case .files: return ImportableVideoTypes.all
+        case .files: return ImportableVideoTypes.all + [CreatorProject.fileType]
         case .folder, .outputFolder: return [.folder]
         }
     }
@@ -27,6 +27,12 @@ final class HomeDocumentPickerHandoff: ObservableObject {
     private var mode: HomeSystemDocumentPickerMode?
     private var selection: Selection?
     private var isDismissed = false
+
+    func protectSelection(otherPickerActive: Bool) {
+        if requestID != nil || otherPickerActive {
+            ExternalVideoOpenInbox.discardCompetingProjects()
+        }
+    }
 
     func begin(_ mode: HomeSystemDocumentPickerMode) {
         requestID = UUID()
@@ -58,6 +64,8 @@ final class HomeDocumentPickerHandoff: ObservableObject {
 struct HomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var viewModel: HomeViewModel
+    @State private var creatorRequest: CreatorRequest?
+    @State private var creatorSelection: PhotoLibrarySelection?
     @State private var activeImportBrowser: HomeImportBrowserMode?
     @State private var didCompleteImportBrowserSelection = false
     @State private var activeSystemDocumentPicker: HomeSystemDocumentPickerMode?
@@ -78,8 +86,7 @@ struct HomeView: View {
     @State private var isOutputSettingsPresented = false
     @State private var outputSizeDraftMB: Double?
     @State private var isPreviewPictureInPictureActive = false
-    @State private var lastExternalVideoOpenURL: URL?
-    @State private var lastExternalVideoOpenDate: Date?
+    @State private var recentExternalOpens: [URL: TimeInterval] = [:]
     @State private var isDocumentPickerAdSuppressed = false
     @State private var isPhotosPickerAdSuppressed = false
     @State private var canRequestInitialFolderAccess = false
@@ -96,6 +103,15 @@ struct HomeView: View {
 
     var body: some View {
         screenBody.analyticsScreen(.home, returnsTo: nil)
+            .sheet(item: $creatorRequest, onDismiss: {
+                if let selection = creatorSelection {
+                    creatorSelection = nil
+                    viewModel.startPhotoLibraryFlow(selection)
+                }
+                drainPendingExternalVideoOpens(source: "creatorDismissed")
+            }) { request in
+                CreatorProjectSheet(request: request, model: viewModel) { creatorSelection = $0 }
+            }
     }
 
     @ViewBuilder
@@ -318,8 +334,8 @@ struct HomeView: View {
         .onReceive(NotificationCenter.default.publisher(for: .purchasesDidChange)) { _ in
             Task { await viewModel.refreshStarsIfNeeded() }
         }
-        .onChange(of: viewModel.state.isBusy) { _, isBusy in
-            if !isBusy {
+        .onChange(of: viewModel.canAcceptExternalVideo) { _, ready in
+            if ready {
                 drainPendingExternalVideoOpens(source: "deferred")
             }
         }
@@ -351,7 +367,7 @@ struct HomeView: View {
             }
         }
         .videoFolderAccessRequest(
-            id: canRequestInitialFolderAccess && !viewModel.state.isBusy && viewModel.activePreview == nil
+            id: canRequestInitialFolderAccess && creatorRequest == nil && !viewModel.state.isBusy && viewModel.activePreview == nil
                 && activeSystemDocumentPicker == nil && activeImportBrowser == nil && activeMenuSheet == nil
                 && !isPhotoLibraryBrowserPresented && !isPhotosPickerPresented && !isOutputSettingsPresented
                 ? "initial-video-folder" : nil,
@@ -603,55 +619,49 @@ struct HomeView: View {
         )
     }
 
-    private func drainPendingExternalVideoOpens(source: String) {
-        for url in ExternalVideoOpenInbox.drainPendingURLs() {
-            handleExternalVideoOpen(url: url, source: source)
-        }
+    private func handleExternalVideoOpen(url: URL, source: String) {
+        ExternalVideoOpenInbox.enqueue(url, postsNotification: false)
+        drainPendingExternalVideoOpens(source: source)
     }
 
-    private func handleExternalVideoOpen(url: URL, source: String) {
-        let now = Date()
-        if lastExternalVideoOpenURL == url,
-           let lastExternalVideoOpenDate,
-           now.timeIntervalSince(lastExternalVideoOpenDate) < 1 {
-            AppLogger.info(
-                "Duplicate external video URL ignored",
-                category: .fileImport,
-                metadata: [
-                    "name": url.lastPathComponent,
-                    "source": source
-                ]
-            )
-            return
+    private func drainPendingExternalVideoOpens(source: String) {
+        // Keep the user's current selection through both UIKit callback orders.
+        documentPickerHandoff.protectSelection(otherPickerActive: activeSystemDocumentPicker != nil ||
+            creatorRequest != nil || isPhotoLibraryBrowserPresented || isPhotosPickerPresented)
+        guard creatorRequest == nil else { return }
+        let pending = ExternalVideoOpenInbox.drainPendingURLs(whenReady: viewModel.canAcceptExternalVideo)
+        guard !pending.isEmpty else { return }
+        // Delegate and scene may deliver the same file. Start the duplicate window
+        // only when the player or queue can actually accept the file.
+        let now = ProcessInfo.processInfo.systemUptime
+        recentExternalOpens = recentExternalOpens.filter { now - $0.value < 1 }
+        let urls = pending.filter { recentExternalOpens[$0.standardizedFileURL] == nil }
+        if urls.count != pending.count {
+            AppLogger.info("Duplicate external video URL ignored", category: .fileImport)
         }
-
-        lastExternalVideoOpenURL = url
-        lastExternalVideoOpenDate = now
-        guard !viewModel.state.isBusy else {
-            // Opening now would be refused and the file lost. Keep it and open it when idle.
-            ExternalVideoOpenInbox.enqueue(url, postsNotification: false)
-            AppLogger.info(
-                "External video URL deferred until the current job ends",
-                category: .fileImport,
-                metadata: ["name": url.lastPathComponent, "source": source]
-            )
-            return
-        }
+        guard let url = urls.first else { return }
+        for accepted in urls { recentExternalOpens[accepted.standardizedFileURL] = now }
         AppLogger.info(
             "External video URL opened",
             category: .fileImport,
-            metadata: [
-                "name": url.lastPathComponent,
-                "source": source
-            ]
+            metadata: ["count": "\(urls.count)", "source": source]
         )
+        if let project = urls.first(where: CreatorProject.accepts) {
+            if activeMenuSheet == .starPromotion { activeMenuSheet = nil }
+            creatorRequest = CreatorRequest(source: project, mixedSelection: urls.count > 1)
+            return
+        }
         clearMiniPlayerForNewSource(reason: "externalVideoOpen")
         AdMobBootstrapper.suppressAppOpenAdsForExternalPlayback()
         // A video handed over by another app is opened to be watched, so the player opens.
         if activeMenuSheet == .starPromotion {
             activeMenuSheet = nil
         }
-        viewModel.openExternalPlayerFile(url: url, presentsPlayer: true)
+        if urls.count == 1 {
+            viewModel.openExternalPlayerFile(url: url, presentsPlayer: true)
+        } else {
+            viewModel.startFilesFlow(urls: urls)
+        }
     }
 
     private func clearMiniPlayerForNewSource(reason: String) {
@@ -744,7 +754,7 @@ struct HomeView: View {
     private func showLaunchStarPromotionIfDue() {
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
               activeMenuSheet == nil,
-              lastExternalVideoOpenURL == nil,
+              recentExternalOpens.isEmpty,
               viewModel.activePreview == nil,
               !viewModel.state.isBusy else { return }
         let schedule = StarPromotionSchedule()
@@ -815,6 +825,10 @@ struct HomeView: View {
     private func handleFilePickerResult(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
+            if let file = urls.first(where: CreatorProject.isFile) {
+                creatorRequest = CreatorRequest(source: file, mixedSelection: urls.count > 1)
+                return
+            }
             let selectedURLs = urls
             guard !selectedURLs.isEmpty else {
                 return
@@ -852,6 +866,14 @@ struct HomeView: View {
                 category: .folderImport,
                 metadata: ["name": folderURL.lastPathComponent]
             )
+            let scoped = folderURL.startAccessingSecurityScopedResource()
+            defer { if scoped { folderURL.stopAccessingSecurityScopedResource() } }
+            let child = folderURL.appendingPathComponent(CreatorProject.folderName, isDirectory: true)
+            if folderURL.lastPathComponent == CreatorProject.folderName ||
+                (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                creatorRequest = CreatorRequest(source: folderURL)
+                return
+            }
             viewModel.handleFolderPickerSelection(urls: [folderURL])
         case .failure(let error):
             AppLogger.warning(
@@ -1410,7 +1432,16 @@ struct HomeView: View {
                 let availableResolutions = viewModel.outputResolutionOptions.filter { viewModel.resolutionPresetIsAvailable($0) }
                 let unavailableResolutions = viewModel.outputResolutionOptions.filter { !viewModel.resolutionPresetIsAvailable($0) }
 
-                ForEach(availableResolutions, id: \.self) { preset in
+                Section("Quick Settings") {
+                    ForEach(TaptionOutputResolutionPreset.devices, id: \.self) { preset in
+                        Button { viewModel.selectOutputResolution(preset) } label: {
+                            menuItemLabel(title: preset.quickTitle,
+                                          isSelected: preset == viewModel.selectedOutput.resolutionPreset,
+                                          isEnabled: true)
+                        }
+                    }
+                }
+                ForEach(availableResolutions.filter { !TaptionOutputResolutionPreset.devices.contains($0) }, id: \.self) { preset in
                     Button {
                         viewModel.selectOutputResolution(preset)
                     } label: {

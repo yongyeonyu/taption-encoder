@@ -220,9 +220,15 @@ struct AVFoundationSourcePreservingVisualQualityVerifier: SourcePreservingVisual
 /// smaller file, a copy would break that promise and encoding is the right path again.
 enum TaptionLosslessCopyPlanner {
     static func isEligible(plan: TaptionEncodingPlan) -> Bool {
-        guard plan.codecRoute?.sourceCodec == .hevc,
-              plan.codecRoute?.outputCodec == .hevc,
-              plan.outputPolicy.videoCodec == .hevc,
+        let codec = plan.outputPolicy.videoCodec
+        #if BOKKI_MAC_APP
+        guard codec == .hevc || codec == .h264 else { return false }
+        #else
+        guard codec == .hevc else { return false }
+        #endif
+        guard plan.sourceKeptRanges.isEmpty,
+              plan.codecRoute?.sourceCodec == codec,
+              plan.codecRoute?.outputCodec == codec,
               [.mp4, .mov].contains(plan.outputPolicy.container),
               let requirements = plan.sourcePreservationRequirements else {
             return false
@@ -230,14 +236,12 @@ enum TaptionLosslessCopyPlanner {
 
         let options = plan.outputPolicy.advancedOptions
 
-        if let targetSize = options.resizeTo,
-           let sourceSize = requirements.displaySize,
-           !sizesMatch(targetSize, sourceSize) {
-            return false
+        if let targetSize = options.resizeTo {
+            guard let sourceSize = requirements.displaySize, targetSize == sourceSize else { return false }
         }
         if let targetFrameRate = options.frameRate {
             guard let sourceFrameRate = requirements.frameRate,
-                  abs(targetFrameRate.value - sourceFrameRate.value) <= 0.1 else {
+                  SW_FrameTiming.ratesMatch(targetFrameRate.value, sourceFrameRate.value) else {
                 return false
             }
         }
@@ -245,9 +249,7 @@ enum TaptionLosslessCopyPlanner {
            color != requirements.color {
             return false
         }
-        if let rotation = options.rotationDegrees,
-           let sourceRotation = requirements.rotationDegrees,
-           rotation != sourceRotation {
+        if let rotation = options.rotationDegrees, rotation != requirements.rotationDegrees {
             return false
         }
         if let audioPlan = plan.audioPlan,
@@ -261,23 +263,25 @@ enum TaptionLosslessCopyPlanner {
               sourceBitrate > 0 else {
             return false
         }
+        #if BOKKI_MAC_APP
+        // Original quality inherits the exact source bitrate. Keep explicit size budgets
+        // and non-default profiles on their existing path.
+        if plan.outputPolicy.qualityPolicy == .preserveSourceVisuals,
+           plan.outputPolicy.profile == .automatic, options.targetBitrate == sourceBitrate {
+            return true
+        }
+        guard codec == .hevc else { return false }
+        #endif
         if let targetBitrate = options.targetBitrate,
            Double(targetBitrate) < Double(sourceBitrate) * 1.15 {
             return false
         }
         return true
     }
-
-    private static func sizesMatch(_ lhs: TaptionPixelSize, _ rhs: TaptionPixelSize) -> Bool {
-        abs(lhs.width - rhs.width) <= 1 && abs(lhs.height - rhs.height) <= 1
-    }
 }
 
-/// Re-wraps a movie's compressed samples into a new container without decoding or re-encoding.
-///
-/// Both the reader output and the writer input use `nil` output settings, so every sample is passed through byte
-/// for byte. The movie and video timescales are carried over so frame times and edit-list offsets stay exact, and
-/// MOV keeps the source's metadata.
+/// Preserve the entire file for a matching container. For a different container, the shared
+/// writer passes compressed samples through without decoding or re-encoding them.
 enum TaptionLosslessCopyExecutor {
     static func copy(
         sourceURL: URL,
@@ -294,7 +298,6 @@ enum TaptionLosslessCopyExecutor {
             at: outputURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        try? FileManager.default.removeItem(at: outputURL)
 
         progress(TaptionEncodingProgress(
             stage: .preparing,
@@ -318,7 +321,8 @@ enum TaptionLosslessCopyExecutor {
             try await LosslessCopy.copy(
                 source: sourceURL,
                 destination: outputURL,
-                fileType: container == .mov ? .mov : .mp4
+                fileType: container == .mov ? .mov : .mp4,
+                options: .init(copiesMetadataTracks: container == .mov, preservesOriginalContainer: true)
             ) { seconds in
                 guard duration > 0, seconds.isFinite else { return }
                 emitter.submit(TaptionEncodingProgress(
@@ -560,6 +564,20 @@ final class AVFoundationHEVCEncoderService: EncoderServicing {
         )
 
         do {
+            #if BOKKI_MAC_APP
+            // The Mac offers an additional native SDR route. Never fall through to a
+            // software command or export preset that would silently write HEVC.
+            if plan.outputPolicy.videoCodec == .h264 {
+                guard let output = try await HW_AppleHEVCCodecAlgorithm.transcodeWithSizedWriterIfEligible(
+                    request: request, progress: progress
+                ) else { throw MacConversionError.requiresHEVC }
+                try await verifyCompletedOutput(plan: plan, outputURL: output.outputURL)
+                return TaptionEncodingResult(
+                    planID: plan.id, temporaryOutputURL: output.outputURL, finalOutputURL: plan.finalOutputURL,
+                    usedBackend: output.usedBackend, usedMode: output.usedMode
+                )
+            }
+            #endif
             if shouldUseSoftwareCommandPlan(for: plan) {
                 let output = try await executeSoftwareCodecRequest(
                     for: plan,
