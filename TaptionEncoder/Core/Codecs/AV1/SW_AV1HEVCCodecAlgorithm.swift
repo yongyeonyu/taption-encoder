@@ -21,6 +21,7 @@ struct SW_AV1HEVCTranscodeConfiguration {
     let expectedFrameCount: Int
     let limitsToExpectedFrameCount: Bool
     let allowsLegacyFrameHoldToPreserveDuration: Bool
+    let isVP8: Bool
     let sourceHasAudio: Bool
     let duration: CMTime
     let outputURL: URL
@@ -84,6 +85,7 @@ struct SW_AV1HEVCTranscodeConfiguration {
             expectedFrameCount: expectedFrameCount,
             limitsToExpectedFrameCount: hasKnownDuration,
             allowsLegacyFrameHoldToPreserveDuration: allowsLegacyFrameHoldToPreserveDuration,
+            isVP8: videoTrack.codec == .vp8,
             sourceHasAudio: !asset.audioTracks.isEmpty,
             duration: duration,
             outputURL: outputURL,
@@ -619,7 +621,11 @@ extension SW_AV1HEVCTranscoder {
         startedAt: Date,
         progressEmitter: EncodingProgressEmitter
     ) async throws -> SW_AV1SoftwareTranscodeRunStats {
-        try await transcodeRetrying(
+        let auditVP8 = ["webm", "mkv"].contains(sourceURL.pathExtension.lowercased())
+            && configuration.isVP8
+            && abs(configuration.sourceFrameDurationSeconds - configuration.frameDuration.seconds) < 0.000001
+        let requiredPictures = auditVP8 ? try SW_VP8FrameAudit.sourceCount(sourceURL) : nil
+        return try await transcodeRetrying(
             sourceURL: sourceURL,
             optimizationProfile: configuration.optimizationProfile,
             hasAudioOutput: audioConfiguration != nil,
@@ -628,7 +634,7 @@ extension SW_AV1HEVCTranscoder {
             startedAt: startedAt,
             progressEmitter: progressEmitter
         ) { playbackRate, usesClockFreeDecode, onProgress in
-            try await transcode(
+            let stats = try await transcode(
                 sourceURL: sourceURL,
                 configuration: configuration,
                 audioConfiguration: audioConfiguration,
@@ -637,6 +643,15 @@ extension SW_AV1HEVCTranscoder {
                 usesClockFreeDecode: usesClockFreeDecode,
                 progressHandler: onProgress
             )
+            if let requiredPictures {
+                do {
+                    try await SW_VP8FrameAudit.verify(configuration.outputURL, expected: requiredPictures)
+                } catch {
+                    try? FileManager.default.removeItem(at: configuration.outputURL)
+                    throw error
+                }
+            }
+            return stats
         }
     }
 
@@ -1636,6 +1651,105 @@ extension SW_AV1HEVCTranscoder {
                 return
             }
             usleep(20_000)
+        }
+    }
+}
+
+/// Count displayed VP8 pictures independently of playback speed and audio duration.
+/// Read block headers only. An invisible alternate reference is not a displayed frame.
+enum SW_VP8FrameAudit {
+    private enum Invalid: Error { case unsupported }
+
+    static func sourceCount(_ url: URL) throws -> Int {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        let end = try file.seekToEnd()
+        var position: UInt64 = 0
+        var start: UInt64 = 0
+        var buffer = Data()
+        func byte(_ limit: UInt64) throws -> Int {
+            guard position < limit else { throw Invalid.unsupported }
+            if position - start >= UInt64(buffer.count) {
+                try Task.checkCancellation()
+                try file.seek(toOffset: position)
+                start = position
+                buffer = try file.read(upToCount: 65536) ?? Data()
+                guard !buffer.isEmpty else { throw Invalid.unsupported }
+            }
+            defer { position += 1 }
+            return Int(buffer[Int(position - start)])
+        }
+        func vint(_ limit: UInt64, id: Bool = false) throws -> Int {
+            let first = try byte(limit)
+            guard first > 0 else { throw Invalid.unsupported }
+            let extra = UInt8(first).leadingZeroBitCount
+            guard !id || extra < 4 else { throw Invalid.unsupported }
+            var value = id ? first : first ^ (128 >> extra)
+            for _ in 0..<extra { value = value << 8 | (try byte(limit)) }
+            return !id && value == (1 << (7 * (extra + 1))) - 1 ? -1 : value
+        }
+        var video: Int?
+        var count = 0
+        func scan(_ parent: Int, _ limit: UInt64) throws {
+            var track = 0
+            var vp8 = false
+            while position < limit {
+                let id = try vint(limit, id: true)
+                let size = try vint(limit)
+                guard size >= 0 || (parent == 0 && id == 0x18538067) else { throw Invalid.unsupported }
+                let next = size < 0 ? limit : position + UInt64(size)
+                guard next <= limit else { throw Invalid.unsupported }
+                switch (parent, id) {
+                case (0, 0x18538067), (0x18538067, 0x1654AE6B), (0x1654AE6B, 0xAE),
+                     (0x18538067, 0x1F43B675), (0x1F43B675, 0xA0):
+                    try scan(id, next)
+                case (0xAE, 0xD7):
+                    guard size <= 7 else { throw Invalid.unsupported }
+                    while position < next { track = track << 8 | (try byte(next)) }
+                case (0xAE, 0x86) where size == 5:
+                    vp8 = try (0..<5).map { _ in UInt8(try byte(next)) } == Array("V_VP8".utf8)
+                case (0x1F43B675, 0xA3), (0xA0, 0xA1):
+                    guard let video else { throw Invalid.unsupported }
+                    if try vint(next) == video {
+                        _ = try byte(next)
+                        _ = try byte(next)
+                        let flags = try byte(next)
+                        guard flags & 6 == 0 else { throw Invalid.unsupported }
+                        if flags & 8 == 0, try byte(next) & 16 != 0 { count += 1 }
+                    }
+                default: break
+                }
+                position = next
+            }
+            if vp8 {
+                guard video == nil, track > 0 else { throw Invalid.unsupported }
+                video = track
+            }
+        }
+        try scan(0, end)
+        guard count > 0 else { throw Invalid.unsupported }
+        return count
+    }
+
+    static func verify(_ url: URL, expected: Int) async throws {
+        let asset = AVURLAsset(url: url)
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw Invalid.unsupported }
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else { throw Invalid.unsupported }
+        reader.add(output)
+        guard reader.startReading() else { throw Invalid.unsupported }
+        defer { reader.cancelReading() }
+        var actual = 0
+        while let sample = output.copyNextSampleBuffer() {
+            try Task.checkCancellation()
+            actual += CMSampleBufferGetNumSamples(sample)
+        }
+        guard reader.status == .completed, actual == expected else {
+            throw NSError(domain: "TaptionEncoder", code: -120, userInfo: [
+                NSLocalizedDescriptionKey: "Incomplete video (\(actual)/\(expected) frames)."
+            ])
         }
     }
 }
