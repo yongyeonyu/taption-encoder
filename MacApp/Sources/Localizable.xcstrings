@@ -1,6 +1,15 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Quick Settings": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "빠른 설정"}}}},
+    "Automatic \u00b7 Beside originals or in Photos": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "자동 · 원본 옆 또는 사진 보관함"}}}},
+    "Automatic Save Location": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "저장 위치 자동으로 변경"}}}},
+    "Add from Photos\u2026": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "사진에서 영상 추가…"}}}},
+    "Remove": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "목록에서 제거"}}}},
+    "Drag to reorder": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "드래그하여 순서 변경"}}}},
+    "Saved to Photos": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "사진에 저장됨"}}}},
+    "Allow saving beside the original by selecting this folder.": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "원본 옆에 저장하려면 이 폴더를 선택해 주세요."}}}},
+    "Could not load a video from Photos.": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "사진에서 영상을 가져오지 못했습니다."}}}},
     "%lld": {
       "shouldTranslate": false
     },
@@ -20,6 +29,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "별 %lld개를 받았습니다."
+          }
+        }
+      }
+    },
+    "Adding videos…": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "영상 추가 중…"
           }
         }
       }
@@ -77,12 +96,22 @@
         }
       }
     },
-    "Cancelled. The Star was returned.": {
+    "Cancelled": {
       "localizations": {
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "취소했습니다. 별은 돌려드렸습니다."
+            "value": "취소됨"
+          }
+        }
+      }
+    },
+    "Cancelled.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "취소했습니다."
           }
         }
       }
@@ -117,6 +146,16 @@
         }
       }
     },
+    "Choose a save folder when converting": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변환할 때 저장 폴더 선택"
+          }
+        }
+      }
+    },
     "Choose where BOKKI Encoder saves converted videos.": {
       "localizations": {
         "ko": {
@@ -147,6 +186,36 @@
         }
       }
     },
+    "Codec": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코덱"
+          }
+        }
+      }
+    },
+    "Collapsed": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "접힘"
+          }
+        }
+      }
+    },
+    "Completed": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완료"
+          }
+        }
+      }
+    },
     "Convert": {
       "localizations": {
         "ko": {
@@ -167,22 +236,62 @@
         }
       }
     },
-    "Could not convert this video. The Star was returned.": {
+    "Could not convert this video.": {
       "localizations": {
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 영상은 변환하지 못했습니다. 별은 돌려드렸습니다."
+            "value": "이 영상은 변환하지 못했습니다."
           }
         }
       }
     },
-    "Drop videos here, or click to choose": {
+    "Could not read a folder. Check access and try again.": {
       "localizations": {
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "영상을 여기로 끌어다 놓거나 눌러서 고르세요"
+            "value": "폴더를 읽지 못했습니다. 접근 권한을 확인하세요."
+          }
+        }
+      }
+    },
+    "Could not return the Star.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "별을 돌려드리지 못했습니다."
+          }
+        }
+      }
+    },
+    "Drop videos or folders, or click to choose": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "영상이나 폴더를 끌어 놓거나 눌러서 선택하세요"
+          }
+        }
+      }
+    },
+    "Encoding settings": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "인코딩 설정"
+          }
+        }
+      }
+    },
+    "Expanded": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "펼쳐짐"
           }
         }
       }
@@ -197,22 +306,22 @@
         }
       }
     },
-    "H.265 · Original quality · MP4 · choose a folder when you convert": {
+    "Format": {
       "localizations": {
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "H.265 · 원본 화질 · MP4 · 변환할 때 저장 폴더 선택"
+            "value": "출력 형식"
           }
         }
       }
     },
-    "H.265 · Original quality · MP4 → %@": {
+    "Hide settings": {
       "localizations": {
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "H.265 · 원본 화질 · MP4 → %@"
+            "value": "설정 접기"
           }
         }
       }
@@ -233,6 +342,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 맥에는 이 영상을 재생할 앱이 없습니다."
+          }
+        }
+      }
+    },
+    "No supported videos found.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지원하는 영상이 없습니다."
           }
         }
       }
@@ -277,6 +396,16 @@
         }
       }
     },
+    "Original quality": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원본 화질"
+          }
+        }
+      }
+    },
     "Output Folder": {
       "localizations": {
         "ko": {
@@ -317,6 +446,16 @@
         }
       }
     },
+    "Progress": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변환 진행률"
+          }
+        }
+      }
+    },
     "Purchases restored.": {
       "localizations": {
         "ko": {
@@ -333,6 +472,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "BOKKI Encoder 종료"
+          }
+        }
+      }
+    },
+    "Resolution": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "해상도"
           }
         }
       }
@@ -357,12 +506,52 @@
         }
       }
     },
+    "Show settings": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정 펼치기"
+          }
+        }
+      }
+    },
+    "Source": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원본"
+          }
+        }
+      }
+    },
+    "The Star was returned.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "별을 돌려드렸습니다."
+          }
+        }
+      }
+    },
     "The purchase is waiting for approval.": {
       "localizations": {
         "ko": {
           "stringUnit": {
             "state": "translated",
             "value": "구매 승인을 기다리고 있습니다."
+          }
+        }
+      }
+    },
+    "This video needs H.265. Change the codec and try again.": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 영상은 H.265로 변환해 주세요."
           }
         }
       }

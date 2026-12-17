@@ -10,8 +10,7 @@ packages:
     url: https://github.com/harflabs/SwiftVLC.git
     exactVersion: 0.10.1
   bokki-encoder-kit:
-    url: https://github.com/yongyeonyu/bokki-encoder-kit.git
-    exactVersion: 1.0.0
+    path: ../../bokki-encoder-kit
   PostHog:
     url: https://github.com/PostHog/posthog-ios.git
     from: 3.59.3
@@ -53,6 +52,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Save converted videos to Photos.
         INFOPLIST_KEY_LSUIElement: YES
         INFOPLIST_KEY_CFBundleDisplayName: BOKKI Encoder
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.video

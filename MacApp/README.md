@@ -1,13 +1,27 @@
 # BOKKI Encoder for Mac (menu bar app)
 
-A native macOS app that lives in the menu bar: a small icon opens a compact popover where videos are dropped,
-converted to H.265 MP4 and saved to `~/Movies/BOKKI Encoder`. It replaces running the iPad app on a Mac.
+Drop videos or folders onto the menu bar popover, or click to choose them. Folder imports include supported videos
+in nested directories. Drag a waiting video onto another waiting row to change priority.
+The queue grows to 320 points and then scrolls. Duplicate file URLs are ignored.
+
+Automatic saving puts individual files beside the source and folder imports in a new sibling
+named <folder>_BOKKI, preserving subdirectories. Existing results receive a numeric suffix.
+Grant access to the parent directory if prompted. Use the Photos picker for library videos
+to save to Photos, without inferring album membership from a file URL. A manually selected
+destination overrides these rules until automatic saving is selected again.
+
+Click the summary to expand or collapse the settings. The default remains H.265 at original quality in MP4.
+The Mac also offers H.264 for eligible native 8-bit SDR sources and MOV output. For HDR, 10-bit or unsupported
+H.264 routes, use H.265. Source, 4K, 1440p, 1080p, 720p and 480p use the same resolution presets as iOS.
+Quick Settings adds iPhone 18 Pro, iPhone 18 Pro Max and iPad Pro 11″ sizes.
+A fixed preset follows the orientation of each video and fits the entire image in the selected frame.
+The batch uses the settings selected when Convert was pressed.
 
 - Separate Xcode project, generated from `project.yml` with `xcodegen generate`. The iOS project is untouched.
 - Shares the iOS app's engine (`TaptionEncoder/Core`, minus `Background/` and the AdMob files), Stars and
   purchases (`TaptionEncoder/App/Stars.swift`, `Purchases.swift`). Same bundle id, so purchases are shared.
-- No ads and no rewarded Star: Stars come from the first-install bonus and purchases. One video uses one Star,
-  refunded when the conversion fails or is cancelled.
+- Free conversions debit one Star per video. Cancellation and failure report a return only after a
+  successful refund. Unlimited conversions neither debit nor refund Stars.
 - Needs the `macos-arm64` slice of `Vendor/FFmpegLGPLDecodeBridge` (built by its script).
 
 Build (work volume, see `CLAUDE.md`):
@@ -25,3 +39,21 @@ Debug-only launch arguments:
 
 An unsigned debug run is not sandboxed and writes to the real `~/Library` (Star wallet key `com.taption.encoder.stars`,
 `Application Support/TaptionEncoder`, the `com.taption.encoder` defaults). Remove them after testing.
+
+## Isolated settings check
+
+Build Debug with a separate bundle ID, then run the script below with ffmpeg and ffprobe on PATH.
+The check uses generated files, a fake wallet and a separate pending-save manifest. It sends clicks only
+to its own test popover. Its first output line is the temporary folder containing logs and screenshots.
+
+```bash
+W=/Volumes/TaptionEncoderWork2
+export TMPDIR="$W/tmp/"
+D="$W/tmp/mac-settings-check"
+lockf -k /tmp/bokki-build.lock nice -n 15 xcodebuild -project MacApp/BOKKIEncoderMac.xcodeproj \
+  -scheme BOKKIEncoderMac -configuration Debug -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath "$D/dd" -jobs 1 -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO \
+  PRODUCT_BUNDLE_IDENTIFIER=com.bokki.encoder.settingscheck \
+  'OTHER_SWIFT_FLAGS=$(inherited) -DBOKKI_MAC_APP -disable-sandbox' build
+nice -n 15 bash MacApp/Tests/check-settings.sh "$D/dd/Build/Products/Debug/BOKKI Encoder.app" "$D"
+```

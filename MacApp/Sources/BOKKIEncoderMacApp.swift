@@ -12,6 +12,12 @@ struct BOKKIEncoderMacApp: App {
     @State private var model: MacEncoderModel
 
     init() {
+        #if DEBUG
+        if let check = MacSettingsChecks.makeIfRequested() {
+            _model = State(initialValue: check)
+            return
+        }
+        #endif
         let model = MacEncoderModel()
         _model = State(initialValue: model)
         MenuBarAppDelegate.model = model

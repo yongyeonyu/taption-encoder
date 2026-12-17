@@ -17,7 +17,7 @@ enum MacDebugLaunch {
             .map { URL(fileURLWithPath: $0) }
         Task { @MainActor in
             await model.refreshWallet()
-            model.add(urls: urls)
+            await model.add(urls: urls)
             model.startConverting()
             while model.isConverting {
                 try? await Task.sleep(for: .milliseconds(200))
@@ -53,6 +53,286 @@ enum MacDebugPreviewWindow {
         window.level = .floating
         window.makeKeyAndOrderFront(nil)
         self.window = window
+    }
+}
+#endif
+
+#if DEBUG
+/// Local smoke checks run only under the isolated test bundle ID, never with the installed wallet.
+@MainActor
+enum MacSettingsChecks {
+    private struct Entitlement: LifetimeUnlockStoring {
+        let isUnlocked: Bool
+        func setUnlocked(_ unlocked: Bool) {}
+    }
+
+    private struct RefundFailureWallet: StarWalletManaging, Sendable {
+        let wallet: FakeStarWalletStore
+        func currentSnapshot() async -> StarWalletSnapshot { await wallet.currentSnapshot() }
+        func consumeStar(source: String) async throws -> StarWalletSnapshot {
+            try await wallet.consumeStar(source: source)
+        }
+        func refundStar(source: String) async throws -> StarWalletSnapshot { throw CocoaError(.fileWriteUnknown) }
+        func earnStar(source: String) async throws -> StarWalletSnapshot { throw CocoaError(.featureUnsupported) }
+        func creditPurchase(product: StoreProduct, transactionID: UInt64) async throws -> Int { 0 }
+        func revokePurchase(transactionID: UInt64) async throws -> Int { 0 }
+    }
+
+    static func makeIfRequested() -> MacEncoderModel? {
+        guard Bundle.main.bundleIdentifier == "com.bokki.encoder.settingscheck",
+              let path = ProcessInfo.processInfo.environment["BOKKI_SETTINGS_CHECK"] else { return nil }
+        let root = URL(fileURLWithPath: path, isDirectory: true)
+        let folder = root.appendingPathComponent("out", isDirectory: true)
+        LifetimeUnlock.store = Entitlement(isUnlocked: true)
+        let wallet = FakeStarWalletStore()
+        let model = MacEncoderModel.isolatedCheckModel(wallet: wallet, folder: folder)
+        Task { @MainActor in
+            do {
+                if ProcessInfo.processInfo.environment["BOKKI_COMPARE_SPEED"] == "1" {
+                    try await compareSpeed(root: root)
+                } else {
+                    try await run(model, wallet: wallet, root: root)
+                }
+                print("MAC_SETTINGS_OK")
+                exit(0)
+            } catch {
+                print("MAC_SETTINGS_FAILURE", error)
+                exit(1)
+            }
+        }
+        return model
+    }
+
+    static func compareSpeed(root: URL) async throws {
+        let engine = TaptionVideoCore(services: TaptionVideoCoreServices(
+            inspector: AVFoundationMediaInspector(), encoder: AVFoundationHEVCEncoderService(),
+            storageChecker: FileSystemStorageChecker(),
+            pendingSaveStore: FilePendingSaveStore(fileURL: root.appendingPathComponent("bench.json"),
+                                                   recoveryDirectoryURL: root, orphanedOutputCutoff: nil),
+            saveGateAuthorizer: MacSaveGate()))
+        let software = ProcessInfo.processInfo.environment["BOKKI_COMPARE_CLOCK"] == "1"
+        let source = root.appendingPathComponent(software ? "input.webm" : "input.mp4")
+        let originalClockSetting = SW_ClockFreeDecode.isEnabled
+        defer { SW_ClockFreeDecode.isEnabled = originalClockSetting }
+        for (index, fast) in [false, true, true, false, false, true, true, false].enumerated() {
+            if software { SW_ClockFreeDecode.isEnabled = fast }
+            let prior = SW_ClockFreeDecode.completedRunCount
+            let start = ProcessInfo.processInfo.systemUptime
+            let output = root.appendingPathComponent("trial-\(index).mp4")
+            let policy = TaptionVideoOutputPolicy(advancedOptions: .init(optimizationProfile: fast && !software ? .performance : nil))
+            let job = try await engine.prepareSingleAssetJob(sourceURL: source, temporaryOutputURL: output,
+                                                             outputPolicy: policy)
+            let result = try await engine.encodePreparedJob(job) { _ in }
+            if let state = result.pendingSaveState { try await engine.services.pendingSaveStore.removePendingState(id: state.id) }
+            let elapsed = ProcessInfo.processInfo.systemUptime - start
+            let copied = result.usedLosslessCopy == true
+            let label = software ? (fast ? "clockFree" : "paced") : (fast ? "performance" : "default")
+            print("SPEED", index, label, copied ? "copy" : "encode", elapsed, SW_ClockFreeDecode.completedRunCount - prior)
+            fflush(stdout)
+            if index == 0 && !software {
+                let copy = root.appendingPathComponent("unchanged.mp4")
+                let second = try await engine.prepareSingleAssetHEVCJob(sourceURL: output, temporaryOutputURL: copy)
+                let same = try await engine.encodePreparedJob(second) { _ in }
+                try check(same.usedLosslessCopy == true &&
+                          FileManager.default.contentsEqual(atPath: output.path, andPath: copy.path), "HEVC copy")
+                if let state = same.pendingSaveState { try await engine.services.pendingSaveStore.removePendingState(id: state.id) }
+            }
+        }
+    }
+
+    struct CheckFailure: Error { let reason: String }
+    static func check(_ condition: Bool, _ reason: String) throws {
+        guard condition else { throw CheckFailure(reason: reason) }
+    }
+
+    static func run(_ model: MacEncoderModel, wallet: FakeStarWalletStore, root: URL) async throws {
+        let inputs = root.appendingPathComponent("inputs")
+        let source = inputs.appendingPathComponent("clip.mov")
+        let broken = root.appendingPathComponent("broken.mp4")
+        await model.add(urls: [inputs, source, source])
+        try check(model.waitingCount == 2, "Folder scan or duplicate filtering")
+        let ids = model.items.map(\.id)
+        try check(model.reorder(ids[1], onto: ids[0]) && model.items.first?.id == ids[1], "Queue priority")
+        try check(model.reorder(ids[0], onto: ids[1]), "Restore order")
+        try await checkPopover(model, root: root)
+        for (codec, resolution, container) in [
+            (model.settings.codec, model.settings.resolution, model.settings.container),
+            (.hevc, .source, .mp4),
+            (.hevc, .hd720, .mov), (.h264, .hd720, .mp4), (.h264, .source, .mov)
+        ] {
+            model.settings = .init(codec: codec, resolution: resolution, container: container)
+            await model.add(urls: [inputs])
+            print("BATCH", model.settings.summary)
+            model.startConverting()
+            model.settings = .init()
+            try await waitForFinish(model)
+            try check(model.items.count == 2, "Batch count")
+            for item in model.items {
+                guard case .done(let url) = item.state else { throw CheckFailure(reason: String(describing: item.state)) }
+                let asset = try await AVFoundationMediaInspector().inspectVideo(at: url)
+                print("OUTPUT", url.lastPathComponent, asset.videoTrack?.codec.rawValue ?? "missing")
+                try check(asset.videoTrack?.codec == codec && url.pathExtension == container.defaultFileExtension,
+                          "Codec or extension")
+                if resolution == .source && codec == .h264 && container == .mov {
+                    try check(FileManager.default.contentsEqual(atPath: item.sourceURL.path, andPath: url.path),
+                              "Unchanged H.264 MOV was re-encoded")
+                }
+                let portrait = item.displayName == "portrait.mov"
+                let width = resolution == .source ? 1920 : 1280
+                let height = resolution == .source ? 1080 : 720
+                try check(asset.videoTrack?.displaySize == TaptionPixelSize(
+                    width: portrait ? height : width, height: portrait ? width : height), "Dimensions")
+            }
+            model.clearFinished()
+        }
+        let automatic = MacEncoderModel.isolatedCheckModel(wallet: wallet, folder: root)
+        automatic.restoreAutomaticSaving()
+        let sub = root.appendingPathComponent("group/nested", isDirectory: true)
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: source, to: sub.appendingPathComponent("item.mov"))
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("group_BOKKI"), withIntermediateDirectories: true)
+        await automatic.add(urls: [source, sub.deletingLastPathComponent()])
+        automatic.settings = .init(codec: .h264, resolution: .source, container: .mov)
+        automatic.startConverting()
+        try await waitForFinish(automatic)
+        for relative in ["inputs/clip_BOKKI.mov", "group_BOKKI 2/nested/item_BOKKI.mov"] {
+            try check(FileManager.default.contentsEqual(atPath: source.path, andPath: root.appendingPathComponent(relative).path),
+                      "Automatic location " + relative)
+        }
+        for preset in TaptionOutputResolutionPreset.devices {
+            let size = preset.standardSize(for: .init(width: 1080, height: 1920))
+            try check(size?.height == preset.referenceSize?.width, "Device orientation")
+        }
+        _ = try await wallet.earnStar(source: "fixture")
+        for paid in [true, false] {
+            LifetimeUnlock.store = Entitlement(isUnlocked: paid)
+            await model.refreshWallet()
+            try check(model.starBalance == 1 && model.isUnlimited == paid, "Entitlement")
+            await model.add(urls: [source])
+            model.startConverting()
+            while model.isConverting && model.items.first?.state == .waiting { await Task.yield() }
+            model.cancel()
+            try await waitForFinish(model)
+            guard case .cancelled(let text) = model.items.first?.state else { throw CheckFailure(reason: "Cancel state") }
+            print("CANCEL", paid, text)
+            let returned = String(localized: "The Star was returned.")
+            try check(text.contains(returned) == !paid && model.starBalance == 1, "Cancel refund")
+            model.clearFinished()
+            await model.add(urls: [broken])
+            model.startConverting()
+            try await waitForFinish(model)
+            guard case .failed(let detail) = model.items.first?.state else { throw CheckFailure(reason: "Failure state") }
+            print("ERROR", paid, detail)
+            try check(detail.contains(returned) == !paid && model.starBalance == 1, "Failure refund")
+            model.clearFinished()
+            let events = await wallet.currentSnapshot().events
+            try check(events.filter { $0.kind == .encodingStart }.count == (paid ? 0 : 2), "Debits")
+            try check(events.filter { $0.kind == .failureRefund }.count == (paid ? 0 : 2), "Refunds")
+        }
+        await model.add(urls: [source])
+        model.startConverting()
+        try await waitForFinish(model)
+        try check(model.starBalance == 0, "Free conversion charge")
+        model.clearFinished()
+        await model.add(urls: [source])
+        model.startConverting()
+        try check(!model.isConverting && model.waitingCount == 1 && model.message != nil, "Insufficient balance")
+        _ = try await wallet.earnStar(source: "fixture")
+        let failing = MacEncoderModel.isolatedCheckModel(wallet: RefundFailureWallet(wallet: wallet),
+                                                        folder: root.appendingPathComponent("out"))
+        await failing.refreshWallet()
+        await failing.add(urls: [source])
+        failing.startConverting()
+        while failing.isConverting && failing.items.first?.state == .waiting { await Task.yield() }
+        failing.cancel()
+        try await waitForFinish(failing)
+        guard case .cancelled(let detail) = failing.items.first?.state else { throw CheckFailure(reason: "Failed refund") }
+        print("CANCEL refund-error", detail)
+        try check(failing.starBalance == 0 && detail.contains(String(localized: "Could not return the Star."))
+                  && !detail.contains(String(localized: "The Star was returned.")), "False refund confirmation")
+    }
+
+    static func waitForFinish(_ model: MacEncoderModel) async throws {
+        while model.isConverting { try await Task.sleep(for: .milliseconds(50)) }
+    }
+
+    /// Send events only to our own popover. No global cursor or keyboard events.
+    static func click(_ point: CGPoint, in window: NSWindow) throws {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else {
+                throw CheckFailure(reason: "Click event")
+            }
+            window.sendEvent(event)
+        }
+    }
+
+    static func checkPopover(_ model: MacEncoderModel, root: URL) async throws {
+        let anchor = NSPanel(contentRect: NSRect(x: 100, y: (NSScreen.main?.visibleFrame.maxY ?? 800) - 32,
+                                                 width: 24, height: 22),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        anchor.alphaValue = 0.01
+        anchor.orderBack(nil)
+        let popover = NSPopover()
+        let controller = NSHostingController(rootView: MenuBarPopoverView(model: model, close: {}))
+        controller.sizingOptions = .preferredContentSize
+        popover.contentViewController = controller
+        popover.animates = false
+        popover.behavior = .applicationDefined
+        guard let view = anchor.contentView else { throw CheckFailure(reason: "Anchor") }
+        popover.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+        defer { popover.close(); anchor.orderOut(nil) }
+        guard let window = controller.view.window else { throw CheckFailure(reason: "Popover") }
+        window.alphaValue = 0.01
+        var frames: [NSRect] = []
+        var sizes: [NSSize] = []
+        for index in 0...2 {
+            if index > 0 {
+                let view = controller.view
+                let fromBottom = 95 + view.bounds.height - sizes[0].height
+                let point = CGPoint(x: 150, y: view.isFlipped ? view.bounds.height - fromBottom : fromBottom)
+                try click(view.convert(point, to: nil), in: window)
+            }
+            try await Task.sleep(for: .milliseconds(700))
+            let content = controller.view
+            content.layoutSubtreeIfNeeded()
+            frames.append(window.frame)
+            sizes.append(content.bounds.size)
+            print("POPOVER", index, window.frame, content.bounds)
+            if index == 1 {
+                for y: CGFloat in [264, 332] {
+                    let point = CGPoint(x: 260, y: content.isFlipped ? y : content.bounds.height - y)
+                    try click(content.convert(point, to: nil), in: window)
+                    try await Task.sleep(for: .milliseconds(180))
+                }
+                try check(model.settings.codec == .h264 && model.settings.container == .mov, "Option buttons")
+                let observer = NotificationCenter.default.addObserver(
+                    forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main
+                ) { note in
+                    guard let menu = note.object as? NSMenu else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        let index = menu.indexOfItem(withTitle: "720p")
+                        if index >= 0 { menu.performActionForItem(at: index) }
+                        menu.cancelTracking()
+                    }
+                }
+                defer { NotificationCenter.default.removeObserver(observer) }
+                let menuPoint = CGPoint(x: 204, y: content.isFlipped ? 298 : content.bounds.height - 298)
+                try click(content.convert(menuPoint, to: nil), in: window)
+                try await Task.sleep(for: .milliseconds(500))
+                try check(model.settings.resolution == .hd720, "Resolution menu")
+            }
+            if let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
+                content.cacheDisplay(in: content.bounds, to: rep)
+                try rep.representation(using: .png, properties: [:])?.write(to: root.appendingPathComponent("view-\(index).png"))
+            }
+        }
+        try check(model.settings.summary == "H.264 · 720p · MOV",
+                  "Collapsed summary")
+        try check(frames[1].height > frames[0].height + 55 && abs(frames[1].maxY - frames[0].maxY) < 2
+                  && sizes[2] == sizes[0] && abs(frames[2].height - frames[0].height) <= 1
+                  && frames[1].width == frames[0].width, "Popover expansion")
     }
 }
 #endif
