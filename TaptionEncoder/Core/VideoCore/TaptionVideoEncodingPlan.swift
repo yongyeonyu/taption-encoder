@@ -197,22 +197,76 @@ enum TaptionOutputResolutionPreset: String, Codable, Equatable, CaseIterable {
     case fullHD
     case hd720
     case sd480
-    case phone18Pro, phone18Max, padPro11
+    case phone11
+    case phone11Pro
+    case phone11Max
+    case phoneSE
+    case phoneMini
+    case phone12
+    case phone12Max
+    case phone14Pro
+    case phone14Max
+    case phone18Pro
+    case phone18Max
+    case phoneAir
+    case phoneDuoOuter
+    case phoneDuoInner
+    case padRetina
+    case pad102
+    case pad105
+    case padAir11
+    case padMini
+    case padMiniNew
+    case padProOld
+    case padPro11
+    case padAir13
+    case padPro13
 
-    static let devices: [Self] = [.phone18Pro, .phone18Max, .padPro11]
+    static let standard: [Self] = [.source, .uhd4k, .qhd1440, .fullHD, .hd720, .sd480]
+    static let phones: [Self] = [.phone11, .phone11Pro, .phone11Max, .phoneSE, .phoneMini, .phone12, .phone12Max, .phone14Pro, .phone14Max, .phone18Pro, .phone18Max, .phoneAir, .phoneDuoOuter, .phoneDuoInner]
+    static let pads: [Self] = [.padRetina, .pad102, .pad105, .padAir11, .padMini, .padMiniNew, .padProOld, .padPro11, .padAir13, .padPro13]
+    static let devices = phones + pads
+
+    private var device: (models: String, width: Int, height: Int)? {
+        switch self {
+        case .phone11: return ("iPhone 11", 1792, 828)
+        // Native 1125 and 1179 round down to even dimensions in the video pipelines.
+        case .phone11Pro: return ("iPhone 11 Pro", 2436, 1124)
+        case .phone11Max: return ("iPhone 11 Pro Max", 2688, 1242)
+        case .phoneSE: return ("iPhone SE 2 / 3", 1334, 750)
+        case .phoneMini: return ("iPhone 12 mini / 13 mini", 2340, 1080)
+        case .phone12: return ("iPhone 12 / 12 Pro / 13 / 13 Pro / 14 / 16e / 17e", 2532, 1170)
+        case .phone12Max: return ("iPhone 12 Pro Max / 13 Pro Max · 14 Plus", 2778, 1284)
+        case .phone14Pro: return ("iPhone 14 Pro / 15 / 15 Pro / 16", 2556, 1178)
+        case .phone14Max: return ("iPhone 14 Pro Max / 15 Pro Max · 15 Plus / 16 Plus", 2796, 1290)
+        case .phone18Pro: return ("iPhone 16 Pro / 17 / 17 Pro / 18 Pro", 2622, 1206)
+        case .phone18Max: return ("iPhone 16 Pro Max / 17 Pro Max / 18 Pro Max", 2868, 1320)
+        case .phoneAir: return ("iPhone Air", 2736, 1260)
+        case .phoneDuoOuter: return ("iPhone Duo 5.4″", 2034, 1398)
+        case .phoneDuoInner: return ("iPhone Duo 7.6″", 2670, 1878)
+        case .padRetina: return ("iPad 9.7″ / mini 7.9″", 2048, 1536)
+        case .pad102: return ("iPad 10.2″", 2160, 1620)
+        case .pad105: return ("iPad Air / Pro 10.5″", 2224, 1668)
+        case .padAir11: return ("iPad / Air 10.9″ · 11″", 2360, 1640)
+        case .padMini: return ("iPad mini 6 / A17 Pro", 2266, 1488)
+        case .padMiniNew: return ("iPad mini A20 Pro", 2316, 1512)
+        case .padProOld: return ("iPad Pro 11″ (2018–2022)", 2388, 1668)
+        case .padPro11: return ("iPad Pro 11″ (M4 / M5)", 2420, 1668)
+        case .padAir13: return ("iPad Air 13″ / Pro 12.9″", 2732, 2048)
+        case .padPro13: return ("iPad Pro 13″ (M4 / M5)", 2752, 2064)
+        case .source, .uhd4k, .qhd1440, .fullHD, .hd720, .sd480: return nil
+        }
+    }
 
     var quickTitle: String {
-        guard let size = referenceSize, Self.devices.contains(self) else { return menuTitle }
-        return "\(menuTitle) · \(size.width)×\(size.height)"
+        guard let device else { return menuTitle }
+        return "\(device.models) · \(menuTitle)"
     }
 
     var menuTitle: String {
         switch self {
         case .source:
             return String(localized: "Source")
-        case .phone18Pro: return "iPhone 18 Pro"
-        case .phone18Max: return "iPhone 18 Pro Max"
-        case .padPro11: return "iPad Pro 11″"
         case .uhd4k:
             return "4K"
         case .qhd1440:
@@ -223,6 +277,9 @@ enum TaptionOutputResolutionPreset: String, Codable, Equatable, CaseIterable {
             return "720p"
         case .sd480:
             return "480p"
+        default:
+            guard let device else { return "" }
+            return "\(device.width)×\(device.height)"
         }
     }
 
@@ -230,9 +287,6 @@ enum TaptionOutputResolutionPreset: String, Codable, Equatable, CaseIterable {
         switch self {
         case .source:
             return nil
-        case .phone18Pro: return TaptionPixelSize(width: 2622, height: 1206)
-        case .phone18Max: return TaptionPixelSize(width: 2868, height: 1320)
-        case .padPro11: return TaptionPixelSize(width: 2420, height: 1668)
         case .uhd4k:
             return TaptionPixelSize(width: 3840, height: 2160)
         case .qhd1440:
@@ -243,6 +297,8 @@ enum TaptionOutputResolutionPreset: String, Codable, Equatable, CaseIterable {
             return TaptionPixelSize(width: 1280, height: 720)
         case .sd480:
             return TaptionPixelSize(width: 854, height: 480)
+        default:
+            return device.map { TaptionPixelSize(width: $0.width, height: $0.height) }
         }
     }
 

@@ -1429,51 +1429,38 @@ struct HomeView: View {
                 isEnabled: viewModel.canChangeOutputSelection,
                 metrics: metrics
             ) {
-                let availableResolutions = viewModel.outputResolutionOptions.filter { viewModel.resolutionPresetIsAvailable($0) }
-                let unavailableResolutions = viewModel.outputResolutionOptions.filter { !viewModel.resolutionPresetIsAvailable($0) }
-
+                ForEach(TaptionOutputResolutionPreset.standard, id: \.self) { preset in
+                    let enabled = viewModel.resolutionPresetIsAvailable(preset)
+                    Button { viewModel.selectOutputResolution(preset) } label: {
+                        menuItemLabel(title: viewModel.outputResolutionMenuTitle(preset),
+                                      isSelected: preset == viewModel.selectedOutput.resolutionPreset,
+                                      isEnabled: enabled)
+                    }
+                    .disabled(!enabled)
+                }
                 Section("Quick Settings") {
-                    ForEach(TaptionOutputResolutionPreset.devices, id: \.self) { preset in
-                        Button { viewModel.selectOutputResolution(preset) } label: {
-                            menuItemLabel(title: preset.quickTitle,
-                                          isSelected: preset == viewModel.selectedOutput.resolutionPreset,
-                                          isEnabled: true)
-                        }
-                    }
-                }
-                ForEach(availableResolutions.filter { !TaptionOutputResolutionPreset.devices.contains($0) }, id: \.self) { preset in
-                    Button {
-                        viewModel.selectOutputResolution(preset)
-                    } label: {
-                        menuItemLabel(
-                            title: viewModel.outputResolutionMenuTitle(preset),
-                            isSelected: preset == viewModel.selectedOutput.resolutionPreset,
-                            isEnabled: true
-                        )
-                    }
-                }
-
-                if !availableResolutions.isEmpty && !unavailableResolutions.isEmpty {
-                    Divider()
-                }
-
-                ForEach(unavailableResolutions, id: \.self) { preset in
-                    Button {
-                        viewModel.selectOutputResolution(preset)
-                    } label: {
-                        menuItemLabel(
-                            title: viewModel.outputResolutionMenuTitle(preset),
-                            isSelected: preset == viewModel.selectedOutput.resolutionPreset,
-                            isEnabled: false
-                        )
-                    }
-                    .disabled(true)
+                    deviceResolutionMenu("iPhone", presets: TaptionOutputResolutionPreset.phones)
+                    deviceResolutionMenu("iPad", presets: TaptionOutputResolutionPreset.pads)
                 }
             }
 
             outputSizeControl(metrics: metrics)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func deviceResolutionMenu(_ title: String, presets: [TaptionOutputResolutionPreset]) -> some View {
+        Menu(title) {
+            ForEach(presets, id: \.self) { preset in
+                let enabled = viewModel.resolutionPresetIsAvailable(preset)
+                Button { viewModel.selectOutputResolution(preset) } label: {
+                    menuItemLabel(title: preset.quickTitle,
+                                  isSelected: preset == viewModel.selectedOutput.resolutionPreset,
+                                  isEnabled: enabled)
+                }
+                .disabled(!enabled)
+            }
+        }
     }
 
     /// Shown only when the chosen frame has a different shape than the source: fit, fill (crop) or stretch.

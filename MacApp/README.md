@@ -13,7 +13,7 @@ destination overrides these rules until automatic saving is selected again.
 Click the summary to expand or collapse the settings. The default remains H.265 at original quality in MP4.
 The Mac also offers H.264 for eligible native 8-bit SDR sources and MOV output. For HDR, 10-bit or unsupported
 H.264 routes, use H.265. Source, 4K, 1440p, 1080p, 720p and 480p use the same resolution presets as iOS.
-Quick Settings adds iPhone 18 Pro, iPhone 18 Pro Max and iPad Pro 11″ sizes.
+Standard sizes appear first. Quick Settings groups iPhone and iPad models by resolution. Odd display dimensions 1125 and 1179 round down to 1124 and 1178 for video.
 A fixed preset follows the orientation of each video and fits the entire image in the selected frame.
 The batch uses the settings selected when Convert was pressed.
 

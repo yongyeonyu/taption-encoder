@@ -93,6 +93,22 @@ struct MenuBarPopoverView: View {
         .accessibilityIdentifier("mac.encoding.settings")
     }
 
+    private func deviceMenu(_ title: String, presets: [TaptionOutputResolutionPreset]) -> some View {
+        Menu(title) {
+            ForEach(presets, id: \.self) { preset in
+                Button {
+                    model.settings.resolution = preset
+                } label: {
+                    if model.settings.resolution == preset {
+                        Label(preset.quickTitle, systemImage: "checkmark")
+                    } else {
+                        Text(preset.quickTitle)
+                    }
+                }
+            }
+        }
+    }
+
     private var settingsPanel: some View {
         Grid(horizontalSpacing: 16, verticalSpacing: 6) {
             GridRow {
@@ -103,15 +119,14 @@ struct MenuBarPopoverView: View {
                 Text("Resolution")
                 Menu {
                     Picker("Resolution", selection: $model.settings.resolution) {
-                        Section("Quick Settings") {
-                            ForEach(TaptionOutputResolutionPreset.devices, id: \.self) { preset in
-                                Text(preset.quickTitle).tag(preset)
-                            }
-                        }
-                        ForEach(TaptionOutputResolutionPreset.allCases.filter { !TaptionOutputResolutionPreset.devices.contains($0) }, id: \.self) { preset in
+                        ForEach(TaptionOutputResolutionPreset.standard, id: \.self) { preset in
                             Text(MacOutputSettings.title(for: preset)).tag(preset)
                         }
                     }.pickerStyle(.inline)
+                    Section("Quick Settings") {
+                        deviceMenu("iPhone", presets: TaptionOutputResolutionPreset.phones)
+                        deviceMenu("iPad", presets: TaptionOutputResolutionPreset.pads)
+                    }
                 } label: {
                     HStack {
                         Text(MacOutputSettings.title(for: model.settings.resolution))
