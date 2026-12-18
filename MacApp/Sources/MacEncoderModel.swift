@@ -83,6 +83,8 @@ final class MacEncoderModel {
     private(set) var isConverting = false
     private(set) var isPurchasing = false
     private(set) var isImporting = false
+    let agent = EncoderAgent()
+    @ObservationIgnored var agentCompletion: ((String) -> Void)?
     var settings = MacOutputSettings()
     var settingsExpanded = false
     var message: String?
@@ -226,19 +228,33 @@ final class MacEncoderModel {
         items.removeAll(where: \.isFinished)
     }
 
-    func startConverting() {
+    func startConverting(target: UUID? = nil, proposal: MacOutputSettings? = nil) {
         guard !isConverting, !isImporting, waitingCount > 0 else { return }
         isUnlimited = LifetimeUnlock.isActive
-        if !isUnlimited, starBalance < waitingCount {
+        let batchIDs = Set(items.filter { $0.state == .waiting && (target == nil || $0.id == target) }.map(\.id))
+        guard !batchIDs.isEmpty else { return }
+        if !isUnlimited, starBalance < batchIDs.count {
             message = String(localized: "Not enough Stars. One video uses one Star.")
             return
         }
         isConverting = true
         message = nil
-        let batchSettings = settings
+        let batchSettings = proposal ?? settings
         conversionTask = Task { [weak self] in
-            await self?.convertWaitingItems(settings: batchSettings)
-            self?.isConverting = false
+            guard let self else { return }
+            await self.convertWaitingItems(settings: batchSettings, target: target)
+            self.isConverting = false
+            if let finish = self.agentCompletion {
+                self.agentCompletion = nil
+                let batch = self.items.filter { batchIDs.contains($0.id) }
+                let success = batch.count == batchIDs.count && batch.allSatisfy {
+                    switch $0.state {
+                    case .done, .savedToPhotos: return true
+                    default: return false
+                    }
+                }
+                finish(success ? "applied" : (Task.isCancelled ? "cancelled" : "failed"))
+            }
         }
     }
 
@@ -246,13 +262,13 @@ final class MacEncoderModel {
         conversionTask?.cancel()
     }
 
-    private func convertWaitingItems(settings: MacOutputSettings) async {
+    private func convertWaitingItems(settings: MacOutputSettings, target: UUID?) async {
         defer {
             for url in grantedFolders.values { url.stopAccessingSecurityScopedResource() }
             grantedFolders.removeAll()
             siblingFolders.removeAll()
         }
-        while let index = items.firstIndex(where: { $0.state == .waiting }) {
+        while let index = items.firstIndex(where: { $0.state == .waiting && (target == nil || $0.id == target) }) {
             if Task.isCancelled { break }
             await convert(at: index, settings: settings)
         }
@@ -341,8 +357,10 @@ final class MacEncoderModel {
         let didAccess = scope.startAccessingSecurityScopedResource()
         defer { if didAccess { scope.stopAccessingSecurityScopedResource() } }
         let fileExtension = settings.container.defaultFileExtension
-        let temporaryURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString)
+        // Check capacity and encode on the destination volume. The final move is
+        // then a rename, even when the selected folder is on an external SSD.
+        let temporaryURL = (folder ?? FileManager.default.temporaryDirectory)
+            .appendingPathComponent(".bokki-\(UUID().uuidString)")
             .appendingPathExtension(fileExtension)
         do {
             try Task.checkCancellation()

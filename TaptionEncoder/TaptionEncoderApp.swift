@@ -1,5 +1,7 @@
 import SwiftUI
 import UIKit
+import AppIntents
+import UniformTypeIdentifiers
 
 extension Notification.Name {
     static let taptionExternalVideoOpenRequested = Notification.Name("TaptionExternalVideoOpenRequested")
@@ -38,6 +40,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     ) -> Bool {
         // Must happen before launch finishes or the system rejects the registration.
         UIApplicationBackgroundEncodingCoordinator.registerLaunchHandler()
+        try? FileManager.default.removeItem(at: EncodeFilesIntent.directory)
         // The queue is not kept across launches, so cut copies left by an earlier run belong to no card.
         try? FileManager.default.removeItem(
             at: FileManager.default.temporaryDirectory.appendingPathComponent("taption-cuts", isDirectory: true)
@@ -344,3 +347,60 @@ private enum DebugLiveActivityProbe {
     }
 }
 #endif
+
+/// A Files share-sheet shortcut prepares the selection without spending Stars.
+struct EncodeFilesIntent: AppIntent {
+    static let title: LocalizedStringResource = "Encode with BOKKI Encoder"
+    static let openAppWhenRun = true
+    static var directory: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("EncoderShortcutVideos", isDirectory: true)
+    }
+
+    @Parameter(title: "Videos", supportedContentTypes: [.movie])
+    var videos: [IntentFile]
+
+    func perform() async throws -> some IntentResult {
+        let urls = try Self.stage(videos, in: Self.directory.appendingPathComponent(UUID().uuidString, isDirectory: true))
+        await MainActor.run {
+            for url in urls { ExternalVideoOpenInbox.enqueue(url, postsNotification: false) }
+            NotificationCenter.default.post(name: .taptionExternalVideoOpenRequested, object: nil)
+        }
+        return .result()
+    }
+
+    static func stage(_ videos: [IntentFile], in batch: URL) throws -> [URL] {
+        var urls: [URL] = []
+        guard !videos.isEmpty else { throw CocoaError(.fileReadUnsupportedScheme) }
+        try FileManager.default.createDirectory(at: batch.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: batch, withIntermediateDirectories: false)
+        do {
+            for (index, video) in videos.enumerated() {
+                try Task.checkCancellation()
+                let name = (video.filename as NSString).lastPathComponent
+                let folder = batch.appendingPathComponent(String(index), isDirectory: true)
+                let destination = folder.appendingPathComponent(name)
+                guard ExternalVideoOpenPolicy.canHandle(url: destination) else {
+                    throw CocoaError(.fileReadUnknown)
+                }
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                if let source = video.fileURL {
+                    let access = source.startAccessingSecurityScopedResource()
+                    defer { if access { source.stopAccessingSecurityScopedResource() } }
+                    let values = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                    guard values.isRegularFile == true, values.isSymbolicLink != true else {
+                        throw CocoaError(.fileReadUnsupportedScheme)
+                    }
+                    try FileManager.default.copyItem(at: source, to: destination)
+                } else {
+                    try video.data.write(to: destination, options: .atomic)
+                }
+                urls.append(destination)
+            }
+            try Task.checkCancellation()
+        } catch {
+            try? FileManager.default.removeItem(at: batch)
+            throw error
+        }
+        return urls
+    }
+}

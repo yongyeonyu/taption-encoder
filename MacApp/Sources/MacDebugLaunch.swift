@@ -88,7 +88,19 @@ enum MacSettingsChecks {
         let model = MacEncoderModel.isolatedCheckModel(wallet: wallet, folder: folder)
         Task { @MainActor in
             do {
-                if ProcessInfo.processInfo.environment["BOKKI_COMPARE_SPEED"] == "1" {
+                if let target = ProcessInfo.processInfo.environment["BOKKI_FRAME_CHECK"] {
+                    model.settings.codec = target == "h264" ? .h264 : .hevc
+                    if ProcessInfo.processInfo.environment["BOKKI_FRAME_MOV"] == "1" { model.settings.container = .mov }
+                    await model.add(urls: [root.appendingPathComponent("inputs", isDirectory: true)])
+                    try check(!model.items.isEmpty, "No frame fixtures imported")
+                    model.startConverting()
+                    while model.isConverting { try await Task.sleep(for: .milliseconds(100)) }
+                    for item in model.items { print("FRAME_CHECK", item.displayName, item.state) }
+                    try check(model.items.allSatisfy {
+                        if case .done = $0.state { return true }
+                        return false
+                    }, "Incomplete conversion")
+                } else if ProcessInfo.processInfo.environment["BOKKI_COMPARE_SPEED"] == "1" {
                     try await compareSpeed(root: root)
                 } else {
                     try await run(model, wallet: wallet, root: root)
@@ -154,12 +166,22 @@ enum MacSettingsChecks {
         let inputs = root.appendingPathComponent("inputs")
         let source = inputs.appendingPathComponent("clip.mov")
         let broken = root.appendingPathComponent("broken.mp4")
-        await model.add(urls: [inputs, source, source])
+        try await checkAgent(source:source, root:root)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        try check(board.writeObjects([inputs as NSURL, source as NSURL]), "Finder pasteboard")
+        let urls = MenuBarAppDelegate.selectedFiles(board)
+        try check(urls.map(\.path) == [inputs.path, source.path], "Finder multi-selection")
+        await model.add(urls: urls + [source])
         try check(model.waitingCount == 2, "Folder scan or duplicate filtering")
         let ids = model.items.map(\.id)
         try check(model.reorder(ids[1], onto: ids[0]) && model.items.first?.id == ids[1], "Queue priority")
         try check(model.reorder(ids[0], onto: ids[1]), "Restore order")
-        try await checkPopover(model, root: root)
+        let preview = MacEncoderModel.isolatedCheckModel(wallet: wallet, folder: root)
+        preview.restoreAutomaticSaving()
+        await preview.add(urls: [inputs])
+        try await checkPopover(preview, root: root)
+        model.settings = preview.settings
         for (codec, resolution, container) in [
             (model.settings.codec, model.settings.resolution, model.settings.container),
             (.hevc, .source, .mp4),
@@ -257,6 +279,55 @@ enum MacSettingsChecks {
                   && !detail.contains(String(localized: "The Star was returned.")), "False refund confirmation")
     }
 
+    private static func checkAgent(source: URL, root: URL) async throws {
+        let folder = root.appendingPathComponent("agent", isDirectory:true)
+        try FileManager.default.createDirectory(at:folder, withIntermediateDirectories:true)
+        let model = MacEncoderModel.isolatedCheckModel(wallet:FakeStarWalletStore(), folder:folder)
+        let other = root.appendingPathComponent("other-agent.mov")
+        try FileManager.default.copyItem(at:source,to:other)
+        await model.add(urls:[source,other])
+        try check(model.items.count == 2,"Agent queue")
+        let agent = model.agent
+        agent.start(model:model)
+        func call(_ method:String, _ name:String = "", _ args:[String:String] = [:]) throws -> String {
+            let params:[String:Any] = ["name":name, "arguments":args]
+            let data = try JSONSerialization.data(withJSONObject:["jsonrpc":"2.0","id":1,"method":method,"params":params] as [String:Any])
+            guard let response = agent.reply(data) else { throw CheckFailure(reason:"MCP response") }
+            let text = String(decoding:response, as:UTF8.self)
+            try check(!text.contains("clip.mov") && !text.contains(root.path),"Agent privacy")
+            return text
+        }
+        _ = try call("initialize")
+        try check(try call("tools/list").contains("list_presets"),"Tool list")
+        var args = ["video_id":model.items[1].id.uuidString,"id":UUID().uuidString,"codec":"hevc","format":"mp4","resolution":"hd720"]
+        _ = try call("tools/call","request_encode",args)
+        try check(agent.pending == nil,"Agent starts disabled")
+        agent.enabled = true
+        try check(try call("tools/call","list_videos").contains(model.items[1].id.uuidString),"Agent video ID")
+        for status in ["rejected","stale","applied"] {
+            args["id"] = UUID().uuidString
+            _ = try call("tools/call","request_encode",args)
+            guard let request = agent.pending else { throw CheckFailure(reason:"Approval absent") }
+            try check(!model.isConverting,"Agent must wait")
+            if status == "stale" { model.settings.container = .mov }
+            agent.resolve(request, approve:status != "rejected")
+            try await waitForFinish(model)
+            let result = try call("tools/call","get_command_results",["id":request.id])
+            try check(result.contains(status),"Agent status " + status)
+            _ = try call("tools/call","request_encode",args)
+            try check(agent.pending == nil && !model.isConverting,"Agent replay")
+        }
+        try check(model.items[0].state == .waiting && model.waitingCount == 1 && model.settings.container == .mov,"Only selected video")
+        args["video_id"] = model.items[0].id.uuidString
+        try check(try call("tools/call","request_encode",args).contains("Duplicate ID"),"No retargeting")
+        let changes = try call("tools/call","get_changes",["after":"0"])
+        try check(changes.contains("next_cursor") && changes.contains("encoder"),"Agent cursor")
+        try check(try call("tools/call","get_changes",["after":"-1"]).contains("Unavailable cursor"),"Invalid cursor")
+        agent.enabled = false
+        try check(try call("tools/call","get_command_results",["id":args["id"]!]).contains("Unknown request"),"Revoke")
+        print("AGENT_APPROVAL_OK")
+    }
+
     static func waitForFinish(_ model: MacEncoderModel) async throws {
         while model.isConverting { try await Task.sleep(for: .milliseconds(50)) }
     }
@@ -295,7 +366,7 @@ enum MacSettingsChecks {
         for index in 0...2 {
             if index > 0 {
                 let view = controller.view
-                let fromBottom = 95 + view.bounds.height - sizes[0].height
+                let fromBottom = 108 + view.bounds.height - sizes[0].height
                 let point = CGPoint(x: 150, y: view.isFlipped ? view.bounds.height - fromBottom : fromBottom)
                 try click(view.convert(point, to: nil), in: window)
             }

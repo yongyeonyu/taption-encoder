@@ -23,6 +23,7 @@
 		25C34D4BB75EEA9041DB984A /* OutputResolving.swift in Sources */ = {isa = PBXBuildFile; fileRef = 462D1BC770F19A0291D5D5D7 /* OutputResolving.swift */; };
 		29C392F3FA52FE4C1DDCEB1A /* ProjectDocumentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 690CB5FA2864A311EB47FB76 /* ProjectDocumentStore.swift */; };
 		35292959EE5A1ED0AF22A15D /* BokkiEncoderCore in Frameworks */ = {isa = PBXBuildFile; productRef = 88CE6DBE966419E782916460 /* BokkiEncoderCore */; };
+		B10A00000000000000000001 /* BOKKIBYOA in Frameworks */ = {isa = PBXBuildFile; productRef = B10A00000000000000000002 /* BOKKIBYOA */; };
 		3904F5CE2A3C9473B9A9E13E /* SecurityScopedAccessStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F67CD482FCC2BB88917B535 /* SecurityScopedAccessStore.swift */; };
 		4013370A0338A40F22BCA88D /* AdGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 734D9996085B54B941382745 /* AdGate.swift */; };
 		43707E8B5B819A33FC3553EE /* MenuBarPopoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA47FB29531BDD059AC57EB /* MenuBarPopoverView.swift */; };
@@ -67,6 +68,7 @@
 		EC699E6AB900F74326AE45EB /* CodecRoutePlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 771D6B5FE0630F654DD4040E /* CodecRoutePlanner.swift */; };
 		ED13A6DD47B59C5AC038255F /* FCPXMLValidator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B32DD5FEDE06885C668A2F39 /* FCPXMLValidator.swift */; };
 		F0B867B731431B5B4E288760 /* AdProviders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EF4BF1D051052DAF7F4644B /* AdProviders.swift */; };
+		62985BD5FD70C2BF87AF9001 /* EncoderAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 405615DBF3DBB5A3DDC5B802 /* EncoderAgent.swift */; };
 		F28E8112A6784875D725E704 /* MacEncoderModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6947521E2C16AE89EBA8A676 /* MacEncoderModel.swift */; };
 		F414210346952E4D8ABB1C59 /* PendingSaveCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5794BAC580AB4E40F012FA3 /* PendingSaveCleanup.swift */; };
 		F4696B1A7CC1B28DD219CC5C /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 352709C2E0198DCC41E08CAA /* Localizable.xcstrings */; };
@@ -105,6 +107,7 @@
 		5DA47FB29531BDD059AC57EB /* MenuBarPopoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarPopoverView.swift; sourceTree = "<group>"; };
 		689FBC87B417174CACC057EA /* BOKKIEncoderMac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = BOKKIEncoderMac.entitlements; sourceTree = "<group>"; };
 		690CB5FA2864A311EB47FB76 /* ProjectDocumentStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectDocumentStore.swift; sourceTree = "<group>"; };
+		405615DBF3DBB5A3DDC5B802 /* EncoderAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncoderAgent.swift; sourceTree = "<group>"; };
 		6947521E2C16AE89EBA8A676 /* MacEncoderModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacEncoderModel.swift; sourceTree = "<group>"; };
 		6C2B1F36745B2DECDD283C7C /* SW_AV1HEVCTranscodePipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SW_AV1HEVCTranscodePipeline.swift; sourceTree = "<group>"; };
 		734D9996085B54B941382745 /* AdGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdGate.swift; sourceTree = "<group>"; };
@@ -153,6 +156,7 @@
 			files = (
 				B4F14E38792B16411F99A28B /* SwiftVLC in Frameworks */,
 				35292959EE5A1ED0AF22A15D /* BokkiEncoderCore in Frameworks */,
+				B10A00000000000000000001 /* BOKKIBYOA in Frameworks */,
 				CF58BAE65D861F9ACBA1E737 /* PostHog in Frameworks */,
 				F5CCEDF93908D9530FF559E9 /* TaptionFFmpegDecodeBridge.xcframework in Frameworks */,
 			);
@@ -357,6 +361,7 @@
 				BFD035A993863D71630A01B2 /* BOKKIEncoderMacApp.swift */,
 				352709C2E0198DCC41E08CAA /* Localizable.xcstrings */,
 				28E381C5D9A89E33E3E3B320 /* MacDebugLaunch.swift */,
+				405615DBF3DBB5A3DDC5B802 /* EncoderAgent.swift */,
 				6947521E2C16AE89EBA8A676 /* MacEncoderModel.swift */,
 				77A2B4EEE2110554099591FA /* MacPlaybackClockKeepOpenNotice.swift */,
 				5DA47FB29531BDD059AC57EB /* MenuBarPopoverView.swift */,
@@ -446,6 +451,7 @@
 			packageProductDependencies = (
 				D130261F22D6026C54884ECE /* SwiftVLC */,
 				88CE6DBE966419E782916460 /* BokkiEncoderCore */,
+				B10A00000000000000000002 /* BOKKIBYOA */,
 				0E1DE35685B89092494AD310 /* PostHog */,
 			);
 			productName = BOKKIEncoderMac;
@@ -481,6 +487,7 @@
 				7AD4344271062083100F9FB7 /* XCRemoteSwiftPackageReference "posthog-ios" */,
 				F7A7419FC793D5299A8FCE15 /* XCRemoteSwiftPackageReference "SwiftVLC" */,
 				0F5A31B0497D354402C6C30A /* XCLocalSwiftPackageReference "bokki-encoder-kit" */,
+				B10A00000000000000000003 /* XCLocalSwiftPackageReference "BOKKI BYOA" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 489B02150CB385C41C294CAE /* Products */;
@@ -534,6 +541,7 @@
 				D7FCF0F78E41EC0308470F5D /* ImportableVideoTypes.swift in Sources */,
 				BE223D595FD2966F367324F3 /* InspectedMediaCache.swift in Sources */,
 				E2F7D5CD15234F6AACB9E94D /* MacDebugLaunch.swift in Sources */,
+				62985BD5FD70C2BF87AF9001 /* EncoderAgent.swift in Sources */,
 				F28E8112A6784875D725E704 /* MacEncoderModel.swift in Sources */,
 				D0F0BAFFECDDDCF1C61D1482 /* MacPlaybackClockKeepOpenNotice.swift in Sources */,
 				B3E2574DA25E61809F7FEBF9 /* MediaDisplayFormatting.swift in Sources */,
@@ -712,6 +720,7 @@
 					"\"../Vendor/FFmpegLGPLDecodeBridge\"",
 				);
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "BOKKI Encoder";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
@@ -749,6 +758,7 @@
 					"\"../Vendor/FFmpegLGPLDecodeBridge\"",
 				);
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "BOKKI Encoder";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
@@ -797,6 +807,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "../../bokki-encoder-kit";
 		};
+		B10A00000000000000000003 /* XCLocalSwiftPackageReference "BOKKI BYOA" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../../BOKKI BYOA";
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -828,6 +842,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 0F5A31B0497D354402C6C30A /* XCLocalSwiftPackageReference "bokki-encoder-kit" */;
 			productName = BokkiEncoderCore;
+		};
+		B10A00000000000000000002 /* BOKKIBYOA */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B10A00000000000000000003 /* XCLocalSwiftPackageReference "BOKKI BYOA" */;
+			productName = BOKKIBYOA;
 		};
 		D130261F22D6026C54884ECE /* SwiftVLC */ = {
 			isa = XCSwiftPackageProductDependency;

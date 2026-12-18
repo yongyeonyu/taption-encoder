@@ -551,8 +551,8 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
             frameRate: frameRate,
             maximumFrameCount: maximumFrameCount
         )
+        // Container duration includes audio lead/tail. Only an explicit limit may truncate video.
         let limitsToExpectedFrameCount = maximumFrameCount > 0
-            || (probe.durationSeconds.isFinite && probe.durationSeconds > 0)
         let writer = try AVAssetWriter(
             outputURL: commandPlan.outputURL,
             fileType: avFileType(for: commandPlan.outputURL)
@@ -654,7 +654,7 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
             frameDuration: frameDuration,
             expectedFrameCount: expectedFrameCount,
             limitsToExpectedFrameCount: limitsToExpectedFrameCount,
-            allowsLegacyFrameHoldToPreserveDuration: limitsToExpectedFrameCount,
+            allowsLegacyFrameHoldToPreserveDuration: false,
             decimationRatio: framePlan.decimationRatio,
             maximumPendingFrameCount: optimizationProfile.softwareFramePipelineDepth,
             backpressureSleepMicroseconds: optimizationProfile.writerBackpressureSleepMicroseconds,
@@ -685,9 +685,14 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
         try Task.checkCancellation()
 
         try context.finishVideoInput()
+        if framePlan.decimationRatio == 1, decodeResult.frameCount != context.currentFrameCount {
+            throw SW_FFmpegDecodeBridgeRunnerError.writerFinishFailed(
+                "Incomplete video (\(context.currentFrameCount)/\(decodeResult.frameCount) frames)."
+            )
+        }
         try audioContext?.finishAudioInput()
         if let sessionEndTime = SW_FFmpegDecodeBridgeWriterMetadata.sessionEndTime(
-            videoDurationSeconds: probe.durationSeconds,
+            videoDurationSeconds: Double(context.currentFrameCount) * frameDuration.seconds,
             // FFmpeg reports an AVI's sound as long as its picture, and ending the session there cut off the rest.
             audioDurationSeconds: audioProbe.flatMap {
                 AVIOpenDMLHeader.durationIncludingAudio($0.durationSeconds, sourceURL: commandPlan.sourceURL)
@@ -1053,7 +1058,9 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
         let requested = requestedFrameRate.value
         guard requested.isFinite,
               requested >= 1,
-              requested < sourceFrameRate else {
+              requested < sourceFrameRate,
+              CMTimeCompare(SW_FrameTiming.frameDuration(framesPerSecond: requested),
+                            SW_FrameTiming.frameDuration(framesPerSecond: sourceFrameRate)) != 0 else {
             return (sourceFrameRate, 1)
         }
         return (requested, requested / sourceFrameRate)

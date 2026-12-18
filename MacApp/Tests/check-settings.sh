@@ -17,6 +17,10 @@ BOKKI_SETTINGS_CHECK="$root" "$app/Contents/MacOS/BOKKI Encoder" --bokki-output-
     > "$root/check.log" 2>&1 || { tail -30 "$root/check.log"; exit 1; }
 grep -E '^(DISCLOSURE|POPOVER|BATCH|OUTPUT|CANCEL|ERROR|MAC_SETTINGS)' "$root/check.log"
 grep -q '^MAC_SETTINGS_OK' "$root/check.log"
+if [[ -n "$(find "$root" -type f -name '.bokki-*' -print -quit)" ]]; then
+    echo 'A partial conversion was left in the destination' >&2
+    exit 1
+fi
 python3 - "$root/out" <<'PY'
 import json, pathlib, subprocess, sys
 files = sorted(pathlib.Path(sys.argv[1]).glob('*_BOKKI*'))

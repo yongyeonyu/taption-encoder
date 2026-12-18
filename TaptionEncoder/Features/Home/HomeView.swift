@@ -657,7 +657,7 @@ struct HomeView: View {
         if activeMenuSheet == .starPromotion {
             activeMenuSheet = nil
         }
-        if urls.count == 1 {
+        if urls.count == 1 && !url.standardizedFileURL.path.hasPrefix(EncodeFilesIntent.directory.standardizedFileURL.path + "/") {
             viewModel.openExternalPlayerFile(url: url, presentsPlayer: true)
         } else {
             viewModel.startFilesFlow(urls: urls)

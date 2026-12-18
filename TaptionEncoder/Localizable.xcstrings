@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Encode with BOKKI Encoder": {"localizations":{"ko":{"stringUnit":{"state":"translated","value":"BOKKI Encoder로 인코딩"}}}},
     "Quick Settings": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Quick Settings"}}, "ko": {"stringUnit": {"state": "translated", "value": "빠른 설정"}}}},
     "Finish or clear the current queue before opening a Creator project.": {
       "extractionState": "manual",

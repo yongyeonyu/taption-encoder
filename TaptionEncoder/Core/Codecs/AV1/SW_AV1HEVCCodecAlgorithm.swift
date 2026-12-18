@@ -21,7 +21,7 @@ struct SW_AV1HEVCTranscodeConfiguration {
     let expectedFrameCount: Int
     let limitsToExpectedFrameCount: Bool
     let allowsLegacyFrameHoldToPreserveDuration: Bool
-    let isVP8: Bool
+    let sourceCodec: TaptionVideoCodec
     let sourceHasAudio: Bool
     let duration: CMTime
     let outputURL: URL
@@ -85,7 +85,7 @@ struct SW_AV1HEVCTranscodeConfiguration {
             expectedFrameCount: expectedFrameCount,
             limitsToExpectedFrameCount: hasKnownDuration,
             allowsLegacyFrameHoldToPreserveDuration: allowsLegacyFrameHoldToPreserveDuration,
-            isVP8: videoTrack.codec == .vp8,
+            sourceCodec: videoTrack.codec,
             sourceHasAudio: !asset.audioTracks.isEmpty,
             duration: duration,
             outputURL: outputURL,
@@ -500,6 +500,13 @@ extension SW_AV1HEVCTranscoder {
         sourceCodecLabel: String,
         progress: @escaping (TaptionEncodingProgress) -> Void
     ) async throws -> TaptionCodecTranscodeOutput {
+        // AVI MJPEG is independently decodable. Avoid the playback clock dropping the final picture.
+        if request.route.sourceCodec == .motionJPEG,
+           TaptionVideoContainer.inferred(from: request.sourceURL) == .avi,
+           let asset = try? await AVFoundationMediaInspector().inspectVideo(at: request.sourceURL),
+           asset.audioTracks.allSatisfy({ $0.codec == .pcm }) {
+            return try await SW_FFmpegDecodeBridgeFallbackTranscoder.transcode(request: request, progress: progress)
+        }
         if bundledDecodeBridgePreferredSourceCodecs.contains(request.route.sourceCodec) {
             AppLogger.info(
                 "Using bundled decode bridge for validated legacy input",
@@ -621,10 +628,22 @@ extension SW_AV1HEVCTranscoder {
         startedAt: Date,
         progressEmitter: EncodingProgressEmitter
     ) async throws -> SW_AV1SoftwareTranscodeRunStats {
-        let auditVP8 = ["webm", "mkv"].contains(sourceURL.pathExtension.lowercased())
-            && configuration.isVP8
+        let auditWebM = ["webm", "mkv"].contains(sourceURL.pathExtension.lowercased())
             && abs(configuration.sourceFrameDurationSeconds - configuration.frameDuration.seconds) < 0.000001
-        let requiredPictures = auditVP8 ? try SW_VP8FrameAudit.sourceCount(sourceURL) : nil
+        let requiredPictures: Int?
+        if auditWebM && configuration.sourceCodec == .vp8 {
+            requiredPictures = try SW_VP8FrameAudit.sourceCount(sourceURL)
+        } else {
+            #if os(macOS)
+            if auditWebM && configuration.sourceCodec == .vp9 {
+                requiredPictures = try SW_VP8FrameAudit.visibleVP9Blocks(sourceURL)
+            } else {
+                requiredPictures = nil
+            }
+            #else
+            requiredPictures = nil
+            #endif
+        }
         return try await transcodeRetrying(
             sourceURL: sourceURL,
             optimizationProfile: configuration.optimizationProfile,
@@ -884,7 +903,8 @@ extension SW_AV1HEVCTranscoder {
             scaleMode: configuration.scaleMode,
             frameDuration: configuration.frameDuration,
             expectedFrameCount: configuration.expectedFrameCount,
-            limitsToExpectedFrameCount: configuration.limitsToExpectedFrameCount,
+            // MPEG program stream timestamps may stop before the last reordered picture.
+            limitsToExpectedFrameCount: configuration.limitsToExpectedFrameCount && configuration.sourceCodec != .mpeg2,
             allowsLegacyFrameHoldToPreserveDuration: configuration.allowsLegacyFrameHoldToPreserveDuration,
             sourceFrameDurationSeconds: configuration.sourceFrameDurationSeconds,
             progressFrameStride: configuration.optimizationProfile == .performance
@@ -929,7 +949,8 @@ extension SW_AV1HEVCTranscoder {
                     audio: audioContext,
                     sourceFrameDurationSeconds: configuration.sourceFrameDurationSeconds,
                     referenceFirstPicture: firstPicture,
-                    deinterlaces: moduleLog.deinterlaced
+                    deinterlaces: moduleLog.deinterlaced,
+                    sourceCodec: configuration.sourceCodec
                 )
                 guard preparedFeed != nil else {
                     throw SW_ClockFreeDecode.failure("The first picture does not fit the output size.")
@@ -1251,6 +1272,7 @@ extension SW_AV1HEVCTranscoder {
         }
 
         if usesClockFreeDecode, let clockFreeFeed {
+            clockFreeFeed.flushLastMPEG2Picture()
             // Stopped early at the frame limit, the end of the file was never asked for.
             let reachedTheEndOfTheFile = !stopRequested
             switch clockFreeFeed.videoPacketizer {
@@ -1664,7 +1686,14 @@ extension SW_AV1HEVCTranscoder {
 enum SW_VP8FrameAudit {
     private enum Invalid: Error { case unsupported }
 
-    static func sourceCount(_ url: URL) throws -> Int {
+    // WebM VP9 puts invisible references in invisible blocks or in the same
+    // superframe as one displayed picture. Do not use the VP8 show_frame bit.
+    static func visibleVP9Blocks(_ url: URL) throws -> Int? {
+        do { return try sourceCount(url, vp9: true) }
+        catch Invalid.unsupported { return nil }
+    }
+
+    static func sourceCount(_ url: URL, vp9: Bool = false) throws -> Int {
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         let end = try file.seekToEnd()
@@ -1696,7 +1725,7 @@ enum SW_VP8FrameAudit {
         var count = 0
         func scan(_ parent: Int, _ limit: UInt64) throws {
             var track = 0
-            var vp8 = false
+            var matchesCodec = false
             while position < limit {
                 let id = try vint(limit, id: true)
                 let size = try vint(limit)
@@ -1711,7 +1740,7 @@ enum SW_VP8FrameAudit {
                     guard size <= 7 else { throw Invalid.unsupported }
                     while position < next { track = track << 8 | (try byte(next)) }
                 case (0xAE, 0x86) where size == 5:
-                    vp8 = try (0..<5).map { _ in UInt8(try byte(next)) } == Array("V_VP8".utf8)
+                    matchesCodec = try (0..<5).map { _ in UInt8(try byte(next)) } == Array((vp9 ? "V_VP9" : "V_VP8").utf8)
                 case (0x1F43B675, 0xA3), (0xA0, 0xA1):
                     guard let video else { throw Invalid.unsupported }
                     if try vint(next) == video {
@@ -1719,13 +1748,16 @@ enum SW_VP8FrameAudit {
                         _ = try byte(next)
                         let flags = try byte(next)
                         guard flags & 6 == 0 else { throw Invalid.unsupported }
-                        if flags & 8 == 0, try byte(next) & 16 != 0 { count += 1 }
+                        if flags & 8 == 0 {
+                            let header = try byte(next)
+                            if vp9 || header & 16 != 0 { count += 1 }
+                        }
                     }
                 default: break
                 }
                 position = next
             }
-            if vp8 {
+            if matchesCodec {
                 guard video == nil, track > 0 else { throw Invalid.unsupported }
                 video = track
             }

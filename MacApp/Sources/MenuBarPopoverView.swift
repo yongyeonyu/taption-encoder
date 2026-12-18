@@ -41,13 +41,7 @@ struct MenuBarPopoverView: View {
                 if !model.items.isEmpty { queue }
                 settingsDisclosure
                 if model.settingsExpanded { settingsPanel }
-                Label(model.outputFolderName ?? String(localized: "Automatic · Beside originals or in Photos"),
-                      systemImage: "folder")
-                    .font(.callout)
-                    .foregroundStyle(MacTheme.muted)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(model.outputFolderURL?.path ?? "")
+                destinationMenu
                 if let message = model.message {
                     Text(message)
                         .font(.callout)
@@ -61,7 +55,13 @@ struct MenuBarPopoverView: View {
         .frame(width: 340)
         .background(MacTheme.background)
         .foregroundStyle(MacTheme.text)
-        .task { await model.start() }
+        .task {
+            await model.start()
+            if ProcessInfo.processInfo.arguments.contains("--check-badge") {
+                print("Encoder purchase refresh finished, badge:", model.isUnlimited ? "∞" : "balance")
+                fflush(stdout)
+            }
+        }
         .photosPicker(isPresented: $showingPhotos, selection: $photoSelection, matching: .videos)
         .onChange(of: photoSelection) { _, picks in
             guard !picks.isEmpty else { return }
@@ -180,7 +180,36 @@ struct MenuBarPopoverView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
+            Menu {
+                Button("Add from Photos…") { showingPhotos = true }
+                    .disabled(model.isConverting || model.isImporting)
+                Divider()
+                destinationOptions
+                Divider()
+                if model.agent.connected {
+                    Toggle("Allow AI Agent requests", isOn: Binding(get: { model.agent.enabled }, set: { model.agent.enabled = $0 }))
+                    if model.agent.pending != nil {
+                        Button("Review AI encoding request") { model.agent.review() }
+                    }
+                    Divider()
+                }
+                Button("Restore Purchases") { Task { await model.restorePurchases() } }
+                Divider()
+                Button("Quit BOKKI Encoder") { NSApp.terminate(nil) }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Menu")
+
             Text("BOKKI Encoder").font(.headline)
+            if model.agent.pending != nil {
+                Button("AI") { model.agent.review() }
+                    .help("Review AI encoding request")
+                    .accessibilityLabel("Review AI encoding request")
+            }
             Spacer()
             Button {
                 isShowingStore.toggle()
@@ -189,6 +218,12 @@ struct MenuBarPopoverView: View {
                     Image(systemName: "star.fill").foregroundStyle(MacTheme.star)
                     if model.isUnlimited {
                         Image(systemName: "infinity")
+                            .onAppear {
+                                if ProcessInfo.processInfo.arguments.contains("--check-badge") {
+                                    print("Encoder infinity badge appeared")
+                                    fflush(stdout)
+                                }
+                            }
                     } else {
                         Text("\(model.starBalance)").monospacedDigit()
                         Text("Buy").foregroundStyle(MacTheme.accent)
@@ -201,25 +236,6 @@ struct MenuBarPopoverView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(model.isUnlimited ? String(localized: "Unlimited Stars") : String(localized: "Buy Stars. Balance \(model.starBalance)"))
-
-            Menu {
-                Button("Add from Photos…") { showingPhotos = true }
-                    .disabled(model.isConverting || model.isImporting)
-                Button("Automatic Save Location") { model.restoreAutomaticSaving() }
-                    .disabled(model.isConverting || model.outputFolderURL == nil)
-                Button("Open Output Folder") { model.openOutputFolder() }
-                Button("Change Output Folder…") { model.chooseOutputFolder() }
-                    .disabled(model.isConverting)
-                Button("Restore Purchases") { Task { await model.restorePurchases() } }
-                Divider()
-                Button("Quit BOKKI Encoder") { NSApp.terminate(nil) }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel("Menu")
 
             if let close {
                 Button(action: close) {
@@ -280,13 +296,49 @@ struct MenuBarPopoverView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    @ViewBuilder
+    private var destinationOptions: some View {
+        Button("Automatic Save Location") { model.restoreAutomaticSaving() }
+            .disabled(model.isConverting || model.outputFolderURL == nil)
+        Button("Change Output Folder…") { model.chooseOutputFolder() }
+            .disabled(model.isConverting)
+        if model.outputFolderURL != nil {
+            Button("Open Output Folder") { model.openOutputFolder() }
+        }
+    }
+
+    private var destinationMenu: some View {
+        let title = model.outputFolderName ?? String(localized: "Automatic Save Location")
+        return Menu {
+            destinationOptions
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "folder").foregroundStyle(MacTheme.accent)
+                Text(title)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .foregroundStyle(MacTheme.text)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up.chevron.down").foregroundStyle(MacTheme.accent)
+            }
+            .font(.callout.weight(.medium))
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .disabled(model.isConverting && model.outputFolderURL == nil)
+        .accessibilityLabel("Output Folder")
+        .accessibilityValue(title)
+        .help(model.outputFolderURL?.path ?? String(localized: "Files save beside the originals. Folder imports create a sibling folder. Videos picked from Photos save to Photos."))
+    }
+
     private var actions: some View {
         HStack(spacing: 8) {
             if model.items.contains(where: \.isFinished) {
                 Button("Clear Finished") { model.clearFinished() }
-                    .buttonStyle(MacSecondaryButtonStyle())
-            } else {
-                Button("Output Folder") { model.openOutputFolder() }
                     .buttonStyle(MacSecondaryButtonStyle())
             }
             if model.isConverting {

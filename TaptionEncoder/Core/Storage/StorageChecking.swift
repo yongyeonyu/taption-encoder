@@ -54,6 +54,15 @@ struct FileSystemStorageChecker: StorageChecking {
             return nil
         }
         if let importantCapacity = values.volumeAvailableCapacityForImportantUsage {
+            #if os(macOS)
+            // Mounted disk images can report zero for reclaimable-space queries.
+            // Confirm the destination's free blocks before reporting disk full.
+            if importantCapacity == 0,
+               let stats = try? FileManager.default.attributesOfFileSystem(forPath: url.path),
+               let free = stats[.systemFreeSize] as? NSNumber {
+                return free.int64Value
+            }
+            #endif
             return importantCapacity
         }
         return values.volumeAvailableCapacity.map(Int64.init)

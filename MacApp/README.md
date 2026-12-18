@@ -3,12 +3,17 @@
 Drop videos or folders onto the menu bar popover, or click to choose them. Folder imports include supported videos
 in nested directories. Drag a waiting video onto another waiting row to change priority.
 The queue grows to 320 points and then scrolls. Duplicate file URLs are ignored.
+Finder's Services menu also accepts videos and folders through “BOKKI Encoder로 인코딩”.
+This prepares the queue. Press Convert to start and use Stars.
 
 Automatic saving puts individual files beside the source and folder imports in a new sibling
 named <folder>_BOKKI, preserving subdirectories. Existing results receive a numeric suffix.
 Grant access to the parent directory if prompted. Use the Photos picker for library videos
 to save to Photos, without inferring album membership from a file URL. A manually selected
 destination overrides these rules until automatic saving is selected again.
+For file destinations, the working movie is written beside the result with a hidden
+unique name. Capacity checks therefore use the destination volume. A successful
+conversion renames the working file. Cancellation or failure removes it.
 
 Click the summary to expand or collapse the settings. The default remains H.265 at original quality in MP4.
 The Mac also offers H.264 for eligible native 8-bit SDR sources and MOV output. For HDR, 10-bit or unsupported
@@ -28,7 +33,9 @@ Build (work volume, see `CLAUDE.md`):
 
 ```bash
 W=/Volumes/TaptionEncoderWork2
-xcodebuild -project MacApp/BOKKIEncoderMac.xcodeproj -scheme BOKKIEncoderMac -destination 'platform=macOS,arch=arm64' \
+mount | grep -q "on $W (" || exit 1
+export TMPDIR="$W/tmp/"
+lockf -k /tmp/bokki-build.lock xcodebuild -jobs 1 -project MacApp/BOKKIEncoderMac.xcodeproj -scheme BOKKIEncoderMac -destination 'platform=macOS,arch=arm64' \
   -derivedDataPath $W/tmp/mac/dd CODE_SIGNING_ALLOWED=NO "OTHER_SWIFT_FLAGS=\$(inherited) -DBOKKI_MAC_APP -disable-sandbox" build
 ```
 
@@ -48,6 +55,7 @@ to its own test popover. Its first output line is the temporary folder containin
 
 ```bash
 W=/Volumes/TaptionEncoderWork2
+mount | grep -q "on $W (" || exit 1
 export TMPDIR="$W/tmp/"
 D="$W/tmp/mac-settings-check"
 lockf -k /tmp/bokki-build.lock nice -n 15 xcodebuild -project MacApp/BOKKIEncoderMac.xcodeproj \

@@ -1,9 +1,14 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Queue or settings changed. Request approval again.": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "대기열이나 설정이 바뀌었습니다. 다시 승인을 요청해 주세요."}}}},
+    "Reject": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "거절"}}}},
+    "Approve and convert": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "승인하고 변환"}}}},
+    "Review AI encoding request": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "AI 변환 요청 검토"}}}},
+    "Allow AI Agent requests": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "AI 에이전트 요청 허용"}}}},
     "Quick Settings": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "빠른 설정"}}}},
-    "Automatic \u00b7 Beside originals or in Photos": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "자동 · 원본 옆 또는 사진 보관함"}}}},
-    "Automatic Save Location": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "저장 위치 자동으로 변경"}}}},
+    "Files save beside the originals. Folder imports create a sibling folder. Videos picked from Photos save to Photos.": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "파일은 원본과 같은 폴더에, 폴더는 원본 폴더 옆에 새 폴더를 만들어 저장합니다. 사진 앱에서 선택한 영상은 사진 보관함에 저장합니다."}}}},
+    "Automatic Save Location": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "원본 위치에 자동 저장"}}}},
     "Add from Photos\u2026": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "사진에서 영상 추가…"}}}},
     "Remove": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "목록에서 제거"}}}},
     "Drag to reorder": {"localizations": {"ko": {"stringUnit": {"state": "translated", "value": "드래그하여 순서 변경"}}}},

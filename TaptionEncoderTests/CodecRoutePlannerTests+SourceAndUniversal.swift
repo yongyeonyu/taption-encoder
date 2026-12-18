@@ -6,6 +6,7 @@
 //
 
 import AVFoundation
+import AppIntents
 import AudioToolbox
 import CoreImage
 import CoreMedia
@@ -16,6 +17,34 @@ import XCTest
 @testable import Taption_Encoder
 
 extension CodecRoutePlannerTests {
+    func testShortcutStagesDuplicateNamesInSelectionOrder() throws {
+        let batch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: batch) }
+        let videos = [1, 2].map { IntentFile(data: Data([UInt8($0)]), filename: "clip.mov", type: .quickTimeMovie) }
+        let urls = try EncodeFilesIntent.stage(videos, in: batch)
+        XCTAssertEqual(urls.map(\.lastPathComponent), ["clip.mov", "clip.mov"])
+        XCTAssertEqual(try urls.map { try Data(contentsOf: $0) }, [Data([1]), Data([2])])
+        XCTAssertThrowsError(try EncodeFilesIntent.stage(videos, in: batch))
+        XCTAssertEqual(try Data(contentsOf: urls[0]), Data([1]))
+    }
+
+    func testShortcutRollsBackPartialBatchWithoutRemovingSource() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let source = root.appendingPathComponent("clip.mp4")
+        let batch = root.appendingPathComponent("batch")
+        try Data([42]).write(to: source)
+        let first = IntentFile(fileURL: source)
+        let invalid = IntentFile(data: Data(), filename: "skip.txt", type: .plainText)
+        XCTAssertThrowsError(try EncodeFilesIntent.stage([first, invalid], in: batch))
+        XCTAssertFalse(fm.fileExists(atPath: batch.path))
+        XCTAssertEqual(try Data(contentsOf: source), Data([42]))
+        XCTAssertThrowsError(try EncodeFilesIntent.stage([], in: batch))
+        XCTAssertEqual(try EncodeFilesIntent.stage([first], in: batch).count, 1)
+    }
+
     func testUniversalVideoCommandPlannerBuildsEveryPlannableSourceOutputPair() throws {
         for sourceCodec in TaptionCodecRegistry.universalSourceCodecs {
             for outputCodec in SW_FFmpegCodecCommandPlanner.plannableVideoOutputCodecs {

@@ -1761,6 +1761,8 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
     private let referenceFirstPicture: CVPixelBuffer
     /// Whether the stream output deinterlaces, as the clocked video output does for an interlaced source.
     let deinterlaces: Bool
+    private let sourceCodec: TaptionVideoCodec
+    nonisolated(unsafe) private var pendingMPEG2Hold: CVPixelBuffer?
     let width: Int
     let height: Int
 
@@ -1771,7 +1773,8 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
         audio: SW_AV1AudioWriterContext?,
         sourceFrameDurationSeconds: Double,
         referenceFirstPicture: CVPixelBuffer,
-        deinterlaces: Bool = false
+        deinterlaces: Bool = false,
+        sourceCodec: TaptionVideoCodec
     ) {
         guard let format = video.prepareDecodePoolFormat(),
               Int(format.width) == CVPixelBufferGetWidth(referenceFirstPicture),
@@ -1780,6 +1783,7 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
         }
         self.referenceFirstPicture = referenceFirstPicture
         self.deinterlaces = deinterlaces
+        self.sourceCodec = sourceCodec
         self.video = video
         self.audio = audio
         width = Int(format.width)
@@ -1986,17 +1990,16 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
         lock.lock()
         let heldFrames = slots.heldFramesBeforePicture(ptsMicroseconds: ptsMicroseconds)
         let previous = previousPicture
+        // MPEG-2 can timestamp the final reordered picture at the stream end.
+        // Defer a one-slot gap until a following picture proves it is internal.
+        let deferredHold = pendingMPEG2Hold
+        pendingMPEG2Hold = nil
+        let deferGap = sourceCodec == .mpeg2 && heldFrames == 1 && previous != nil
         let isFirstPicture = decodedPictureCountStorage == 0
         decodedPictureCountStorage += 1
-        heldFrameCountStorage += heldFrames
+        heldFrameCountStorage += (deferGap ? 0 : heldFrames) + (deferredHold == nil ? 0 : 1)
         var conversion = conversionStorage
         lock.unlock()
-        // With the deinterlace filter the stream can start one picture late (a 720x480 file did; a 4K one on the
-        // iPhone 11 Pro delivered every picture). The clocked decode's first picture, deinterlaced the same way,
-        // is put in front either way: the clocked decode itself shows its first picture twice, so the pictures
-        // stay within one frame (33 ms) of it, and the first picture is never missing.
-        let restoresLostFirstPicture = isFirstPicture && deinterlaces
-
         var leadingSlots = 0
         if isFirstPicture {
             let start = noteStart(pictureMicroseconds: ptsMicroseconds)
@@ -2005,12 +2008,22 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
                 firstSoundMicroseconds: start.sound,
                 frameDurationSeconds: frameDurationSeconds
             )
+            // A one-tick AV1 decoder delay is not an extra picture.
+            if sourceCodec == .av1, leadingSlots == 1,
+               abs(Double(ptsMicroseconds) - frameDurationSeconds * 1_000_000) < 2,
+               let firstSound = start.sound, (0...1).contains(firstSound) {
+                leadingSlots = 0
+            }
             conversion = chooseConversion(forFirstPicture: bytes)
         }
         guard var conversion else {
             return
         }
-        if let previous {
+        if let deferredHold, let previous {
+            video.appendDecodedPixelBuffer(deferredHold)
+            video.appendDecodedPixelBuffer(previous)
+        }
+        if let previous, !deferGap {
             for _ in 0..<heldFrames {
                 video.appendDecodedPixelBuffer(previous)
             }
@@ -2019,7 +2032,10 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
             fail("No buffer for a decoded picture.")
             return
         }
-        if restoresLostFirstPicture {
+        // A deinterlacer may deliver the first picture normally. Only replace
+        // a leading hold that the timeline actually needs. Prepending a frame
+        // unconditionally shifts every picture and extends the output.
+        if deinterlaces && leadingSlots > 0 {
             video.appendDecodedPixelBuffer(referenceFirstPicture)
             // It fills the first of the slots the late picture would otherwise hold before the sound.
             leadingSlots = max(leadingSlots - 1, 0)
@@ -2037,8 +2053,17 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
 
         lock.lock()
         previousPicture = pixelBuffer
+        if deferGap { pendingMPEG2Hold = previous }
         lock.unlock()
-        video.appendDecodedPixelBuffer(pixelBuffer)
+        if !deferGap { video.appendDecodedPixelBuffer(pixelBuffer) }
+    }
+
+    nonisolated func flushLastMPEG2Picture() {
+        lock.lock()
+        let last = pendingMPEG2Hold == nil ? nil : previousPicture
+        pendingMPEG2Hold = nil
+        lock.unlock()
+        if let last { video.appendDecodedPixelBuffer(last) }
     }
 
     /// Fills a BGRA buffer from the three planes libvlc hands over one after the other.
