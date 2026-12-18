@@ -439,6 +439,7 @@ final class MacEncoderModel {
 
     private func setProgress(_ fraction: Double, for id: UUID) {
         guard let index = items.firstIndex(where: { $0.id == id }), Self.isRunning(items[index].state) else { return }
+        agent.updateProgress(fraction, video:id)
         items[index].state = .converting(min(max(fraction, 0), 1))
     }
 

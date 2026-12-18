@@ -2157,3 +2157,106 @@ extension CodecRoutePlannerTests {
     }
 
 }
+
+extension CodecRoutePlannerTests {
+    @MainActor
+    func testBYOADeviceRequest() async throws {
+        let root = try makeEvidenceDirectory(named:"byoa")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("synthetic.mov")
+        let video = HomeSelectedSource(kind:.files, displayName:"Synthetic", url:url)
+        let inbox = EncoderRequestInbox.shared
+        defer { inbox.close() }
+        let settings = TaptionOutputSelection()
+        // Arguments returned by Codex for this generated test video.
+        let json = #"""
+{
+  "id": "845E0899-2C1D-4DC3-994C-4053314A0BC9",
+  "video_id": "2EA3EB9D-F0E4-4AB2-AE9F-6B3FADEAFD8C",
+  "codec": "hevc",
+  "resolution": "hd720",
+  "format": "mp4"
+}
+"""#
+        let token = try XCTUnwrap(UUID(uuidString:"2EA3EB9D-F0E4-4AB2-AE9F-6B3FADEAFD8C"))
+        inbox.open(video, settings:settings)
+        XCTAssertThrowsError(try inbox.receive(json))
+        inbox.open(video, settings:settings, token:token)
+        var intent = ReceiveEncoderRequestIntent()
+        intent.request = json
+        _ = try await intent.perform()
+        let draft = try XCTUnwrap(inbox.draft)
+        try inbox.receive(json)
+        let chosen = try XCTUnwrap(inbox.accept(draft, for:video, settings:settings))
+        XCTAssertNil(inbox.accept(draft, for:video, settings:settings))
+        let command = draft.proposal.command
+        XCTAssertEqual(try inbox.status(command),"awaitingStart")
+        let plan = UUID()
+        inbox.start(video, settings:chosen, plan:plan, single:true)
+        inbox.progress(0.43, plan:plan)
+        inbox.report(.applied, plan:UUID())
+        XCTAssertEqual(try inbox.status(command),"running 43%")
+        XCTAssertThrowsError(try inbox.requestCancellation(UUID()))
+        var cancel = RequestEncoderCancellationIntent()
+        cancel.requestID = command.uuidString
+        _ = try await cancel.perform()
+        let request = try XCTUnwrap(inbox.cancellation)
+        XCTAssertTrue(inbox.mayCancel(request,activePlan:plan))
+        XCTAssertFalse(inbox.mayCancel(request,activePlan:UUID()))
+        XCTAssertEqual(try inbox.status(command),"cancel_pending")
+        inbox.report(.pendingSave, plan:plan)
+        XCTAssertFalse(inbox.mayCancel(request,activePlan:plan))
+        XCTAssertThrowsError(try inbox.requestCancellation(command))
+        inbox.progress(1, plan:plan)
+        XCTAssertEqual(try inbox.status(command),"pendingSave")
+        inbox.report(.saveFailed, plan:plan)
+        XCTAssertEqual(try inbox.status(command),"saveFailed")
+        inbox.report(.saving, plan:plan)
+        inbox.report(.applied, plan:plan)
+        inbox.report(.cancelled, plan:plan)
+        XCTAssertEqual(try inbox.status(command),"applied")
+        XCTAssertThrowsError(try inbox.status(UUID()))
+        var query = EncoderRequestStatusIntent()
+        query.requestID = command.uuidString
+        _ = try await query.perform()
+        XCTAssertEqual(chosen.videoCodec, .hevc)
+        XCTAssertEqual(chosen.container, .mp4)
+        XCTAssertEqual(chosen.resolutionPreset, .hd720)
+        try await writeEvidenceVideo(size:CGSize(width:1920,height:1080), seconds:1, fill:.white, to:url,
+                                     withPCMAudio:true, frameDuration:CMTime(value:1001,timescale:30000))
+        let output = root.appendingPathComponent("review.mp4")
+        let size = chosen.resolutionPreset.standardSize(for: TaptionPixelSize(width:1920,height:1080))
+        let policy = TaptionVideoOutputPolicy(videoCodec:chosen.videoCodec, container:chosen.container,
+                                              advancedOptions:.init(resizeTo:size))
+        _ = try await HW_AppleHEVCCodecAlgorithm.transcode(request:.init(sourceURL:url, outputURL:output,
+            route:.init(sourceCodec:.h264, outputCodec:chosen.videoCodec),
+            options:.init(outputPolicy:policy, preserveAudioWhenPossible:true)), progress:{ _ in })
+        let asset = AVURLAsset(url:output)
+        let tracks = try await asset.loadTracks(withMediaType:.video)
+        let track = try XCTUnwrap(tracks.first)
+        let dimensions = try await track.load(.naturalSize)
+        let frames = try await encodedVideoSampleData(at:output).count
+        let before = try await encodedVideoSampleData(at:url).count
+        let audio = try await asset.loadTracks(withMediaType:.audio)
+        XCTAssertEqual(dimensions, CGSize(width:1280,height:720))
+        XCTAssertEqual(frames,before)
+        XCTAssertEqual(audio.count,1)
+        print("BYOA_DEVICE",dimensions,frames,before)
+    }
+}
+
+extension CodecRoutePlannerTests {
+    @MainActor
+    func testEncoderHubRequiresLogin() async throws {
+        let client = EncoderHub()
+        try await client.restore(nil)
+        await client.refresh(publish:true)
+        XCTAssertNil(client.hub)
+        XCTAssertNil(client.job)
+        XCTAssertFalse(client.busy)
+        let proposal = EncoderHub.candidate()
+        XCTAssertEqual(proposal.tool,"list_presets")
+        XCTAssertNotEqual(proposal.command,proposal.conversation)
+        XCTAssertNotEqual(proposal.command,EncoderHub.candidate().command)
+    }
+}

@@ -19,6 +19,7 @@ struct MenuBarPopoverView: View {
     @Bindable var model: MacEncoderModel
     @State private var isShowingStore: Bool
     @State private var isDropTargeted = false
+    @State private var showHub = false
     @State private var showingPhotos = false
     @State private var photoSelection: [PhotosPickerItem] = []
 
@@ -53,6 +54,7 @@ struct MenuBarPopoverView: View {
         }
         .padding(14)
         .frame(width: 340)
+        .sheet(isPresented:$showHub) { VStack { EncoderHubPanel(); Button("Done") { showHub = false } }.padding() }
         .background(MacTheme.background)
         .foregroundStyle(MacTheme.text)
         .task {
@@ -186,9 +188,10 @@ struct MenuBarPopoverView: View {
                 Divider()
                 destinationOptions
                 Divider()
+                Button("BYOA") { showHub = true }
                 if model.agent.connected {
                     Toggle("Allow AI Agent requests", isOn: Binding(get: { model.agent.enabled }, set: { model.agent.enabled = $0 }))
-                    if model.agent.pending != nil {
+                    if model.agent.pending != nil || model.agent.cancellation != nil {
                         Button("Review AI encoding request") { model.agent.review() }
                     }
                     Divider()
@@ -205,7 +208,7 @@ struct MenuBarPopoverView: View {
             .accessibilityLabel("Menu")
 
             Text("BOKKI Encoder").font(.headline)
-            if model.agent.pending != nil {
+            if model.agent.pending != nil || model.agent.cancellation != nil {
                 Button("AI") { model.agent.review() }
                     .help("Review AI encoding request")
                     .accessibilityLabel("Review AI encoding request")

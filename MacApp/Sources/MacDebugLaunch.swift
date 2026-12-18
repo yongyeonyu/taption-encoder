@@ -88,6 +88,25 @@ enum MacSettingsChecks {
         let model = MacEncoderModel.isolatedCheckModel(wallet: wallet, folder: folder)
         Task { @MainActor in
             do {
+                if ProcessInfo.processInfo.environment["BOKKI_AGENT_FIXTURE"] == "1",
+                   CommandLine.arguments.contains("--encoder-mcp") {
+                    // Isolated fake wallet. Restrict this test to a single generated movie and fixed policy.
+                    let fixture = root.appendingPathComponent("inputs/synthetic.mov")
+                    await model.add(urls: [fixture])
+                    try check(model.items.count == 1, "Expected one synthetic clip")
+                    model.agent.enabled = true
+                    model.agent.start(model: model)
+                    let until = ContinuousClock.now.advanced(by: .seconds(180))
+                    while model.agent.connected && ContinuousClock.now < until {
+                        if let request = model.agent.pending {
+                            let valid = request.selection.count == 1 && request.selection.first?.sourceURL == fixture
+                                && request.proposal == MacOutputSettings(codec:.hevc, resolution:.hd720, container:.mp4)
+                            model.agent.resolve(request, approve:valid)
+                        }
+                        try await Task.sleep(for:.milliseconds(100))
+                    }
+                    return
+                }
                 if let target = ProcessInfo.processInfo.environment["BOKKI_FRAME_CHECK"] {
                     model.settings.codec = target == "h264" ? .h264 : .hevc
                     if ProcessInfo.processInfo.environment["BOKKI_FRAME_MOV"] == "1" { model.settings.container = .mov }
@@ -311,6 +330,13 @@ enum MacSettingsChecks {
             try check(!model.isConverting,"Agent must wait")
             if status == "stale" { model.settings.container = .mov }
             agent.resolve(request, approve:status != "rejected")
+            if status == "applied" {
+                let target = ["id":request.id]
+                try check(try call("tools/call","request_cancel",["id":UUID().uuidString]).contains("No matching"),"Wrong cancellation ID")
+                try check(try call("tools/call","request_cancel",target).contains("cancel_pending"),"Cancel needs review")
+                agent.resolveCancellation(request.id,approve:false)
+                try check(try call("tools/call","get_progress",target).contains("running"),"Continue encoding")
+            }
             try await waitForFinish(model)
             let result = try call("tools/call","get_command_results",["id":request.id])
             try check(result.contains(status),"Agent status " + status)
@@ -323,6 +349,7 @@ enum MacSettingsChecks {
         let changes = try call("tools/call","get_changes",["after":"0"])
         try check(changes.contains("next_cursor") && changes.contains("encoder"),"Agent cursor")
         try check(try call("tools/call","get_changes",["after":"-1"]).contains("Unavailable cursor"),"Invalid cursor")
+        try check(try call("tools/call","get_progress",["id":args["id"]!]).contains("applied 100%"),"Final progress")
         agent.enabled = false
         try check(try call("tools/call","get_command_results",["id":args["id"]!]).contains("Unknown request"),"Revoke")
         print("AGENT_APPROVAL_OK")

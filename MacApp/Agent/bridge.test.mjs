@@ -55,6 +55,7 @@ test('loopback TLS, single simultaneous exchange, MCP and REST enforce same scop
   const token=results.find(x=>x.status===200).body.access_token
   assert.equal((await send('/mcp',rpc,token)).status,200)
   assert.equal((await send('/mcp',write,token)).status,403)
+  assert.equal((await send('/v1/request_cancel',{},token)).status,403)
   assert.equal((await send('/v1/request_encode',{},token)).status,403)
   assert.equal((await send('/v1/list_presets',{},token)).status,200)
   assert.equal((await send('/v1/list_presets',{})).status,401)

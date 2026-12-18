@@ -136,6 +136,7 @@ extension HomeViewModel {
             progress: initialProgress,
             isActive: true
         )
+        EncoderRequestInbox.shared.start(review.source, settings:selectedOutput, plan:review.job.plan.id, single:folderBatch == nil && review.folderQueue == nil)
         state = .encoding(initialProgress)
         startEncodingActivity(for: review, progress: initialProgress)
         startResourceMonitoring(sampleIntervalNanoseconds: optimizationProfile.resourceSampleIntervalNanoseconds)
@@ -211,6 +212,7 @@ extension HomeViewModel {
                     progress: snapshot,
                     isActive: true
                 )
+                EncoderRequestInbox.shared.progress(snapshot.fractionCompleted, plan:review.job.plan.id)
                 self.state = .encoding(snapshot)
                 self.updateEncodingActivity(for: review, progress: snapshot)
             }
@@ -307,6 +309,7 @@ extension HomeViewModel {
         }
         activeTask = nil
         activeEncodingRun = nil
+        EncoderRequestInbox.shared.report(.pendingSave, plan:result.planID)
         state = .pendingSave(pendingJob)
         trace.finish("pending_save_started", metadata: ["pendingSave": pendingJob.id.uuidString])
         let didStartImmediateSave = requestSaveDestinationIfNeeded(for: pendingJob)
@@ -378,6 +381,7 @@ extension HomeViewModel {
             progress: nil,
             isActive: false
         )
+        EncoderRequestInbox.shared.report(.cancelled, plan:review.job.plan.id)
         state = .cancelled
         endEncodingActivity(statusText: String(localized: "Cancelled"), fractionCompleted: lastEncodingActivitySnapshot?.fractionCompleted ?? 0)
         activeTask = nil
@@ -448,6 +452,7 @@ extension HomeViewModel {
             trace.finish("failed", metadata: ["error": error.localizedDescription])
             return
         }
+        EncoderRequestInbox.shared.report(.failed, plan:review.job.plan.id)
         state = .failed(failure)
         endEncodingActivity(statusText: String(localized: "Failed"), fractionCompleted: lastEncodingActivitySnapshot?.fractionCompleted ?? 0)
         activeTask = nil

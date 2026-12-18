@@ -144,6 +144,7 @@ extension HomeViewModel {
             var workingJob = job
 
             do {
+                EncoderRequestInbox.shared.report(.saving, plan:workingJob.state.planID)
                 try await Task.sleep(nanoseconds: 300_000_000)
                 markCurrentSaveItem(
                     statusText: String(localized: "Saving"),
@@ -171,6 +172,7 @@ extension HomeViewModel {
                 await finishPendingSaveJob(workingJob, savedURL: savedURL)
                 trace.finish("completed", metadata: ["saved": savedURL.lastPathComponent])
             } catch is CancellationError {
+                EncoderRequestInbox.shared.report(.pendingSave, plan:workingJob.state.planID)
                 await completeBackgroundSaveLease(planID: workingJob.state.planID)
                 AppLogger.warning(
                     "Save pending job cancelled; pending state retained",
@@ -231,6 +233,7 @@ extension HomeViewModel {
                     return
                 }
 
+                EncoderRequestInbox.shared.report(.saveFailed, plan:workingJob.state.planID)
                 let failure = TaptionSaveFailurePresenter.presentation(
                     for: error,
                     saveDestination: workingJob.state.saveDestination,
@@ -475,6 +478,7 @@ extension HomeViewModel {
             if handleFolderItemEncoded() { return }
         }
 
+        EncoderRequestInbox.shared.report(.applied, plan:job.state.planID)
         let displayName = completedOutputURL.lastPathComponent
         let destination = destinationDescription(for: job.state)
         keepFinishedSingleVideoRow(savedName: displayName)

@@ -51,6 +51,7 @@
 		BAC3A29512F288BA29945287 /* PhotoLibraryVideoSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 052225E2A45A352BE429085C /* PhotoLibraryVideoSource.swift */; };
 		BCA6DC87AF7B66E55F057DF8 /* TaptionVideoEditingProject.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D3926CC985A6C5CB1BCDB10 /* TaptionVideoEditingProject.swift */; };
 		BCC379DA335091A595A6477C /* StorageChecking.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE0CAEE0BA792ACBC86DF104 /* StorageChecking.swift */; };
+		63342E9F2F0A3037A891016D /* EncoderHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = B806867CF2B5B8AFBBEC997C /* EncoderHub.swift */; };
 		BE223D595FD2966F367324F3 /* InspectedMediaCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 572DD5478CF48A7396D18211 /* InspectedMediaCache.swift */; };
 		CF58BAE65D861F9ACBA1E737 /* PostHog in Frameworks */ = {isa = PBXBuildFile; productRef = 0E1DE35685B89092494AD310 /* PostHog */; };
 		D0F0BAFFECDDDCF1C61D1482 /* MacPlaybackClockKeepOpenNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77A2B4EEE2110554099591FA /* MacPlaybackClockKeepOpenNotice.swift */; };
@@ -138,6 +139,7 @@
 		E45EFF8F6F82C60C9A6E13CE /* SW_FFmpegCodecCommandPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SW_FFmpegCodecCommandPlanner.swift; sourceTree = "<group>"; };
 		E706F25B8019293D1FA48956 /* HW_CodecCapabilityProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HW_CodecCapabilityProbe.swift; sourceTree = "<group>"; };
 		EE0CAEE0BA792ACBC86DF104 /* StorageChecking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageChecking.swift; sourceTree = "<group>"; };
+		B806867CF2B5B8AFBBEC997C /* EncoderHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncoderHub.swift; sourceTree = "<group>"; };
 		EF678065CB165A15FCF0F0BB /* MediaInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaInspector.swift; sourceTree = "<group>"; };
 		F02F045032C14CD906963FE7 /* EncodingResourceMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncodingResourceMonitor.swift; sourceTree = "<group>"; };
 		F466A06DC13937F7C7750D70 /* SW_AV1HEVCCodecAlgorithm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SW_AV1HEVCCodecAlgorithm.swift; sourceTree = "<group>"; };
@@ -404,6 +406,7 @@
 			children = (
 				DA7F60F9118859445DE1835D /* MediaFileIdentity.swift */,
 				EE0CAEE0BA792ACBC86DF104 /* StorageChecking.swift */,
+				B806867CF2B5B8AFBBEC997C /* EncoderHub.swift */,
 			);
 			path = Storage;
 			sourceTree = "<group>";
@@ -573,6 +576,7 @@
 				104F1BEC00B9926AE52CBEF4 /* SourceTrim.swift in Sources */,
 				9686E34ADDC47B91A3478A9F /* Stars.swift in Sources */,
 				BCC379DA335091A595A6477C /* StorageChecking.swift in Sources */,
+				63342E9F2F0A3037A891016D /* EncoderHub.swift in Sources */,
 				E495BA00A1EBDEC1D580D1CF /* TaptionVideoCore.swift in Sources */,
 				198BE3869409B62838D8730D /* TaptionVideoCoreModels.swift in Sources */,
 				E2E23A5E178C2BE0D6C422A0 /* TaptionVideoCoreProtocols.swift in Sources */,

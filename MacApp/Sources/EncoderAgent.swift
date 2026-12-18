@@ -9,6 +9,7 @@ final class EncoderAgent {
     private var deadline: Date?
     var enabled = false {
         didSet {
+            if !enabled { cancellation = nil }
             if !enabled, let p = pending {
                 results[p.id] = "rejected"
                 pending = nil
@@ -27,6 +28,17 @@ final class EncoderAgent {
     }
     private(set) var pending: Request?
     private let conversation = UUID()
+    private(set) var cancellation: String?
+    private var running: String?
+    private var percentages: [String:Int] = [:]
+    func updateProgress(_ fraction: Double, video: UUID) {
+        guard let id = running, seen[id]?.video == video, fraction.isFinite else { return }
+        let value = Int(min(99,max(0, fraction * 100)))
+        guard value > percentages[id,default:0] else { return }
+        percentages[id] = value
+        changes.append(Int64(Date().timeIntervalSince1970 * 1000))
+    }
+
     private var changes: [Int64] = []
     private var results: [String: String] = [:] {
         didSet {
@@ -76,6 +88,8 @@ final class EncoderAgent {
         enabled = false
         results.removeAll()
         seen.removeAll()
+        running = nil
+        percentages.removeAll()
     }
 
     private typealias Object = [String: Any]
@@ -98,6 +112,8 @@ final class EncoderAgent {
             tool("request_encode", "Ask the user to review exactly one waiting video locally. Never starts conversion by itself.",
                  ["video_id":[],"id":[],"codec":["h264","hevc"],"format":["mp4","mov"],"resolution":Self.presets.map(\.rawValue)]),
             tool("get_changes", "Content-free change sequence after a nonnegative decimal cursor.", ["after":[]]),
+            tool("get_progress", "Status and integer percentage for a single request.", ["id":[]]),
+            tool("request_cancel", "Ask the owner to cancel this running conversion. Wait for confirmation.", ["id":[]]),
             tool("get_command_results", "Status of one request in this session.", ["id":[]])
         ]
     }
@@ -198,6 +214,20 @@ final class EncoderAgent {
                 return error(-32603,"Invalid change sequence")
             }
             return text(String(decoding:data,as:UTF8.self))
+        case "request_cancel" where args.count == 1:
+            expire()
+            guard enabled, let id = args["id"]?.uppercased(), running == id, results[id] == "running",
+                  model?.isConverting == true else { return text("No matching active conversion",failed:true) }
+            if cancellation != id {
+                cancellation = id
+                changes.append(Int64(Date().timeIntervalSince1970 * 1000))
+            }
+            return text("cancel_pending")
+        case "get_progress" where args.count == 1:
+            expire()
+            guard enabled, let id = args["id"]?.uppercased(), let status = results[id] else { return text("Unknown request",failed:true) }
+            let state = cancellation == id ? "cancel_pending" : status
+            return text("\(state) \(percentages[id, default:0])%")
         case "get_command_results" where args.count == 1:
             expire()
             guard enabled, let key = args["id"], let status = results[key.uppercased()] else { return text("Unknown request",failed:true) }
@@ -216,6 +246,15 @@ final class EncoderAgent {
 
     func review() {
         expire()
+        if let id = cancellation {
+            let alert = NSAlert()
+            alert.messageText = String(localized:"AI requests cancellation")
+            alert.informativeText = model?.items.first(where:{ $0.id == seen[id]?.video })?.displayName ?? ""
+            alert.addButton(withTitle:String(localized:"Keep converting"))
+            alert.addButton(withTitle:String(localized:"Cancel conversion"))
+            resolveCancellation(id, approve:alert.runModal() == .alertSecondButtonReturn)
+            return
+        }
         guard let p = pending else { return }
         let alert = NSAlert()
         alert.messageText = String(localized:"Review AI encoding request")
@@ -227,6 +266,14 @@ final class EncoderAgent {
         alert.addButton(withTitle:String(localized:"Reject"))
         alert.addButton(withTitle:String(localized:"Approve and convert"))
         resolve(p, approve:alert.runModal() == .alertSecondButtonReturn)
+    }
+
+    func resolveCancellation(_ id: String, approve: Bool) {
+        expire()
+        guard enabled, cancellation == id, running == id, results[id] == "running" else { return }
+        cancellation = nil
+        changes.append(Int64(Date().timeIntervalSince1970 * 1000))
+        if approve { model?.cancel() }
     }
 
     func resolve(_ p: Request, approve: Bool) {
@@ -246,9 +293,13 @@ final class EncoderAgent {
             results[p.id] = "failed"
             return
         }
+        running = p.id
         results[p.id] = "running"
         model.agentCompletion = { [weak self] status in
             guard let self, self.results[p.id] == "running" else { return }
+            self.running = nil
+            self.cancellation = nil
+            if status == "applied" { self.percentages[p.id] = 100 }
             self.results[p.id] = status
         }
     }

@@ -404,3 +404,165 @@ struct EncodeFilesIntent: AppIntent {
         return urls
     }
 }
+
+import BOKKIBYOA
+
+/// A short-lived capability for exactly one local review. Never accepts a file path.
+@MainActor
+final class EncoderRequestInbox: ObservableObject {
+    static let shared = EncoderRequestInbox()
+    struct Draft {
+        let proposal: AgentProposal
+        let output: TaptionOutputSelection
+    }
+    @Published private(set) var target: UUID?
+    @Published private(set) var draft: Draft?
+    private var source: HomeSelectedSource?
+    private var previous: TaptionOutputSelection?
+    private var until = ContinuousClock.now
+    private var results: [UUID: String] = [:]
+    private var approved: (video: HomeSelectedSource, draft: Draft, expires: ContinuousClock.Instant)?
+    private var plans: [UUID: UUID] = [:]
+    struct Cancellation: Identifiable {
+        let id: UUID
+        let plan: UUID
+    }
+    @Published var cancellation: Cancellation?
+
+    func requestCancellation(_ id: UUID) throws {
+        guard let plan = plans.first(where:{ $0.value == id })?.key,
+              results[id]?.hasPrefix("running ") == true else { throw RequestError.invalid }
+        cancellation = Cancellation(id:id,plan:plan)
+    }
+
+    func mayCancel(_ request: Cancellation, activePlan: UUID?) -> Bool {
+        request.plan == activePlan && plans[request.plan] == request.id
+            && results[request.id]?.hasPrefix("running ") == true
+    }
+
+    func status(_ id: UUID) throws -> String {
+        if let approved, approved.expires <= .now {
+            results[approved.draft.proposal.command] = "expired"
+            self.approved = nil
+        }
+        if cancellation?.id == id { return "cancel_pending" }
+        guard let result = results[id] else { throw RequestError.invalid }
+        return result
+    }
+
+    func start(_ video: HomeSelectedSource, settings: TaptionOutputSelection, plan: UUID, single: Bool) {
+        guard let approved else { return }
+        self.approved = nil
+        let id = approved.draft.proposal.command
+        guard single, approved.expires > .now, approved.video == video, approved.draft.output == settings else {
+            results[id] = "stale"
+            return
+        }
+        plans[plan] = id
+        results[id] = "running 0%"
+    }
+
+    func progress(_ fraction: Double, plan: UUID) {
+        guard let id = plans[plan], fraction.isFinite, results[id]?.hasPrefix("running ") == true else { return }
+        results[id] = "running \(Int(min(99,max(0,fraction * 100))))%"
+    }
+
+    enum Event: String { case pendingSave, saving, saveFailed, applied, cancelled, failed }
+    func report(_ event: Event, plan: UUID) {
+        guard let id = plans[plan] else { return }
+        if cancellation?.id == id { cancellation = nil }
+        results[id] = event.rawValue
+        switch event {
+        case .applied, .cancelled, .failed: plans[plan] = nil
+        default: break
+        }
+    }
+
+    func open(_ video: HomeSelectedSource, settings: TaptionOutputSelection, token: UUID = UUID()) {
+        close()
+        target = token
+        source = video
+        previous = settings
+        until = .now.advanced(by: .seconds(300))
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(300))
+            if self?.target == token { self?.close(expired:true) }
+        }
+    }
+
+    func close(expired: Bool = false) {
+        if let draft { results[draft.proposal.command] = expired ? "expired" : "rejected" }
+        source = nil
+        previous = nil
+        draft = nil
+        target = nil
+    }
+
+    func receive(_ json: String) throws {
+        guard json.utf8.count <= 2048, let target, .now < until, let source,
+              let args = try? JSONDecoder().decode([String:String].self, from: Data(json.utf8)),
+              args.count == 5, UUID(uuidString:args["video_id"] ?? "") == target,
+              let command = UUID(uuidString:args["id"] ?? ""),
+              let codec = args["codec"], ["hevc","h264"].contains(codec),
+              let format = args["format"], ["mp4","mov"].contains(format),
+              let resolution = (TaptionOutputResolutionPreset.standard + TaptionOutputResolutionPreset.devices)
+                .first(where: { $0.rawValue == args["resolution"] }) else { throw RequestError.invalid }
+        let output = TaptionOutputSelection(videoCodec: codec == "hevc" ? .hevc : .h264,
+                                             container: format == "mp4" ? .mp4 : .mov,
+                                             resolutionPreset: resolution)
+        if let draft, draft.proposal.command == command, draft.output == output { return }
+        guard draft == nil, results.count < 1000, results[command] == nil else { throw RequestError.invalid }
+        results[command] = "pending"
+        draft = Draft(proposal: AgentProposal(conversation: source.id, command: command, target: target,
+                                              options: UUID(), revision: 0, tool: "request_encode"), output: output)
+    }
+
+    func accept(_ request: Draft, for video: HomeSelectedSource, settings: TaptionOutputSelection) -> TaptionOutputSelection? {
+        defer { close() }
+        guard let draft, draft.proposal == request.proposal, target == draft.proposal.target,
+              .now < until, source == video, previous == settings else { return nil }
+        if let approved { results[approved.draft.proposal.command] = "stale" }
+        approved = (video, draft, until)
+        results[draft.proposal.command] = "awaitingStart"
+        self.draft = nil
+        return draft.output
+    }
+
+    enum RequestError: LocalizedError {
+        case invalid
+        var errorDescription: String? { String(localized:"Check the BYOA request and open a new video ID in Output Settings.") }
+    }
+}
+
+struct ReceiveEncoderRequestIntent: AppIntent {
+    static let title: LocalizedStringResource = "Review BYOA encoding request"
+    static let openAppWhenRun = true
+    @Parameter(title: "Request JSON") var request: String
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        try EncoderRequestInbox.shared.receive(request)
+        return .result(value: "pending")
+    }
+}
+
+struct EncoderRequestStatusIntent: AppIntent {
+    static let title: LocalizedStringResource = "Check BYOA conversion status"
+    static let openAppWhenRun = false
+    @Parameter(title: "Request ID") var requestID: String
+
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        guard let id = UUID(uuidString:requestID) else { throw EncoderRequestInbox.RequestError.invalid }
+        return .result(value:try EncoderRequestInbox.shared.status(id))
+    }
+}
+
+struct RequestEncoderCancellationIntent: AppIntent {
+    static let title: LocalizedStringResource = "Request BYOA cancellation"
+    static let openAppWhenRun = true
+    @Parameter(title: "Request ID") var requestID: String
+
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        guard let id = UUID(uuidString:requestID) else { throw EncoderRequestInbox.RequestError.invalid }
+        try EncoderRequestInbox.shared.requestCancellation(id)
+        return .result(value:"cancel_pending")
+    }
+}

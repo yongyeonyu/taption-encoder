@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url'
 const secret = () => randomBytes(32).toString('base64url')
 const hash = value => createHash('sha256').update(value).digest()
 const matches = (stored, value) => stored && typeof value === 'string' && timingSafeEqual(hash(value), stored)
-const tools = ['list_videos','list_presets','recommend_preset','preview_encode','request_encode','get_changes','get_command_results']
+const tools = ['list_videos','list_presets','recommend_preset','preview_encode','request_encode','get_changes','get_command_results','get_progress','request_cancel']
 const fail = status => { throw Object.assign(new Error('Unavailable'), {status}) }
 
 export function session({name,scope,minutes,call,disconnect,now=Date.now}) {
@@ -40,12 +40,12 @@ export function session({name,scope,minutes,call,disconnect,now=Date.now}) {
     if (rpc.method === 'tools/call') {
       const tool = rpc.params?.name
       if (!tools.includes(tool)) fail(400)
-      if (scope !== 'write' && tool === 'request_encode') fail(403)
+      if (scope !== 'write' && ['request_encode','request_cancel'].includes(tool)) fail(403)
     }
     const response = await call(rpc)
     active()
     if (scope !== 'write' && response.result?.tools)
-      response.result.tools = response.result.tools.filter(t=>t.name !== 'request_encode')
+      response.result.tools = response.result.tools.filter(t=>!['request_encode','request_cancel'].includes(t.name))
     return response
   }
   return {invite,id,expires,exchange,dispatch,revoke}
@@ -77,7 +77,7 @@ export function serve(tls,agent) {
       const tool=req.url.match(/^\/v1\/([a-z_]+)$/)?.[1]
       if (!tools.includes(tool)) fail(404)
       const result=await agent.dispatch(key,{jsonrpc:'2.0',id:randomUUID(),method:'tools/call',params:{name:tool,arguments:body}})
-      if (['get_changes','get_command_results'].includes(tool) && !result.error && !result.result.isError) {
+      if (['get_changes','get_command_results','get_progress'].includes(tool) && !result.error && !result.result.isError) {
         const etag='"'+hash(JSON.stringify(result.result)).toString('hex')+'"'
         res.setHeader('ETag',etag)
         if (req.headers['if-none-match']===etag) return send(304)

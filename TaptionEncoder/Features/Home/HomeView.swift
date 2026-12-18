@@ -64,6 +64,7 @@ final class HomeDocumentPickerHandoff: ObservableObject {
 struct HomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var viewModel: HomeViewModel
+    @ObservedObject private var agentInbox = EncoderRequestInbox.shared
     @State private var creatorRequest: CreatorRequest?
     @State private var creatorSelection: PhotoLibrarySelection?
     @State private var activeImportBrowser: HomeImportBrowserMode?
@@ -103,6 +104,16 @@ struct HomeView: View {
 
     var body: some View {
         screenBody.analyticsScreen(.home, returnsTo: nil)
+            .alert(item: $agentInbox.cancellation) { request in
+                Alert(title: Text("AI requests cancellation"),
+                      message: Text(viewModel.activeEncodingRun?.review.source.displayName ?? ""),
+                      primaryButton: .cancel(Text("Keep converting")),
+                      secondaryButton: .destructive(Text("Cancel conversion")) {
+                          if agentInbox.mayCancel(request, activePlan:viewModel.activeEncodingRun?.review.job.plan.id) {
+                              viewModel.cancel()
+                          }
+                      })
+            }
             .sheet(item: $creatorRequest, onDismiss: {
                 if let selection = creatorSelection {
                     creatorSelection = nil
@@ -1394,6 +1405,8 @@ struct HomeView: View {
                             }
                         }
                         outputSummary(metrics: metrics)
+                        EncoderRequestPanel(model: viewModel)
+                        EncoderHubPanel()
                         Text("Target size is an estimate. The final file size depends on the video and selected settings.")
                             .font(.footnote)
                             .foregroundStyle(TaptionTheme.mutedText)
@@ -1856,4 +1869,55 @@ private extension View {
 
 #Preview {
     HomeView()
+}
+
+private struct EncoderRequestPanel: View {
+    @ObservedObject var model: HomeViewModel
+    @ObservedObject private var inbox = EncoderRequestInbox.shared
+    @State private var json = ""
+    @State private var invalid = false
+
+    var body: some View {
+        if let review = model.currentReview, model.folderBatch == nil, review.folderQueue == nil,
+           model.canChangeOutputSelection {
+            VStack(alignment: .leading, spacing: 10) {
+                if let token = inbox.target {
+                    Text(review.source.displayName).lineLimit(2)
+                    if let draft = inbox.draft {
+                        Text(draft.output.summary)
+                        Text(draft.output.resolutionPreset.menuTitle)
+                        Button("Apply settings for review") {
+                            guard let current = model.currentReview, model.canChangeOutputSelection,
+                                  model.folderBatch == nil, current.folderQueue == nil,
+                                  let output = inbox.accept(draft, for: current.source, settings: model.selectedOutput)
+                            else { invalid = true; return }
+                            model.selectedOutput = output
+                            model.refreshPreparedSourceAfterOutputChange()
+                            json = ""
+                        }
+                    } else {
+                        Button("Copy video ID (5 min)") {
+                            UIPasteboard.general.setItems([["public.utf8-plain-text":token.uuidString]],
+                                options: [.localOnly:true, .expirationDate:Date().addingTimeInterval(300)])
+                        }
+                        TextField("Request JSON", text:$json).textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled().textInputAutocapitalization(.never)
+                        Button("Review BYOA encoding request") {
+                            do { try inbox.receive(json); invalid = false } catch { invalid = true }
+                        }
+                    }
+                    Button("Cancel", role:.cancel) { inbox.close(); json = ""; invalid = false }
+                } else {
+                    Button("BYOA · AI encoding request") {
+                        invalid = false
+                        inbox.open(review.source, settings:model.selectedOutput)
+                    }
+                }
+                if invalid { Text("Check the BYOA request and open a new video ID in Output Settings.").font(.footnote) }
+            }
+            .onChange(of: review.source) { _, _ in inbox.close() }
+            .onChange(of: model.selectedOutput) { _, _ in inbox.close() }
+            .onDisappear { inbox.close() }
+        }
+    }
 }

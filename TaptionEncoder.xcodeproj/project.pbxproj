@@ -49,6 +49,7 @@
 		3A2B3C4D5E6F701000000007 /* EncoderService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000301 /* EncoderService.swift */; };
 		3A2B3C4D5E6F701000000008 /* MediaInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000302 /* MediaInspector.swift */; };
 		3A2B3C4D5E6F701000000009 /* StorageChecking.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000303 /* StorageChecking.swift */; };
+		580050506A9A53CD01480F2D /* EncoderHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10C986F8D960E5AF9BFC6590 /* EncoderHub.swift */; };
 		5E7A1C2026112100000000A1 /* SourceTrim.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E7A1C2026112100000000A2 /* SourceTrim.swift */; };
 		5E7A1C2026112100000000A3 /* TrimEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E7A1C2026112100000000A4 /* TrimEditorView.swift */; };
 		3A2B3C4D5E6F701000000010 /* SourceOpening.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2B3C4D5E6F701000000304 /* SourceOpening.swift */; };
@@ -94,6 +95,7 @@
 		6F06A8B20000000000000010 /* NativeQueueVideoPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F06A8B20000000000000110 /* NativeQueueVideoPreviewView.swift */; };
 		5A2B3C4D5E6F701000000001 /* SwiftVLC in Frameworks */ = {isa = PBXBuildFile; productRef = 5A2B3C4D5E6F701000000102 /* SwiftVLC */; };
 		EC0DEC0DEC0DE00000000001 /* BokkiEncoderCore in Frameworks */ = {isa = PBXBuildFile; productRef = EC0DEC0DEC0DE00000000102 /* BokkiEncoderCore */; };
+		BC0DEC0DEC0DE00000000001 /* BOKKIBYOA in Frameworks */ = {isa = PBXBuildFile; productRef = BC0DEC0DEC0DE00000000102 /* BOKKIBYOA */; };
 		61307C1F20466F17394D6B86 /* TaptionEncoderLiveActivityExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = ACC87F4CD4CF9E262B4F4A5D /* TaptionEncoderLiveActivityExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6A2B3C4D5E6F701000000001 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = 6A2B3C4D5E6F701000000102 /* GoogleMobileAds */; };
 		6A2B3C4D5E6F701000000002 /* GoogleUserMessagingPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = 6A2B3C4D5E6F701000000103 /* GoogleUserMessagingPlatform */; };
@@ -259,6 +261,7 @@
 		3A2B3C4D5E6F701000000301 /* EncoderService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncoderService.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000302 /* MediaInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaInspector.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000303 /* StorageChecking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageChecking.swift; sourceTree = "<group>"; };
+		10C986F8D960E5AF9BFC6590 /* EncoderHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncoderHub.swift; sourceTree = "<group>"; };
 		5E7A1C2026112100000000A2 /* SourceTrim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceTrim.swift; sourceTree = "<group>"; };
 		5E7A1C2026112100000000A4 /* TrimEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrimEditorView.swift; sourceTree = "<group>"; };
 		3A2B3C4D5E6F701000000304 /* SourceOpening.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceOpening.swift; sourceTree = "<group>"; };
@@ -385,6 +388,7 @@
 			files = (
 				5A2B3C4D5E6F701000000001 /* SwiftVLC in Frameworks */,
 				EC0DEC0DEC0DE00000000001 /* BokkiEncoderCore in Frameworks */,
+				BC0DEC0DEC0DE00000000001 /* BOKKIBYOA in Frameworks */,
 				6A2B3C4D5E6F701000000001 /* GoogleMobileAds in Frameworks */,
 				7A0B0C0D0E0F701000000001 /* PostHog in Frameworks */,
 				6A2B3C4D5E6F701000000002 /* GoogleUserMessagingPlatform in Frameworks */,
@@ -604,6 +608,7 @@
 			children = (
 				81BAB11B4189B4B5FD6A4BC4 /* MediaFileIdentity.swift */,
 				3A2B3C4D5E6F701000000303 /* StorageChecking.swift */,
+				10C986F8D960E5AF9BFC6590 /* EncoderHub.swift */,
 			);
 			path = Storage;
 			sourceTree = "<group>";
@@ -906,6 +911,7 @@
 			packageProductDependencies = (
 				5A2B3C4D5E6F701000000102 /* SwiftVLC */,
 				EC0DEC0DEC0DE00000000102 /* BokkiEncoderCore */,
+				BC0DEC0DEC0DE00000000102 /* BOKKIBYOA */,
 				6A2B3C4D5E6F701000000102 /* GoogleMobileAds */,
 				6A2B3C4D5E6F701000000103 /* GoogleUserMessagingPlatform */,
 				7A0B0C0D0E0F701000000102 /* PostHog */,
@@ -1004,6 +1010,7 @@
 			packageReferences = (
 				5A2B3C4D5E6F701000000101 /* XCRemoteSwiftPackageReference "SwiftVLC" */,
 				EC0DEC0DEC0DE00000000101 /* XCLocalSwiftPackageReference "bokki-encoder-kit" */,
+				BC0DEC0DEC0DE00000000101 /* XCLocalSwiftPackageReference "BOKKI BYOA" */,
 				6A2B3C4D5E6F701000000101 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
 				6A2B3C4D5E6F701000000104 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */,
 				7A0B0C0D0E0F701000000101 /* XCRemoteSwiftPackageReference "posthog-ios" */,
@@ -1104,6 +1111,7 @@
 				3A2B3C4D5E6F701000000007 /* EncoderService.swift in Sources */,
 				3A2B3C4D5E6F701000000008 /* MediaInspector.swift in Sources */,
 				3A2B3C4D5E6F701000000009 /* StorageChecking.swift in Sources */,
+				580050506A9A53CD01480F2D /* EncoderHub.swift in Sources */,
 				5E7A1C2026112100000000A1 /* SourceTrim.swift in Sources */,
 				5E7A1C2026112100000000A3 /* TrimEditorView.swift in Sources */,
 				3A2B3C4D5E6F701000000010 /* SourceOpening.swift in Sources */,
@@ -1678,6 +1686,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "../bokki-encoder-kit";
 		};
+		BC0DEC0DEC0DE00000000101 /* XCLocalSwiftPackageReference "BOKKI BYOA" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../BOKKI BYOA";
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -1720,6 +1732,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = EC0DEC0DEC0DE00000000101 /* XCLocalSwiftPackageReference "bokki-encoder-kit" */;
 			productName = BokkiEncoderCore;
+		};
+		BC0DEC0DEC0DE00000000102 /* BOKKIBYOA */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BC0DEC0DEC0DE00000000101 /* XCLocalSwiftPackageReference "BOKKI BYOA" */;
+			productName = BOKKIBYOA;
 		};
 		5A2B3C4D5E6F701000000102 /* SwiftVLC */ = {
 			isa = XCSwiftPackageProductDependency;
