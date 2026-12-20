@@ -174,6 +174,7 @@ final class EncoderAgent {
             if name == "preview_encode" {
                 return text([codec,MacOutputSettings.title(for:resolution),format].joined(separator:" · "))
             }
+            guard EncoderAgentPolicy.allows(EncoderAgentPolicy.requests) else { return text("Encoding requests disabled",failed:true) }
             guard let inputID = args["id"], let uuid = UUID(uuidString:inputID) else { return error(-32602,"Provide a request UUID") }
             expire()
             guard enabled, let model else { return text("Enable AI Agent in the Encoder menu first.",failed:true) }
@@ -216,7 +217,7 @@ final class EncoderAgent {
             return text(String(decoding:data,as:UTF8.self))
         case "request_cancel" where args.count == 1:
             expire()
-            guard enabled, let id = args["id"]?.uppercased(), running == id, results[id] == "running",
+            guard EncoderAgentPolicy.allows(EncoderAgentPolicy.cancellation), enabled, let id = args["id"]?.uppercased(), running == id, results[id] == "running",
                   model?.isConverting == true else { return text("No matching active conversion",failed:true) }
             if cancellation != id {
                 cancellation = id
@@ -273,14 +274,14 @@ final class EncoderAgent {
         guard enabled, cancellation == id, running == id, results[id] == "running" else { return }
         cancellation = nil
         changes.append(Int64(Date().timeIntervalSince1970 * 1000))
-        if approve { model?.cancel() }
+        if approve && EncoderAgentPolicy.allows(EncoderAgentPolicy.cancellation) { model?.cancel() }
     }
 
     func resolve(_ p: Request, approve: Bool) {
         expire()
         guard enabled, pending?.command == p.command, let model else { return }
         pending = nil
-        guard approve else { results[p.id] = "rejected"; return }
+        guard approve, EncoderAgentPolicy.allows(EncoderAgentPolicy.requests) else { results[p.id] = "rejected"; return }
         guard !model.isImporting, !model.isConverting, model.settings == p.previous,
               model.outputFolderURL == p.destination, p.unlimited == LifetimeUnlock.isActive,
               let video = p.selection.first, video.id == p.command.target, model.items.contains(video) else {
