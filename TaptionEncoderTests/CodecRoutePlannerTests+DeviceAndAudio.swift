@@ -877,8 +877,8 @@ extension CodecRoutePlannerTests {
             )
         ]
 
-        // BokkiEncoderCore is this company's own shared package, not a third-party component, so it has no notice.
-        let firstPartyIdentities: Set<String> = ["bokki-encoder-kit"]
+        // These are the company's own packages, not third-party components, so they have no notices.
+        let firstPartyIdentities: Set<String> = ["bokki-encoder-kit", "bokki-byoa-swift"]
         XCTAssertEqual(
             Set(pinsByIdentity.keys).subtracting(firstPartyIdentities),
             Set(expectations.map(\.identity))

@@ -576,7 +576,7 @@ extension CodecRoutePlannerTests {
         // HuffYUV and VP8 go through the `copy` packetizer, which keeps the last picture back.
         var sources = ["Theora.ogv", "HuffYUV.avi", "VP8.webm"]
             .map { bundledTestVideosURL().appendingPathComponent($0) }
-        // Interlaced: the stream output deinterlaces it as the clocked video output does.
+        // Interlaced: the stream output can lose its first picture, then the attempted fast run retries clocked.
         if let interlaced = Bundle(for: Self.self).url(forResource: "Interlaced MPEG-2", withExtension: "mpg") {
             sources.append(interlaced)
         }
@@ -637,7 +637,11 @@ extension CodecRoutePlannerTests {
                 fast.frameCount, clocked.frameCount, fast.videoSeconds, clocked.videoSeconds,
                 fast.audioSeconds, clocked.audioSeconds, difference, "\(fast.decodedWithoutClock)"
             ))
-            XCTAssertTrue(fast.decodedWithoutClock, "\(name) fell back to the clocked decode")
+            if name == "Interlaced MPEG-2.mpg" {
+                XCTAssertFalse(fast.decodedWithoutClock, "\(name) must preserve every interlaced picture")
+            } else {
+                XCTAssertTrue(fast.decodedWithoutClock, "\(name) fell back to the clocked decode")
+            }
             XCTAssertFalse(clocked.decodedWithoutClock, name)
             XCTAssertEqual(fast.frameCount, clocked.frameCount, name)
             XCTAssertEqual(fast.videoSeconds, clocked.videoSeconds, accuracy: 0.001, name)
@@ -646,17 +650,16 @@ extension CodecRoutePlannerTests {
         }
     }
 
-    /// An interlaced source no longer needs the playback clock (which iOS slows in the background): the stream
-    /// output deinterlaces it, every frame is kept and the pictures show no combing.
-    func testAnInterlacedSourceIsDeinterlacedWithoutTheClock() async throws {
+    /// A dropped deinterlaced picture triggers a complete clocked retry, keeping the first picture and removing combing.
+    func testAnInterlacedSourceKeepsEveryDeinterlacedPicture() async throws {
         let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Interlaced MPEG-2", withExtension: "mpg"))
         let fast = try await convertForDecodeComparison(sourceURL: source, clockFree: true)
         defer { try? FileManager.default.removeItem(at: fast.url) }
 
-        XCTAssertTrue(fast.decodedWithoutClock, "the interlaced source fell back to the clocked decode")
+        XCTAssertFalse(fast.decodedWithoutClock, "interlaced video must use the frame-preserving clocked decode")
         // 1.5 s at 30000/1001 frames a second.
-        XCTAssertEqual(fast.frameCount, 45)
-        XCTAssertEqual(fast.videoSeconds, 1.5015, accuracy: 0.02)
+        XCTAssertEqual(fast.frameCount, 46)
+        XCTAssertEqual(fast.videoSeconds, 1.534875, accuracy: 0.02)
         XCTAssertGreaterThan(fast.audioSeconds, 1.3)
         let combing = try await combingRatio(fast.url, frameIndex: 22)
         // About 1.2 for the source's own woven fields, about 0.93 once deinterlaced.

@@ -177,6 +177,11 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   files" above.
 - **The clock-free decode dropped the last frame once** (simulator, 2026-12-02, one run of nine on the
   sound-0.5-s-late sample: 153 of 154 frames). Not reproduced; watch for it.
+- **Interlaced MPEG-2 first-picture loss now retries at the playback clock** (simulator, 2026-12-20).
+  The stream output reported one lost deinterlaced picture only at end-of-stream and produced 45 frames against
+  the clocked output's 46. The decoder now rejects that fast result and retries the whole file at the clock;
+  the focused comparison got 46/46 frames, equal picture duration and a zero picture difference. Interlaced
+  files without a reported loss keep the fast path. Recheck a long interlaced source on a device in background.
 - **A clocked conversion fails when the app goes to the background** (iPhone 11 Pro, 2026-12-05, generated
   20 s 4K interlaced MPEG-2 with no sound, started through the debug launch options, then Settings brought to the
   front). iOS did not stop it: the plain background task expired after about 27 s (logged, ignored because the

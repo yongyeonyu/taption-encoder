@@ -1296,6 +1296,12 @@ extension SW_AV1HEVCTranscoder {
             }
         }
         if usesClockFreeDecode {
+            // libvlc reports a dropped deinterlaced picture only at end-of-stream. The writer has already
+            // committed later pictures, so a lost first picture cannot be inserted in order here. Retry the
+            // whole file at the playback clock; interlaced files with no loss retain the fast path.
+            if let clockFreeFeed, clockFreeFeed.deinterlaces, clockFreeFeed.lostPictureCount > 0 {
+                throw SW_ClockFreeDecode.failure("The stream output dropped a deinterlaced picture.")
+            }
             try SW_ClockFreeDecode.validate(
                 // A Theora file marks a repeated frame with an empty packet, which decodes to no picture; the
                 // picture before it is held over that slot, so the held frames count as covered.
