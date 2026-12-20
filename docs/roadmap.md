@@ -2,7 +2,8 @@
 
 Only unfinished work lives here. When something is done it is deleted from this file, and anything
 lasting goes into [`development.md`](development.md), [`release.md`](release.md) or
-[`design-system.md`](design-system.md). Last reviewed 2026-12-14. **1.2.1 (build 71)** is on sale for iPhone and iPad and, for the first time, as the
+[`design-system.md`](design-system.md). Integration gates last reviewed 2026-12-20; store status below is the
+2026-12-14 record and needs a fresh App Store Connect check before release decisions. **1.2.1 (build 71)** was on sale for iPhone and iPad and, for the first time, as the
 native Mac menu-bar app (`MacApp/`): both `READY_FOR_SALE` by 2026-12-08 after the 2026-12-06 submission.
 **1.2.2 (build 72)**, commit `9652c63`, was submitted for iOS and the Mac on 2026-12-10 and is `WAITING_FOR_REVIEW`
 (auto-release on approval). It adds the interlaced clock-free decode, the joined-cut cancel fix, the PostHog usage
@@ -14,10 +15,10 @@ events (iOS only) and, on the Mac, the popover that stays open and the saved pat
 ## Current integration gates
 
 - **BYOA:** iPhone 18 has a registered Encoder device and manager, but a real external agent grant and the `list_presets` candidate → app approval → result round trip remain unverified. The central contract grants only `list_presets`; remote `request_encode` needs a separately reviewed contract and device approval. Mac central authentication is not available. The local Mac MCP conversion path is a separate capability.
-- **SDK RC6 verification:** the Xcode project resolves the exact private package version `1.0.0-rc.6` at `fe08c2fc8e790b39c65397a39771f3d3676061f7`. The full app build and approval flow still need checking.
+- **SDK RC6 verification:** the Xcode project resolves the exact private package version `1.0.0-rc.6` at `fe08c2fc8e790b39c65397a39771f3d3676061f7`. The iOS arm64 simulator app build and full pre-push suite passed (705 tests, 14 skipped, 0 failures). The RC6 build's actual device manager approval and external-agent round trip still need checking.
 - **Manager deep link:** `bokki-byoa-encoder://connect` is registered in source and opens only the BYOA settings sheet. Confirm opening it from the installed manager on a new Encoder build before release.
 - **Creator clip handoff:** the Encoder-side single-video link is implemented. Verify a CAM-produced link, the user's Photos selection, and an actual saved output on a device. The CAM source patch in `docs/cam-clip-share.patch` is a proposal, not an applied CAM change.
-- **iPhone 11 and iPad:** Pair recording ended, but Encoder processes were still running at the last check. Preserve both installations until their conversion and save state is confirmed.
+- **iPhone 11 and iPad:** the last report said Pair recording ended while Encoder processes were still running. That report is not a current device observation. Recheck each conversion and save state before updating either installation.
 
 ---
 

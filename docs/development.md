@@ -25,6 +25,16 @@ The shared encoder core remains the local `../bokki-encoder-kit` dependency.
 Package resolution needs authorized access to the private BYOA repository; never put
 credentials in the project, logs, or documentation.
 
+### Last verified checkout (2026-12-20)
+
+The last verified code-bearing Encoder commit was `793a871541b556383d68d861fb6dc4758d218924`;
+the shared core was `4a0c7649eee493da2b2a1ceeea5d798f62f6ee72`. Both were pushed with
+clean working trees. The iOS arm64 simulator build resolved the exact BYOA RC6 revision above. The
+Encoder pre-push gate ran **705 tests, 14 skipped, 0 failures** on `verify-local`; no verify bypass
+was used. This is a simulator and source-tree result, not a new iPhone/iPad installation, a
+TestFlight upload, an authenticated external-agent conversion, or a release check. See
+[`next-session.md`](next-session.md) for the live handoff and remaining device checks.
+
 ## 2. Build and test
 
 ```bash
@@ -57,6 +67,9 @@ Three things about this machine that matter for any manual `xcodebuild`:
 - **Never edit `scripts/verify.sh`, or any source file a test reads, while a verify or archive runs.**
   bash reads the script as it executes, and source-text tests read files from disk at run time, so an
   edit mid-run fails tests that were green.
+- **Serialize shared Xcode builds with the persistent lock:** `lockf -k /tmp/bokki-build.lock <command>`.
+  `lockf` without `-k` can unlink and recreate the lock path on exit, leaving another process on a
+  different inode. Never delete the lock file or interrupt another product's build to take a turn.
 
 Simulator builds need `ARCHS=arm64 ONLY_ACTIVE_ARCH=YES` (the FFmpeg decode bridge is arm64-only).
 
