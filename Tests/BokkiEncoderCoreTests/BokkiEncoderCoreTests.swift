@@ -42,11 +42,15 @@ final class BokkiEncoderCoreTests: XCTestCase {
     // MARK: lossless copy
 
     /// A short H.264 movie written here, so the package needs no fixture file.
-    private func makeMovie(frames: Int = 30) async throws -> URL {
+    private func makeMovie(frames: Int = 30, codec: AVVideoCodecType = .h264) async throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("encoder-core-\(UUID().uuidString).mov")
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 320, AVVideoHeightKey: 180])
-        input.mediaTimeScale = 30000
+        let compression = VideoEncoding.compression(codec: codec == .hevc ? .hevc : .h264,
+                                                    tenBit: false, bitrate: 500_000, allowReordering: false)
+        let input = VideoEncoding.offlineInput(settings: [
+            AVVideoCodecKey: codec, AVVideoWidthKey: 320, AVVideoHeightKey: 180,
+            AVVideoCompressionPropertiesKey: compression
+        ], transform: .identity, timescale: 30000)
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 320, kCVPixelBufferHeightKey as String: 180,
         ])
@@ -60,7 +64,10 @@ final class BokkiEncoderCoreTests: XCTestCase {
             CVPixelBufferLockBaseAddress(pixels, [])
             memset(CVPixelBufferGetBaseAddress(pixels), Int32(n * 8 % 255), CVPixelBufferGetDataSize(pixels))
             CVPixelBufferUnlockBaseAddress(pixels, [])
-            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
+            while !input.isReadyForMoreMediaData {
+                guard writer.status == .writing else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+                try await Task.sleep(nanoseconds: 2_000_000)
+            }
             XCTAssertTrue(adaptor.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(n * 1001), timescale: 30000)))
         }
         input.markAsFinished()
@@ -124,5 +131,112 @@ final class BokkiEncoderCoreTests: XCTestCase {
             XCTFail("a file that is not a movie must not be copied")
         } catch {}
         XCTAssertFalse(FileManager.default.fileExists(atPath: out.path) && ((try? Data(contentsOf: out).count) ?? 0) > 0)
+    }
+}
+
+extension BokkiEncoderCoreTests {
+    func testSharedOfflineSettings() {
+        let settings = VideoEncoding.compression(codec: .hevc, tenBit: true, bitrate: 8_000_000,
+                                                 keyFrameInterval: 600, allowReordering: false)
+        XCTAssertEqual(settings[AVVideoProfileLevelKey] as? String, kVTProfileLevel_HEVC_Main10_AutoLevel as String)
+        XCTAssertEqual(settings[AVVideoAverageBitRateKey] as? Int, 8_000_000)
+        XCTAssertEqual(settings[AVVideoMaxKeyFrameIntervalKey] as? Int, 600)
+        XCTAssertEqual(settings[AVVideoAllowFrameReorderingKey] as? Bool, false)
+        let fallback = VideoEncoding.compression(codec: .h264, tenBit: false, bitrate: 1000, includeProfile: false)
+        XCTAssertEqual(fallback.count, 1)
+        let turn = CGAffineTransform(rotationAngle: .pi / 2)
+        let input = VideoEncoding.offlineInput(settings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 320, AVVideoHeightKey: 180
+        ], transform: turn, timescale: 30000)
+        XCTAssertEqual(input.mediaTimeScale, 30000)
+        XCTAssertEqual(input.transform, turn)
+        XCTAssertFalse(input.expectsMediaDataInRealTime)
+    }
+
+    func testRenderedMovieRetainsIndependentMarkersAndClearsUnrenderedRecipe() async throws {
+        func tag(_ key: String, _ value: String) -> AVMetadataItem {
+            let item = AVMutableMetadataItem()
+            item.identifier = AVMetadataIdentifier(rawValue: "mdta/" + key)
+            item.dataType = kCMMetadataBaseDataType_UTF8 as String
+            item.value = value as NSString
+            return item
+        }
+        let capture = "com.taption.shotguide.capture"
+        let look = tag("com.bokki.look.applied", "1")
+        let lens = tag("com.bokki.colorreference", #"{"appliedToPixels":true}"#)
+        let raw = tag(capture, #"{"lutApplied":"0","lutRecipeVersion":"1","city":"Rome"}"#)
+        let baked = tag(capture, #"{"lutApplied":"1"}"#)
+        let items = await VideoEncoding.renderedMetadata([raw, look, lens, baked, tag(capture, "invalid")])
+        XCTAssertEqual(items.count, 4)
+        guard items.count == 4 else { return }
+        let value = try await items[0].load(.stringValue)
+        XCTAssertEqual(value, #"{"city":"Rome"}"#)
+        XCTAssertTrue(items[1] === look && items[2] === lens && items[3] === baked)
+    }
+
+    func testCopyProtectsExistingDestinationAndSource() async throws {
+        let movie = try await makeMovie(frames: 3)
+        defer { try? FileManager.default.removeItem(at: movie) }
+        let before = try Data(contentsOf: movie)
+        do {
+            try await LosslessCopy.copy(source: movie, destination: movie, fileType: .mov)
+            XCTFail("must refuse an existing destination")
+        } catch let error as CocoaError { XCTAssertEqual(error.code, .fileWriteFileExists) }
+        XCTAssertEqual(try Data(contentsOf: movie), before)
+    }
+
+    func testCancellationDuringCopyLeavesNoStagingFile() async throws {
+        let movie = try await makeMovie()
+        defer { try? FileManager.default.removeItem(at: movie) }
+        let folder = movie.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        do {
+            try await LosslessCopy.copy(source: movie, destination: folder.appendingPathComponent("output.mov"), fileType: .mov) { _ in
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+            XCTFail("expected cancellation")
+        } catch is CancellationError {}
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+    }
+}
+
+extension BokkiEncoderCoreTests {
+    func testOriginalContainerChecksBrandAndNotFileExtension() async throws {
+        let movie = try await makeMovie()
+        defer { try? FileManager.default.removeItem(at: movie) }
+        let data = try Data(contentsOf: movie)
+        let sourceIsMOV = String(decoding: data[8..<12], as: UTF8.self) == "qt  "
+        for type in [AVFileType.mov, .mp4] {
+            let output = movie.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+                .appendingPathExtension(type == .mov ? "mov" : "mp4")
+            defer { try? FileManager.default.removeItem(at: output) }
+            try await LosslessCopy.copy(source: movie, destination: output, fileType: type,
+                                        options: .init(preservesOriginalContainer: true))
+            let bytes = try Data(contentsOf: output)
+            XCTAssertEqual(String(decoding: bytes[8..<12], as: UTF8.self) == "qt  ", type == .mov)
+            if sourceIsMOV == (type == .mov) { XCTAssertEqual(bytes, data) }
+        }
+    }
+}
+
+extension BokkiEncoderCoreTests {
+    func testHEVCEncodeThenOriginalAndRewrap() async throws {
+        let source = try await makeMovie(codec: .hevc)
+        defer { try? FileManager.default.removeItem(at: source) }
+        let original = try await samples(of: source)
+        XCTAssertEqual(original.count, 30)
+        for type in [AVFileType.mov, .mp4] {
+            let output = source.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+                .appendingPathExtension(type == .mov ? "mov" : "mp4")
+            defer { try? FileManager.default.removeItem(at: output) }
+            try await LosslessCopy.copy(source: source, destination: output, fileType: type,
+                                        options: .init(copiesMetadataTracks: true, preservesOriginalContainer: true))
+            let copied = try await samples(of: output)
+            XCTAssertEqual(copied.map { $0.0 }, original.map { $0.0 })
+            for (a, b) in zip(copied, original) {
+                XCTAssertEqual(CMTimeCompare(a.1, b.1), 0)
+            }
+        }
     }
 }

@@ -25,28 +25,52 @@ public enum LosslessCopy {
     public struct Options: Sendable {
         /// Timed metadata tracks are copied too (QuickTime only).
         public var copiesMetadataTracks: Bool
-        public init(copiesMetadataTracks: Bool = false) { self.copiesMetadataTracks = copiesMetadataTracks }
+        /// Opt in only for an unchanged whole file. This preserves all tracks, edit lists and tags.
+        public var preservesOriginalContainer: Bool
+        public init(copiesMetadataTracks: Bool = false, preservesOriginalContainer: Bool = false) {
+            self.copiesMetadataTracks = copiesMetadataTracks
+            self.preservesOriginalContainer = preservesOriginalContainer
+        }
     }
 
-    /// - Parameter progress: the presentation time, in seconds, of the video sample just copied. It is called from
+    /// - Parameter progress: seconds copied (estimated by byte fraction for an intact file). It is called from
     ///   the copy's own queue, as often as there are samples; the caller throttles.
     /// - Throws: `Failure`, or `CancellationError` when the task is cancelled (the partial file is removed).
     public static func copy(
         source: URL, destination: URL, fileType: AVFileType, options: Options = Options(),
         progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws {
+        try Task.checkCancellation()
+        let files = FileManager.default
+        guard !files.fileExists(atPath: destination.path) else {
+            throw CocoaError(.fileWriteFileExists)
+        }
+        // Publish only a completed file. A failed/cancelled attempt owns only its unique staging URL.
+        let staging = destination.deletingLastPathComponent()
+            .appendingPathComponent(UUID().uuidString).appendingPathExtension(destination.pathExtension)
+        defer { try? files.removeItem(at: staging) }
         let asset = AVURLAsset(url: source)
         let tracks = try await asset.load(.tracks)
         let assetDuration = try await asset.load(.duration)
         let isQuickTime = fileType == .mov
 
+        guard tracks.contains(where: { $0.mediaType == .video || $0.mediaType == .audio }) else {
+            throw Failure.nothingToCopy
+        }
+        if options.preservesOriginalContainer, source.isFileURL,
+           try copyIntactIfCompatible(source, staging, fileType, assetDuration.seconds, progress) {
+            try Task.checkCancellation()
+            try files.moveItem(at: staging, to: destination)
+            return
+        }
+
         let reader = try AVAssetReader(asset: asset)
-        let writer = try AVAssetWriter(outputURL: destination, fileType: fileType)
+        let writer = try AVAssetWriter(outputURL: staging, fileType: fileType)
         writer.shouldOptimizeForNetworkUse = false
         if assetDuration.timescale > 0 { writer.movieTimeScale = assetDuration.timescale }
         if isQuickTime { writer.metadata = try await asset.load(.metadata) }
 
-        var pipes: [Pipe] = []
+        var tracksToCopy: [(output: AVAssetReaderOutput, input: AVAssetWriterInput)] = []
         for track in tracks {
             let type = track.mediaType
             guard type == .video || type == .audio || (type == .metadata && isQuickTime && options.copiesMetadataTracks) else { continue }
@@ -54,7 +78,7 @@ public enum LosslessCopy {
             let formats = try await track.load(.formatDescriptions)
             let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
             output.alwaysCopiesSampleData = false
-            guard reader.canAdd(output) else { continue }
+            guard reader.canAdd(output) else { throw Failure.cannotStartReading(reader.error?.localizedDescription) }
 
             let input = AVAssetWriterInput(mediaType: type, outputSettings: nil, sourceFormatHint: formats.first)
             input.expectsMediaDataInRealTime = false
@@ -64,13 +88,13 @@ public enum LosslessCopy {
                 input.transform = try await track.load(.preferredTransform)
             }
             if let tag = try? await track.load(.extendedLanguageTag) { input.extendedLanguageTag = tag }
-            guard writer.canAdd(input) else { continue }
+            guard writer.canAdd(input) else { throw Failure.cannotStartWriting(writer.error?.localizedDescription) }
 
             reader.add(output)
             writer.add(input)
-            pipes.append(Pipe(output: output, input: input, isVideo: type == .video))
+            tracksToCopy.append((output, input))
         }
-        guard !pipes.isEmpty else { throw Failure.nothingToCopy }
+        guard !tracksToCopy.isEmpty else { throw Failure.nothingToCopy }
 
         guard reader.startReading() else { throw Failure.cannotStartReading(reader.error?.localizedDescription) }
         guard writer.startWriting() else {
@@ -78,55 +102,92 @@ public enum LosslessCopy {
             throw Failure.cannotStartWriting(writer.error?.localizedDescription)
         }
         writer.startSession(atSourceTime: .zero)
+        try await finishTransfer(reader: reader, writer: writer, tracks: tracksToCopy, progress: progress)
+        try Task.checkCancellation()
+        try files.moveItem(at: staging, to: destination)
+    }
 
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-                let group = DispatchGroup()
+    /// Drain all configured tracks of a started writer session. A cut can pair
+    /// passthrough video with an audio mix. The caller owns its staging file.
+    public static func finishTransfer(
+        reader: AVAssetReader, writer: AVAssetWriter,
+        tracks: [(output: AVAssetReaderOutput, input: AVAssetWriterInput)],
+        progress: @escaping @Sendable (Double) -> Void
+    ) async throws {
+        let pipes = tracks.map { Pipe(output: $0.output, input: $0.input, isVideo: $0.input.mediaType == .video) }
+
+        do {
+            guard !pipes.isEmpty else { throw Failure.nothingToCopy }
+            // Each track drains independently. A failed writer may never deliver another
+            // readiness callback, so every wait must observe cancellation and terminal states.
+            try await withThrowingTaskGroup(of: Void.self) { group in
                 for pipe in pipes {
-                    group.enter()
-                    let queue = DispatchQueue(label: "bokki.encoder-core.copy.\(pipe.input.mediaType.rawValue)")
-                    pipe.input.requestMediaDataWhenReady(on: queue) {
-                        while pipe.input.isReadyForMoreMediaData {
+                    group.addTask {
+                        while true {
+                            try Task.checkCancellation()
+                            if reader.status == .failed { throw Failure.readFailed(reader.error?.localizedDescription) }
+                            guard writer.status == .writing else { throw Failure.writeFailed(writer.error?.localizedDescription) }
+                            guard pipe.input.isReadyForMoreMediaData else {
+                                try await Task.sleep(nanoseconds: 1_000_000)
+                                continue
+                            }
                             guard let sample = pipe.output.copyNextSampleBuffer() else {
                                 pipe.input.markAsFinished()
-                                group.leave()
                                 return
                             }
+                            guard pipe.input.append(sample) else { throw Failure.writeFailed(writer.error?.localizedDescription) }
                             if pipe.isVideo { progress(CMSampleBufferGetPresentationTimeStamp(sample).seconds) }
-                            if !pipe.input.append(sample) {
-                                pipe.input.markAsFinished()
-                                group.leave()
-                                return
-                            }
                         }
                     }
                 }
-                group.notify(queue: .global()) { done.resume() }
+                while try await group.next() != nil {}
             }
-        } onCancel: {
-            reader.cancelReading()
-        }
-
-        if reader.status == .cancelled || Task.isCancelled {
-            writer.cancelWriting()
-            try? FileManager.default.removeItem(at: destination)
-            throw CancellationError()
-        }
-        if reader.status == .failed {
-            writer.cancelWriting()
-            try? FileManager.default.removeItem(at: destination)
-            throw Failure.readFailed(reader.error?.localizedDescription)
-        }
-
-        await writer.finishWriting()
-        guard writer.status == .completed else {
-            try? FileManager.default.removeItem(at: destination)
-            throw Failure.writeFailed(writer.error?.localizedDescription)
+            try Task.checkCancellation()
+            guard reader.status == .completed else { throw Failure.readFailed(reader.error?.localizedDescription) }
+            await writer.finishWriting()
+            try Task.checkCancellation()
+            guard writer.status == .completed else { throw Failure.writeFailed(writer.error?.localizedDescription) }
+        } catch {
+            if reader.status == .reading { reader.cancelReading() }
+            if writer.status == .writing { writer.cancelWriting() }
+            throw error
         }
     }
 
+    // Trust the container brand, never a renamed extension. Unknown brands use the track writer.
+    private static func copyIntactIfCompatible(_ source: URL, _ staging: URL, _ type: AVFileType,
+                                               _ seconds: Double, _ progress: (Double) -> Void) throws -> Bool {
+        let input = try FileHandle(forReadingFrom: source)
+        defer { try? input.close() }
+        guard let header = try input.read(upToCount: 12), header.count == 12,
+              String(decoding: header[4..<8], as: UTF8.self) == "ftyp" else { return false }
+        let brand = String(decoding: header[8..<12], as: UTF8.self)
+        guard (type == .mov && brand == "qt  ") ||
+              (type == .mp4 && ["isom", "mp41", "mp42"].contains(brand)) else { return false }
+        let length = try input.seekToEnd()
+        try input.seek(toOffset: 0)
+        guard FileManager.default.createFile(atPath: staging.path, contents: nil) else {
+            throw Failure.cannotStartWriting(nil)
+        }
+        let output = try FileHandle(forWritingTo: staging)
+        defer { try? output.close() }
+        var copied: UInt64 = 0
+        while copied < length {
+            try Task.checkCancellation()
+            guard let chunk = try input.read(upToCount: 2 * 1024 * 1024), !chunk.isEmpty else {
+                throw Failure.readFailed(nil)
+            }
+            try output.write(contentsOf: chunk)
+            copied += UInt64(chunk.count)
+            if seconds.isFinite { progress(seconds * Double(copied) / Double(length)) }
+        }
+        guard copied == length, try input.seekToEnd() == length else { throw Failure.readFailed(nil) }
+        try output.close()
+        return true
+    }
+
     private struct Pipe: @unchecked Sendable {
-        let output: AVAssetReaderTrackOutput
+        let output: AVAssetReaderOutput
         let input: AVAssetWriterInput
         let isVideo: Bool
     }
