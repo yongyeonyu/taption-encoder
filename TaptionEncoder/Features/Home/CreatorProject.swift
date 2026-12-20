@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import Photos
 import SwiftUI
 import UniformTypeIdentifiers
@@ -44,7 +45,25 @@ struct CreatorProject: Decodable, Identifiable, Sendable {
         url.isFileURL && !url.hasDirectoryPath && url.pathExtension.lowercased() == "bokkicreator"
     }
 
+    struct Clip: Sendable {
+        let project: UUID
+        let digest: Data
+
+        init?(_ url: URL) {
+            let parts = url.pathComponents
+            guard parts.count == 3, let id = UUID(uuidString: parts[1]),
+                  parts[2].utf8.count == 64,
+                  parts[2].utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+                  url.absoluteString == "bokkiencoder://clip/\(parts[1])/\(parts[2])" else { return nil }
+            project = id
+            digest = Data(stride(from: 0, to: 64, by: 2).compactMap {
+                UInt8(parts[2].dropFirst($0).prefix(2), radix: 16)
+            })
+        }
+    }
+
     static func linkID(_ url: URL) -> UUID? {
+        if let clip = Clip(url) { return clip.project }
         guard url.scheme?.lowercased() == "bokkiencoder", url.host?.lowercased() == "creator",
               url.user == nil, url.password == nil, url.port == nil, url.query == nil, url.fragment == nil,
               url.pathComponents.count == 2, let id = UUID(uuidString: url.lastPathComponent),
@@ -91,8 +110,11 @@ struct CreatorProject: Decodable, Identifiable, Sendable {
         let skipped: Int
     }
 
-    static func load(_ source: URL, requested: UUID? = nil, defaults: UserDefaults = .standard) throws -> ListResult {
-        let target = requested ?? linkID(source)
+    static func load(_ source: URL, requested: UUID? = nil, defaults: UserDefaults = .standard,
+                     reconnecting clipRequest: Clip? = nil) throws -> ListResult {
+        let clip = Clip(source) ?? clipRequest
+        let target = clip?.project ?? requested ?? linkID(source)
+        guard source.isFileURL || linkID(source) != nil else { throw Issue.invalid }
         var stale = false
         var url: URL
         if !source.isFileURL {
@@ -104,7 +126,10 @@ struct CreatorProject: Decodable, Identifiable, Sendable {
         let root = url
         let scoped = root.startAccessingSecurityScopedResource()
         defer { if scoped { root.stopAccessingSecurityScopedResource() } }
-        if isFile(url) { return try ListResult(projects: [read(url, expected: target)], skipped: 0) }
+        if isFile(url) {
+            guard clip == nil else { throw Issue.invalid }
+            return try ListResult(projects: [read(url, expected: target)], skipped: 0)
+        }
         if url.lastPathComponent != folderName { url = url.appendingPathComponent(folderName, isDirectory: true) }
         guard url.isFileURL, url.lastPathComponent == folderName,
               let info = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isUbiquitousItemKey]),
@@ -124,6 +149,17 @@ struct CreatorProject: Decodable, Identifiable, Sendable {
             projects[id] = project
         }
         if target != nil && projects.isEmpty { throw Issue.missing }
+        // Match before querying Photos. Never substitute another take or the paired rendition.
+        if let clip {
+            guard let item = projects[clip.project] else { throw Issue.missing }
+            let prefix = item.id.uuidString.lowercased() + "|"
+            guard let asset = item.assets.first(where: {
+                $0.kind == .video && SHA256.hash(data: Data((prefix + $0.localIdentifier).utf8))
+                    .elementsEqual(clip.digest)
+            }) else { throw Issue.missing }
+            projects[item.id] = Self(version: item.version, id: item.id, name: item.name,
+                                     updatedAt: item.updatedAt, assets: [asset])
+        }
         // A failed link must not replace a working connection with a different folder.
         if source.isFileURL {
             let bookmark = try root.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
@@ -251,12 +287,14 @@ struct CreatorProjectSheet: View {
                 message = nil
                 let url = connection?.source ?? request.source
                 let target = CreatorProject.linkID(request.source)
+                let clip = CreatorProject.Clip(request.source)
                 do {
                     let list = try await Task.detached(priority: .userInitiated) {
-                        try CreatorProject.load(url, requested: target)
+                        try CreatorProject.load(url, requested: target, reconnecting: clip)
                     }.value
                     guard !Task.isCancelled else { return }
                     listing = list
+                    if clip != nil { project = list.projects.first }
                 } catch CreatorProject.Issue.missing {
                     message = String(localized: "This project is missing or unreadable. Check the BOKKI Creator folder.")
                 } catch {
@@ -269,6 +307,10 @@ struct CreatorProjectSheet: View {
                 guard let project, !hasWork else { return }
                 do {
                     let available = try await project.resolveVideos()
+                    guard !Task.isCancelled else { return }
+                    if CreatorProject.Clip(request.source) != nil, let video = available.first {
+                        selected = [video.id]
+                    }
                     missing = project.videoIDs.count - available.count
                     videos = available
                 }

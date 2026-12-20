@@ -9,6 +9,7 @@ import AVFoundation
 import AppIntents
 import AudioToolbox
 import CoreImage
+import CryptoKit
 import CoreMedia
 import SwiftUI
 import SwiftVLC
@@ -581,6 +582,23 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(try CreatorProject.load(file, defaults: defaults).projects.first?.id, id)
         let link = try XCTUnwrap(URL(string: "bokkiencoder://creator/\(id)"))
         XCTAssertEqual(try CreatorProject.load(link, defaults: defaults).projects.first?.id, id)
+        func clipURL(_ identifier: String) throws -> URL {
+            let digest = SHA256.hash(data: Data((id.uuidString.lowercased() + "|" + identifier).utf8))
+                .map { String(format: "%02x", $0) }.joined()
+            return try XCTUnwrap(URL(string: "bokkiencoder://clip/\(id)/\(digest)"))
+        }
+        let direct = try clipURL("a")
+        XCTAssertTrue(CreatorProject.accepts(direct))
+        XCTAssertEqual(try CreatorProject.load(direct, defaults: defaults).projects.first?.videoIDs, ["a"])
+        XCTAssertEqual(try CreatorProject.load(root, defaults: defaults, reconnecting: CreatorProject.Clip(direct))
+            .projects.first?.assets.map(\.localIdentifier), ["a"])
+        XCTAssertEqual(try CreatorProject.load(clipURL("b"), defaults: defaults).projects.first?.videoIDs, ["b"])
+        for invalid in ["still", "deleted"] {
+            XCTAssertThrowsError(try CreatorProject.load(clipURL(invalid), defaults: defaults))
+        }
+        for suffix in ["?all=1", "#x", "/more", "/", "a"] {
+            XCTAssertFalse(CreatorProject.accepts(try XCTUnwrap(URL(string: direct.absoluteString + suffix))))
+        }
         let saved = try XCTUnwrap(defaults.data(forKey: CreatorProject.bookmarkKey))
         let wrongFolder = root.appendingPathComponent("Other/BOKKI Creator", isDirectory: true)
         try FileManager.default.createDirectory(at: wrongFolder, withIntermediateDirectories: true)
@@ -2246,6 +2264,42 @@ extension CodecRoutePlannerTests {
 }
 
 extension CodecRoutePlannerTests {
+    func testEncoderAgentPermissionsAreIndependent() throws {
+        let name = "agent-policy-" + UUID().uuidString
+        let store = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let encode = EncoderAgentPolicy.requests
+        let cancel = EncoderAgentPolicy.cancellation
+        XCTAssertTrue(EncoderAgentPolicy.allows(encode, defaults:store))
+        XCTAssertTrue(EncoderAgentPolicy.allows(cancel, defaults:store))
+        for a in [false, true] {
+            for b in [false, true] {
+                store.set(a, forKey:encode)
+                store.set(b, forKey:cancel)
+                XCTAssertEqual(EncoderAgentPolicy.allows(encode, defaults:store), a)
+                XCTAssertEqual(EncoderAgentPolicy.allows(cancel, defaults:store), b)
+            }
+        }
+        XCTAssertFalse(EncoderAgentPolicy.allows("unknown", defaults:store))
+    }
+
+    func testBYOAPINRetryPolicy() throws {
+        let value = String(Int.random(in: 100000...899999))
+        let wrong = String(try XCTUnwrap(Int(value)) + 1)
+        XCTAssertFalse(EncoderPINRecord.accepts(String(value.dropLast())))
+        XCTAssertFalse(EncoderPINRecord.accepts(value + "0"))
+        XCTAssertFalse(EncoderPINRecord.accepts("abcdef"))
+        let salt = Data(repeating: 1, count: 32)
+        let now = Date()
+        var record = EncoderPINRecord(salt: salt, verifier: try EncoderPINRecord.derive(value, salt:salt), faceState:nil)
+        for _ in 0..<5 { XCTAssertFalse(try record.verify(wrong, now:now)) }
+        let data = try JSONEncoder().encode(record)
+        record = try JSONDecoder().decode(EncoderPINRecord.self, from:data)
+        XCTAssertThrowsError(try record.verify(value, now:now))
+        XCTAssertTrue(try record.verify(value, now:now.addingTimeInterval(31)))
+        XCTAssertEqual(record.failures, 0)
+    }
+
     @MainActor
     func testEncoderHubRequiresLogin() async throws {
         let client = EncoderHub()

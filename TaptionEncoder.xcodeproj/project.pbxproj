@@ -1010,7 +1010,7 @@
 			packageReferences = (
 				5A2B3C4D5E6F701000000101 /* XCRemoteSwiftPackageReference "SwiftVLC" */,
 				EC0DEC0DEC0DE00000000101 /* XCLocalSwiftPackageReference "bokki-encoder-kit" */,
-				BC0DEC0DEC0DE00000000101 /* XCLocalSwiftPackageReference "BOKKI BYOA" */,
+				BC0DEC0DEC0DE00000000101 /* XCRemoteSwiftPackageReference "bokki-byoa-swift" */,
 				6A2B3C4D5E6F701000000101 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
 				6A2B3C4D5E6F701000000104 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */,
 				7A0B0C0D0E0F701000000101 /* XCRemoteSwiftPackageReference "posthog-ios" */,
@@ -1400,7 +1400,9 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_ENTITLEMENTS = "$(BOKKI_BYOA_ENTITLEMENTS)";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 74;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
@@ -1415,6 +1417,7 @@
 				MARKETING_VERSION = 1.2.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.encoder;
 				PRODUCT_NAME = "Taption Encoder";
+				PROVISIONING_PROFILE_SPECIFIER = "BOKKI Encoder App Attest Development";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
@@ -1430,7 +1433,9 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "Apple Distribution";
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_ENTITLEMENTS = "$(BOKKI_BYOA_ENTITLEMENTS)";
 				CURRENT_PROJECT_VERSION = 74;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
@@ -1445,6 +1450,7 @@
 				MARKETING_VERSION = 1.2.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.encoder;
 				PRODUCT_NAME = "Taption Encoder";
+				PROVISIONING_PROFILE_SPECIFIER = "BOKKI Encoder App Attest App Store";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
@@ -1459,7 +1465,8 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "Apple Distribution";
+				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 74;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
@@ -1474,6 +1481,7 @@
 				MARKETING_VERSION = 1.2.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.encoder.liveactivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "BOKKI Encoder Live Activity App Store";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -1607,7 +1615,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "Apple Distribution";
+				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 74;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1621,6 +1630,7 @@
 				MARKETING_VERSION = 1.2.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.encoder.thumbnail;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "BOKKI Encoder Thumbnail App Store";
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -1686,13 +1696,17 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "../bokki-encoder-kit";
 		};
-		BC0DEC0DEC0DE00000000101 /* XCLocalSwiftPackageReference "BOKKI BYOA" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = "../BOKKI BYOA";
-		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		BC0DEC0DEC0DE00000000101 /* XCRemoteSwiftPackageReference "bokki-byoa-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/yongyeonyu/bokki-byoa-swift.git";
+			requirement = {
+				kind = exactVersion;
+				version = "1.0.0-rc.6";
+			};
+		};
 		5A2B3C4D5E6F701000000101 /* XCRemoteSwiftPackageReference "SwiftVLC" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/harflabs/SwiftVLC.git";
@@ -1735,7 +1749,7 @@
 		};
 		BC0DEC0DEC0DE00000000102 /* BOKKIBYOA */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = BC0DEC0DEC0DE00000000101 /* XCLocalSwiftPackageReference "BOKKI BYOA" */;
+			package = BC0DEC0DEC0DE00000000101 /* XCRemoteSwiftPackageReference "bokki-byoa-swift" */;
 			productName = BOKKIBYOA;
 		};
 		5A2B3C4D5E6F701000000102 /* SwiftVLC */ = {

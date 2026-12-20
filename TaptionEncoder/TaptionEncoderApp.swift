@@ -70,6 +70,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         open url: URL,
         options: [UIApplication.OpenURLOptionsKey: Any] = [:]
     ) -> Bool {
+        if EncoderBYOADeepLink.opensSettings(url) {
+            return true
+        }
         let canHandleURL = ExternalVideoOpenPolicy.canHandle(url: url) || CreatorProject.accepts(url)
         AppLogger.info(
             "Application received external URL",
@@ -430,13 +433,13 @@ final class EncoderRequestInbox: ObservableObject {
     @Published var cancellation: Cancellation?
 
     func requestCancellation(_ id: UUID) throws {
-        guard let plan = plans.first(where:{ $0.value == id })?.key,
+        guard EncoderAgentPolicy.allows(EncoderAgentPolicy.cancellation), let plan = plans.first(where:{ $0.value == id })?.key,
               results[id]?.hasPrefix("running ") == true else { throw RequestError.invalid }
         cancellation = Cancellation(id:id,plan:plan)
     }
 
     func mayCancel(_ request: Cancellation, activePlan: UUID?) -> Bool {
-        request.plan == activePlan && plans[request.plan] == request.id
+        EncoderAgentPolicy.allows(EncoderAgentPolicy.cancellation) && request.plan == activePlan && plans[request.plan] == request.id
             && results[request.id]?.hasPrefix("running ") == true
     }
 
@@ -499,7 +502,7 @@ final class EncoderRequestInbox: ObservableObject {
     }
 
     func receive(_ json: String) throws {
-        guard json.utf8.count <= 2048, let target, .now < until, let source,
+        guard EncoderAgentPolicy.allows(EncoderAgentPolicy.requests), json.utf8.count <= 2048, let target, .now < until, let source,
               let args = try? JSONDecoder().decode([String:String].self, from: Data(json.utf8)),
               args.count == 5, UUID(uuidString:args["video_id"] ?? "") == target,
               let command = UUID(uuidString:args["id"] ?? ""),
@@ -519,7 +522,7 @@ final class EncoderRequestInbox: ObservableObject {
 
     func accept(_ request: Draft, for video: HomeSelectedSource, settings: TaptionOutputSelection) -> TaptionOutputSelection? {
         defer { close() }
-        guard let draft, draft.proposal == request.proposal, target == draft.proposal.target,
+        guard EncoderAgentPolicy.allows(EncoderAgentPolicy.requests), let draft, draft.proposal == request.proposal, target == draft.proposal.target,
               .now < until, source == video, previous == settings else { return nil }
         if let approved { results[approved.draft.proposal.command] = "stale" }
         approved = (video, draft, until)

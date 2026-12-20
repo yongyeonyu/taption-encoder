@@ -62,6 +62,7 @@ final class HomeDocumentPickerHandoff: ObservableObject {
 }
 
 struct HomeView: View {
+    @State private var showAgentSettings = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var viewModel: HomeViewModel
     @ObservedObject private var agentInbox = EncoderRequestInbox.shared
@@ -247,6 +248,17 @@ struct HomeView: View {
         .sheet(isPresented: $isOutputSettingsPresented) {
             outputSettingsSheet
         }
+        .sheet(isPresented: $showAgentSettings) {
+            NavigationStack {
+                EncoderHubPanel()
+                    .navigationTitle("BOKKI Encoder")
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showAgentSettings = false }
+                        }
+                    }
+            }
+        }
         .sheet(
             item: Binding(
                 get: { viewModel.trimEditorTarget },
@@ -340,7 +352,11 @@ struct HomeView: View {
             }
         }
         .onOpenURL { url in
-            handleExternalVideoOpen(url: url, source: "scene")
+            if EncoderBYOADeepLink.opensSettings(url) {
+                showAgentSettings = true
+            } else {
+                handleExternalVideoOpen(url: url, source: "scene")
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .purchasesDidChange)) { _ in
             Task { await viewModel.refreshStarsIfNeeded() }
@@ -1235,6 +1251,13 @@ struct HomeView: View {
                 }
 
                 Button {
+                    showAgentSettings = true
+                } label: {
+                    Label("BOKKI BYOA · AI 연결", systemImage: "sparkles")
+                }
+                .accessibilityIdentifier("menu.byoa")
+
+                Button {
                     activeMenuSheet = .openSourceLicenses
                 } label: {
                     Label("Open Source Licenses", systemImage: "doc.text")
@@ -1406,7 +1429,6 @@ struct HomeView: View {
                         }
                         outputSummary(metrics: metrics)
                         EncoderRequestPanel(model: viewModel)
-                        EncoderHubPanel()
                         Text("Target size is an estimate. The final file size depends on the video and selected settings.")
                             .font(.footnote)
                             .foregroundStyle(TaptionTheme.mutedText)
@@ -1872,13 +1894,14 @@ private extension View {
 }
 
 private struct EncoderRequestPanel: View {
+    @AppStorage(EncoderAgentPolicy.requests) private var allowsRequests = true
     @ObservedObject var model: HomeViewModel
     @ObservedObject private var inbox = EncoderRequestInbox.shared
     @State private var json = ""
     @State private var invalid = false
 
     var body: some View {
-        if let review = model.currentReview, model.folderBatch == nil, review.folderQueue == nil,
+        if allowsRequests, let review = model.currentReview, model.folderBatch == nil, review.folderQueue == nil,
            model.canChangeOutputSelection {
             VStack(alignment: .leading, spacing: 10) {
                 if let token = inbox.target {
@@ -1908,7 +1931,7 @@ private struct EncoderRequestPanel: View {
                     }
                     Button("Cancel", role:.cancel) { inbox.close(); json = ""; invalid = false }
                 } else {
-                    Button("BYOA · AI encoding request") {
+                    Button("Review a local AI encoding request") {
                         invalid = false
                         inbox.open(review.source, settings:model.selectedOutput)
                     }
