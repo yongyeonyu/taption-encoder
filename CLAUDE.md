@@ -25,6 +25,7 @@ The repository is private. Never commit internal notes, tokens, keys or device i
   ```bash
   W=/Volumes/TaptionEncoderWork2
   TAPTION_DERIVED_DATA=$W/DerivedData TAPTION_LOG=$W/tmp/verify.log \
+  TAPTION_HOOK_LOG=$W/tmp/hook.log \
   TAPTION_RESULT_BUNDLE=$W/tmp/verify.xcresult TMPDIR=$W/tmp/ git push
   ```
 

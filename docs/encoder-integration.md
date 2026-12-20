@@ -1,6 +1,6 @@
 # ENC1215 · BOKKI 영상 연동
 
-`../bokki-encoder-kit`의 `BokkiEncoderCore`가 공통 코드다. Encoder iOS와 Mac, Editor, Filter, CAM은 같은 체크아웃을 참조한다. 01.02.00은 로컬 개발 버전이다. 각 저장소를 별도로 복제하거나 CI에서 빌드할 때도 같은 위치에 이 버전의 소스를 준비한다.
+`../bokki-encoder-kit`의 `BokkiEncoderCore`가 공통 코드다. Encoder iOS와 Mac, Editor, Filter, CAM은 같은 체크아웃을 참조한다. 01.02.00의 검증된 원격 커밋은 `4a0c7649eee493da2b2a1ceeea5d798f62f6ee72`다. 각 저장소를 별도로 복제하거나 CI에서 빌드할 때도 같은 위치에 이 revision의 소스를 준비한다. 공용 코어 macOS Swift 테스트 16건이 통과했으며 앱별 실기기 출력 검증과 구분한다.
 
 | 경로 | 처리 기준 |
 |---|---|
@@ -31,6 +31,22 @@ swift test --package-path ../bokki-encoder-kit --scratch-path "$TMPDIR/bokki-cor
 
 스크립트는 30000/1001 fps MOV에 두 개의 AAC 트랙과 CAM·Filter 표식을 넣고 복사 후 태그, 파일 전체 바이트와 각 스트림 해시를 대조한다. 10비트 HLG와 PQ 복사도 검사한다. PQ 표본은 18,000프레임이며 회전과 지연된 오디오를 포함한다. 합성 파일의 태그와 시간 검사는 실촬영 렌즈 보정과 QR 적용 결과의 육안 검증을 대신하지 않는다.
 
+## BYOA 관리 앱과 변환 승인
+
+Encoder의 BYOA 설정은 홈 왼쪽 위 햄버거 메뉴에서 연다. 연결 상태, 등록된 에이전트 권한 수, 변환 요청 허용, 취소 요청 허용을 따로 표시한다. 연결 수는 변환 실행 승인이 아니다. iPhone과 iPad에서는 `bokkibyoa://manage/encoder`로 관리 앱을 열고 관리 권한은 별도의 2분 코드로 사용자가 위임한다. 영상 변환과 취소는 Encoder에서 각각 최종 확인한다. Mac은 현재 로컬 MCP 에이전트 연결을 사용한다.
+
+기기 연결은 신뢰한 빌드 설정 `BYOA_HOST`가 제공될 때만 표시된다. 최초 연결은 사용자 확인 후 설치별 App Attest 키로 진행하고, 세션은 기기 전용 키체인에 보관한다. URL·클립보드에서 호스트나 장기 키를 받지 않는다. `BOKKI_BYOA_ENTITLEMENTS=TaptionEncoder/EncoderAppAttest.entitlements`로 지정한 빌드에서 본 앱은 production App Attest 권한을 요청한다. 본 앱의 Development·App Store 프로파일과 두 확장의 App Store 프로파일은 Apple Developer에서 별도 발급한 수동 관리 프로파일이며, 프로파일 이름을 Xcode 타깃별 서명 설정에 명시했다. `BYOA_HOST`를 비우면 중앙 연결은 비활성으로 두고 일반 인코딩은 유지한다.
+
+2026-12-19 외장 SSD의 Release 아카이브에서 본 앱 `4FWG8XXYM7.com.taption.encoder`의 production App Attest entitlement, 두 확장의 별도 App Store 프로파일, 세 번들의 엄격한 코드 서명을 확인했다. 운영에는 Encoder 전용 발급자가 `list_presets` 권한만으로 등록됐다. iPhone 18 Pro Max에서 사용자가 기기 연결과 BYOA 관리 앱 등록을 완료했고, 중앙 집계에서 Encoder 기기·활성 앱 세션·관리 등록 각 1건을 확인했다. 같은 앱 ID로 개발본을 제자리 업데이트한 뒤 햄버거 BYOA 메뉴와 앱 재실행 후 연결 복원을 사용자가 확인했다. 브라우저·MCP 에이전트 권한과 실제 중앙 변환 작업은 아직 0건이다. 피클 Mac 브라우저 연결은 초기 `forbidden` 이후 서버 폼 검증을 수정했으나 다시 `invalid`가 나왔다. iPhone 관리 앱의 복사 버튼은 `localOnly` 클립보드라 Mac으로 자동 붙여넣을 수 없어 기기 간 승인 경로가 필요하다. 현 `list_presets` 계약은 후보와 상태 및 결과 UUID만 전달하며 프리셋 이름 목록을 에이전트에게 전달하지 않는다. 중앙 경유 영상 변환 권한과 Mac 발급자는 별도로 준비 중이다.
+
+### 후속 개발 상태
+
+2026-12-20 기준 관리 앱 개발본은 Mac 브라우저가 생성한 짧은 요청을 iPhone에서 승인하는 역방향 연결 흐름을 제공한다. 43자 코드의 기기 간 복사 문제를 피하지만, 피클 실계정의 브라우저 권한과 Encoder 후보·결과 왕복은 아직 확인되지 않았다. 현재 중앙 최소 권한은 `list_presets`이며 앱에는 후보 UUID 발행 → 요청 수신 → 프리셋 미리보기 → 사용자 승인 또는 거절 → 결과 UUID 보고 경로가 있다. 이름 목록은 원격 응답에 포함되지 않고 이 경로에서 영상 변환은 실행하지 않는다.
+
+관리 앱의 Encoder 열기 주소는 `bokki-byoa-encoder://connect`다. 전체 주소가 정확히 일치할 때만 기존 BYOA 설정 시트를 표시한다. 링크에는 인증 정보·영상·명령을 싣지 않으며, 열기만으로 등록이나 변환을 시작하지 않는다. 주소 판별 5건과 `Info.plist` 형식 검사는 통과했다. 새 스킴이 포함된 앱의 실기기 열기는 아직 확인 전이다.
+
+iOS SDK는 비공개 Swift Package `bokki-byoa-swift`의 `1.0.0-rc.6` 태그에 고정한다. 로컬 개발 패키지 검증과 원격 태그를 구별하고, 실제 해석·빌드 결과는 개발 가이드에 기록한다.
+
 ## BOKKI Creator 프로젝트 열기
 
 같은 기기에서 CAM만 프로젝트를 작성한다. Editor·Filter·Encoder는 CAM이 지정한 **하나의 로컬 BOKKI Creator 폴더**를 앱별로 한 번씩 연결하고 읽기 전용으로 사용한다. CAM에서 위치를 바꿨다면 각 앱에서도 같은 위치를 다시 선택한다. 앱별 복제 폴더를 만들거나 권한·북마크·GPS·미디어를 공유하지 않는다. Color(Chart)는 폴더에 접근하지 않고 영상별 QR을 사용한다. 실기기 시험용 격리 폴더는 일반 연결 경로로 사용하지 않는다.
@@ -38,6 +54,14 @@ swift test --package-path ../bokki-encoder-kit --scratch-path "$TMPDIR/bokki-cor
 CAM이 작성하는 v1 프로젝트 파일은 읽기 전용이다. Encoder의 파일 선택에서 `.bokkicreator` 파일 한 개를 열거나, 폴더 선택에서 **나의 iPhone 또는 iPad → BOKKI CAM → BOKKI Creator**를 지정한다. 바로 위 폴더를 선택하면 이름이 일치하는 하위 폴더만 확인한다. 연결 후 `bokkiencoder://creator/<UUID>` 링크는 저장한 북마크로 해당 프로젝트를 다시 찾는다. 직접 파일을 여는 것만으로 상위 폴더 접근 권한을 얻지는 않는다.
 
 링크로 요청한 프로젝트를 선택한 폴더에서 찾지 못하면 기존 연결을 유지한다. 파일·폴더·사진을 선택하는 동안 도착한 다른 Creator 요청은 무시한다. 선택이 끝나면 링크를 다시 열 수 있다.
+
+### 영상 한 편 보내기
+
+`docs/cam-clip-share.patch`는 CAM 담당 저장소에 적용할 수 있는 제안 패치다. Encoder의 현재 기능이나 CAM의 적용 완료 근거로 취급하지 않는다.
+
+iOS·iPadOS에서 송신 앱은 사용자가 선택한 프로젝트 영상에 대해 `bokkiencoder://clip/<UUID>/<digest>`를 연다. `digest`는 `projectID.uuidString.lowercased() + "|" + localIdentifier`의 UTF-8 바이트를 SHA-256으로 해시한 소문자 64자리 16진수다. 식별자의 대소문자를 유지하며 링크에 파일 경로, Photos 식별자, 쿼리나 프래그먼트를 넣지 않는다.
+
+Encoder는 연결된 폴더의 해당 프로젝트에서 일치하는 영상만 Photos에 요청한다. 사용자가 **열기**로 확인하면 변환을 준비한다. 일치하는 영상이 없거나 접근할 수 없으면 중단한다. 원본과 처리본 사이의 자동 대체는 전체 프로젝트를 열 때만 적용한다. 링크에는 읽기 권한이나 저장 승인이 없다. 기기를 옮겨 실제 영상을 전달하려면 시스템 파일 공유로 선택한 MOV를 내보낸다.
 
 프로젝트를 선택하면 사진 보관함에서 지정된 영상 ID만 조회한다. 촬영 시각 순으로 정렬하고 같은 밀리초의 명확한 원본·처리본 쌍에서는 처리본을 우선한다. 처리본이 조회되지 않으면 원본을 사용하며 관계가 불분명한 영상은 제외하지 않는다. 역할 이름은 LUT 적용 여부의 근거로 쓰지 않는다. 사진은 Encoder 선택 목록에서 제외한다.
 

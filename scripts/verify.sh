@@ -153,10 +153,14 @@ COMMON=(
   -scheme "$SCHEME"
   -destination "$DESTINATION"
   -derivedDataPath "$DERIVED"
+  -jobs 1
   # swift-plugin-server is blocked by sandbox-exec here, which breaks the
   # Observation macro expansion. Required on this machine.
   OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'
 )
+if [ -n "${TAPTION_PACKAGE_CACHE:-}" ]; then
+  COMMON+=( -clonedSourcePackagesDirPath "$TAPTION_PACKAGE_CACHE" )
+fi
 
 if [ "$BUILD_ONLY" = "1" ]; then
   echo "==> Building"

@@ -17,6 +17,14 @@ goes into a commit.
 | iOS deployment target | 18.0 |
 | Machine | Apple silicon Mac |
 
+The iOS target pins `BOKKIBYOA` to the private Swift package
+`yongyeonyu/bokki-byoa-swift` at **1.0.0-rc.6**. Check the resolved revision in
+`TaptionEncoder.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`
+(resolved revision `fe08c2fc8e790b39c65397a39771f3d3676061f7`).
+The shared encoder core remains the local `../bokki-encoder-kit` dependency.
+Package resolution needs authorized access to the private BYOA repository; never put
+credentials in the project, logs, or documentation.
+
 ## 2. Build and test
 
 ```bash
@@ -59,6 +67,8 @@ Paths are configurable. On the maintainer's Mac they must point at the external 
 |---|---|
 | `TAPTION_DERIVED_DATA` | `/tmp/taption-verify` |
 | `TAPTION_LOG` | `/tmp/taption-verify.log` |
+| `TAPTION_HOOK_LOG` | `/tmp/taption-hook.log` |
+| `TAPTION_PACKAGE_CACHE` | Xcode default; set to an external package clone directory to reuse private SDK checkouts |
 | `TAPTION_RESULT_BUNDLE` | `/tmp/taption-verify.xcresult` |
 | `TMPDIR` | system default (also where the simulator lock lives) |
 

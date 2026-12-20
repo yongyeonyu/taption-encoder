@@ -1,0 +1,109 @@
+--- a/ShotGuideCameraKit/Sources/CameraUI/BokkiCreatorViews.swift
++++ b/ShotGuideCameraKit/Sources/CameraUI/BokkiCreatorViews.swift
+@@ -1,5 +1,6 @@
+ #if os(iOS)
+ import SwiftUI
++import CryptoKit
+ import UniformTypeIdentifiers
+ import Photos
+ 
+@@ -231,6 +232,9 @@
+                         Text(Date(timeIntervalSince1970: item.capturedAt), format: .dateTime.month().day().hour().minute().second())
+                         Spacer()
+                         Text(item.role.rawValue.capitalized).font(.caption).foregroundStyle(.secondary)
++                        if item.kind == .video {
++                            CreatorVideoActions(projectID: project.id, assetID: item.localIdentifier)
++                        }
+                     }
+                     .swipeActions {
+                         Button("Remove Capture", role: .destructive) {
+@@ -246,9 +250,89 @@
+         .onAppear { store.showProject(project.id) }
+         .onDisappear { store.showProject(nil) }
+         .navigationBarTitleDisplayMode(.inline)
++    }
++}
++
++private struct CreatorVideoActions: View {
++    let projectID: UUID
++    let assetID: String
++    private let store = BokkiCreatorStore.shared
++    @State private var preparing = false
++    @State private var export: Movie?
++    @State private var failed = false
++    @State private var sharing = false
++
++    private struct Movie: Identifiable {
++        let url: URL
++        var id: URL { url }
++    }
++
++    var body: some View {
++        Menu {
++            if store.apps.contains("Encoder") {
++                Button("Open in BOKKI Encoder") {
++                    let key = projectID.uuidString.lowercased() + "|" + assetID
++                    let digest = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
++                    guard store.canShare(projectID),
++                          let link = URL(string: "bokkiencoder://clip/\(projectID)/\(digest)") else { return }
++                    UIApplication.shared.open(link) { success in failed = !success }
++                }.disabled(!store.canShare(projectID))
++            }
++            Button("Share Original Video…") { sharing = true }
++        } label: {
++            if preparing { ProgressView() }
++            else { Label("Send Video", systemImage: "square.and.arrow.up").labelStyle(.iconOnly) }
++        }
++        .buttonStyle(.borderless)
++        .disabled(preparing)
++        .confirmationDialog("The original video may include location and other metadata.", isPresented: $sharing,
++                            titleVisibility: .visible) {
++            Button("Choose Destination") { preparing = true }
++        }
++        .task(id: preparing) {
++            guard preparing else { return }
++            defer { preparing = false }
++            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
++            do {
++                guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [assetID], options: nil).firstObject,
++                      asset.mediaType == .video,
++                      let resource = PHAssetResource.assetResources(for: asset).first(where: { $0.type == .video }),
++                      let ext = UTType(resource.uniformTypeIdentifier)?.preferredFilenameExtension else {
++                    throw CocoaError(.fileReadUnknown)
++                }
++                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
++                let url = folder.appendingPathComponent("BOKKI").appendingPathExtension(ext)
++                let options = PHAssetResourceRequestOptions()
++                options.isNetworkAccessAllowed = false
++                try await PHAssetResourceManager.default().writeData(for: resource, toFile: url, options: options)
++                try Task.checkCancellation()
++                export = Movie(url: url)
++            } catch {
++                try? FileManager.default.removeItem(at: folder)
++                if !Task.isCancelled { failed = true }
++            }
++        }
++        .sheet(item: $export) { movie in
++            CreatorShareSheet(url: movie.url)
++        }
++        .alert("Unable to send video. Check local availability and Photos access.", isPresented: $failed) {
++            Button("OK", role: .cancel) {}
++        }
+     }
+ }
+ 
++private struct CreatorShareSheet: UIViewControllerRepresentable {
++    let url: URL
++    func makeUIViewController(context: Context) -> UIActivityViewController {
++        UIActivityViewController(activityItems: [url], applicationActivities: nil)
++    }
++    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
++    func makeCoordinator() -> URL { url }
++    static func dismantleUIViewController(_ controller: UIActivityViewController, coordinator: URL) {
++        try? FileManager.default.removeItem(at: coordinator.deletingLastPathComponent())
++    }
++}
++
+ private struct CreatorThumbnail: View {
+     let item: CreatorAsset
+     @State private var image: UIImage?

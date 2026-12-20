@@ -11,6 +11,16 @@ events (iOS only) and, on the Mac, the popover that stays open and the saved pat
 
 ---
 
+## Current integration gates
+
+- **BYOA:** iPhone 18 has a registered Encoder device and manager, but a real external agent grant and the `list_presets` candidate → app approval → result round trip remain unverified. The central contract grants only `list_presets`; remote `request_encode` needs a separately reviewed contract and device approval. Mac central authentication is not available. The local Mac MCP conversion path is a separate capability.
+- **SDK RC6 verification:** the Xcode project resolves the exact private package version `1.0.0-rc.6` at `fe08c2fc8e790b39c65397a39771f3d3676061f7`. The full app build and approval flow still need checking.
+- **Manager deep link:** `bokki-byoa-encoder://connect` is registered in source and opens only the BYOA settings sheet. Confirm opening it from the installed manager on a new Encoder build before release.
+- **Creator clip handoff:** the Encoder-side single-video link is implemented. Verify a CAM-produced link, the user's Photos selection, and an actual saved output on a device. The CAM source patch in `docs/cam-clip-share.patch` is a proposal, not an applied CAM change.
+- **iPhone 11 and iPad:** Pair recording ended, but Encoder processes were still running at the last check. Preserve both installations until their conversion and save state is confirmed.
+
+---
+
 ## 1. 1.2.1 and the Mac
 
 Build 71 (1.2.1) is commit `35faad4` for iOS and the Mac app. It adds the immediate failure of a backgrounded
