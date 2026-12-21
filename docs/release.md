@@ -33,6 +33,16 @@ grep -c "CURRENT_PROJECT_VERSION = <build>;"  TaptionEncoder.xcodeproj/project.p
 
 ## 2. Check App Store Connect before bumping
 
+### Next release: Korean privacy policy URL
+
+- [ ] When the next iOS/macOS version record is created, change the **Korean** App Store Connect
+  privacy policy URL for Encoder (app id `6780777838`) to
+  `https://bokkiyaw.com/ko/privacy/encoder/`. The owner requested this explicitly; the current
+  published version's privacy policy URL is locked until a new version is created.
+- [ ] Verify that the Korean URL opens the intended policy, re-read the saved Korean localization
+  in App Store Connect, and record the result before review submission. Keep other locales' URLs
+  as they are unless separately reviewed and requested.
+
 A version record may already exist (an earlier version once sat in `PREPARE_FOR_SUBMISSION` with no
 build, no `whatsNew` and stale review notes). If one exists, `CFBundleShortVersionString` has to equal
 that string exactly or the upload will not attach to it: the version is not free to choose.
