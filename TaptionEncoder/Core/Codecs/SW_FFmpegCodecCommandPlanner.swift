@@ -70,6 +70,9 @@ enum SW_FFmpegCodecCommandPlannerError: LocalizedError, Equatable {
 }
 
 enum SW_FFmpegCodecCommandPlanner {
+    private static let backendAvailabilityNote =
+        "Run this plan only after the FFmpeg-family backend is bundled and license-reviewed."
+
     static var plannableVideoOutputCodecs: [TaptionVideoCodec] {
         videoEncoderNames.keys
             .filter { TaptionCodecRegistry.universalOutputCodecs.contains($0) }
@@ -141,23 +144,12 @@ enum SW_FFmpegCodecCommandPlanner {
     ) throws -> SW_FFmpegCommandPlan {
         try validateVideoRequest(request)
         try validateSourceContainer(for: request.sourceURL)
-        guard SW_SoftwareCodecBackendRegistry.ffmpegFamilyCandidate.canWriteContainer(
-            request.options.outputPolicy.container
-        ) else {
-            throw SW_FFmpegCodecCommandPlannerError.outputContainerUnavailable(
-                request.options.outputPolicy.container
-            )
-        }
+        try validateOutputContainer(request.options.outputPolicy.container)
         guard let videoEncoder = videoEncoderName(for: request.route.outputCodec) else {
             throw SW_FFmpegCodecCommandPlannerError.videoEncoderUnavailable(request.route.outputCodec)
         }
 
-        var arguments = [
-            "-hide_banner",
-            "-y",
-            "-i", request.sourceURL.path,
-            "-map", "0:v:0"
-        ]
+        var arguments = inputArguments(for: request.sourceURL) + ["-map", "0:v:0"]
 
         if request.options.preserveAudioWhenPossible {
             arguments += ["-map", "0:a?"]
@@ -199,7 +191,7 @@ enum SW_FFmpegCodecCommandPlanner {
             arguments: arguments,
             notes: [
                 "Preserve source visual quality unless explicit advanced options override it.",
-                "Run this plan only after the FFmpeg-family backend is bundled and license-reviewed."
+                backendAvailabilityNote
             ]
         )
     }
@@ -209,33 +201,19 @@ enum SW_FFmpegCodecCommandPlanner {
     ) throws -> SW_FFmpegCommandPlan {
         try SW_UniversalAudioCodecTranscodeAlgorithm.validate(request: request)
         try validateSourceContainer(for: request.sourceURL)
-        guard SW_SoftwareCodecBackendRegistry.ffmpegFamilyCandidate.canWriteContainer(
-            request.options.outputContainer
-        ) else {
-            throw SW_FFmpegCodecCommandPlannerError.outputContainerUnavailable(
-                request.options.outputContainer
-            )
-        }
+        try validateOutputContainer(request.options.outputContainer)
 
         let canCopy = request.route.sourceCodec == request.route.outputCodec
             && HW_AudioCodecCapabilityCatalog.canCopyWithoutTranscode(
                 codec: request.route.sourceCodec,
                 into: request.options.outputContainer
             )
-        let encoderName: String
-        if canCopy {
-            encoderName = "copy"
-        } else {
-            guard let plannedEncoderName = audioEncoderName(for: request.route.outputCodec) else {
-                throw SW_FFmpegCodecCommandPlannerError.audioEncoderUnavailable(request.route.outputCodec)
-            }
-            encoderName = plannedEncoderName
-        }
+        let encoderName = try selectedAudioEncoderName(
+            for: request.route.outputCodec,
+            canCopy: canCopy
+        )
 
-        var arguments = [
-            "-hide_banner",
-            "-y",
-            "-i", request.sourceURL.path,
+        var arguments = inputArguments(for: request.sourceURL) + [
             "-vn",
             "-map", "0:a:0?",
             "-c:a", encoderName
@@ -253,7 +231,7 @@ enum SW_FFmpegCodecCommandPlanner {
             arguments: arguments,
             notes: [
                 canCopy ? "Audio can be copied without transcoding." : "Audio will be transcoded by the FFmpeg-family backend.",
-                "Run this plan only after the FFmpeg-family backend is bundled and license-reviewed."
+                backendAvailabilityNote
             ]
         )
     }
@@ -264,6 +242,27 @@ enum SW_FFmpegCodecCommandPlanner {
 
     static func audioEncoderName(for codec: TaptionAudioCodec) -> String? {
         audioEncoderNames[codec]
+    }
+
+    private static func inputArguments(for sourceURL: URL) -> [String] {
+        ["-hide_banner", "-y", "-i", sourceURL.path]
+    }
+
+    private static func validateOutputContainer(_ container: TaptionVideoContainer) throws {
+        guard SW_SoftwareCodecBackendRegistry.ffmpegFamilyCandidate.canWriteContainer(container) else {
+            throw SW_FFmpegCodecCommandPlannerError.outputContainerUnavailable(container)
+        }
+    }
+
+    private static func selectedAudioEncoderName(
+        for codec: TaptionAudioCodec,
+        canCopy: Bool
+    ) throws -> String {
+        if canCopy { return "copy" }
+        guard let name = audioEncoderName(for: codec) else {
+            throw SW_FFmpegCodecCommandPlannerError.audioEncoderUnavailable(codec)
+        }
+        return name
     }
 
     private static func validateVideoRequest(
@@ -301,9 +300,7 @@ enum SW_FFmpegCodecCommandPlanner {
         if selection.shouldCopy {
             return ["-c:a", "copy"]
         }
-        guard let encoderName = audioEncoderName(for: selection.route.outputCodec) else {
-            throw SW_FFmpegCodecCommandPlannerError.audioEncoderUnavailable(selection.route.outputCodec)
-        }
+        let encoderName = try selectedAudioEncoderName(for: selection.route.outputCodec, canCopy: false)
         var arguments = ["-c:a", encoderName]
         if let options {
             arguments += audioTranscodeArguments(for: options)
@@ -379,30 +376,23 @@ enum SW_FFmpegCodecCommandPlanner {
             return ["-pix_fmt", "yuv420p"]
         case .huffYUV, .dnxhd:
             return ["-pix_fmt", "yuv422p"]
-        case .cineForm, .proRes:
+        case .cineForm, .proRes, .v210:
             return ["-pix_fmt", "yuv422p10le"]
-        case .pngVideo:
+        case .pngVideo, .microsoftRLE, .quickTimeGraphics,
+             .flashScreenVideo, .flashScreenVideo2, .zmbv, .jpeg2000, .jpegLS:
             return ["-pix_fmt", "rgb24"]
-        case .r10k:
-            return ["-pix_fmt", "gbrp10le"]
-        case .v210:
-            return ["-pix_fmt", "yuv422p10le"]
-        case .r210:
+        case .r10k, .r210:
             return ["-pix_fmt", "gbrp10le"]
         case .v410:
             return ["-pix_fmt", "yuv444p10le"]
         case .y41p, .cljr:
             return ["-pix_fmt", "yuv411p"]
-        case .microsoftRLE, .quickTimeGraphics:
-            return ["-pix_fmt", "rgb24"]
         case .microsoftVideo1:
             return ["-pix_fmt", "rgb555le"]
         case .quickTimeVideo:
             return ["-pix_fmt", "rgb555be"]
         case .sorensonVideo:
             return ["-pix_fmt", "yuv410p"]
-        case .flashScreenVideo, .flashScreenVideo2, .zmbv, .jpeg2000, .jpegLS:
-            return ["-pix_fmt", "rgb24"]
         case .losslessJPEG:
             return ["-pix_fmt", "yuvj420p"]
         case .v308:
