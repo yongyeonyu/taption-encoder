@@ -102,6 +102,43 @@ final class ProjectDocumentTests: XCTestCase {
         }
     }
 
+    func testExportRejectsDuplicateAndMissingAssetReferences() throws {
+        let serializer = TaptionFCPXMLProjectSerializer()
+        var project = makeProject()
+        let asset = try XCTUnwrap(project.assets.first)
+        project.assets.append(asset)
+        XCTAssertThrowsError(try serializer.makeData(for: project))
+        project.assets.removeAll()
+        XCTAssertThrowsError(try serializer.makeData(for: project))
+    }
+
+    func testExportRejectsUnrepresentableTimesWithoutReplacingSavedProject() async throws {
+        let directory = temporaryDirectoryURL()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("saved.fcpxml")
+        let store = FCPXMLProjectDocumentStore()
+        var project = makeProject()
+        try await store.saveProject(project, to: url)
+        let original = try Data(contentsOf: url)
+        project.assets[0].duration = 1e20
+        do {
+            try await store.saveProject(project, to: url)
+            XCTFail("Out-of-range duration accepted")
+        } catch {
+            XCTAssertEqual(error as? FCPXMLProjectDocumentError, .invalidProjectTime)
+        }
+        XCTAssertEqual(try Data(contentsOf: url), original)
+    }
+
+    func testParserRejectsNestedFCPXMLRoot() throws {
+        let xml = try TaptionFCPXMLProjectSerializer().makeString(for: makeProject())
+        let start = try XCTUnwrap(xml.range(of: "<fcpxml "))
+        let wrapped = "<wrapper>" + String(xml[start.lowerBound...]) + "</wrapper>"
+        XCTAssertThrowsError(try TaptionFCPXMLProjectParser().parseProject(from: Data(wrapped.utf8))) {
+            XCTAssertEqual($0 as? FCPXMLProjectDocumentError, .invalidFCPXMLRoot)
+        }
+    }
+
     private func makeProject(
         policy: TaptionFCPXMLPolicy = TaptionFCPXMLPolicy(
             documentKind: .fcpxml,

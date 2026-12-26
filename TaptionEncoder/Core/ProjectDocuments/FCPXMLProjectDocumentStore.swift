@@ -4,6 +4,8 @@ enum FCPXMLProjectDocumentError: LocalizedError, Equatable {
     case unsupportedDocumentKind(TaptionProjectDocumentKind)
     case missingEmbeddedProjectMetadata
     case invalidEmbeddedProjectMetadata
+    case invalidProjectResources
+    case invalidProjectTime
     case invalidFCPXMLRoot
 
     var errorDescription: String? {
@@ -14,6 +16,10 @@ enum FCPXMLProjectDocumentError: LocalizedError, Equatable {
             return "The FCPXML file does not contain BOKKI Encoder project metadata."
         case .invalidEmbeddedProjectMetadata:
             return "The BOKKI Encoder project metadata in this FCPXML file could not be decoded."
+        case .invalidProjectResources:
+            return "The project contains duplicate asset IDs or a clip without a matching asset."
+        case .invalidProjectTime:
+            return "The project contains a time outside the supported range."
         case .invalidFCPXMLRoot:
             return "The selected file is not a valid FCPXML document."
         }
@@ -81,13 +87,18 @@ struct TaptionFCPXMLProjectSerializer {
     }
 
     func makeString(for project: TaptionVideoProject) throws -> String {
+        let ids = Set(project.assets.map(\.id))
+        guard ids.count == project.assets.count,
+              project.timeline.segments.allSatisfy({ ids.contains($0.assetID) || !$0.slices.contains(where: \.isEnabled) }) else {
+            throw FCPXMLProjectDocumentError.invalidProjectResources
+        }
         let embeddedProject = try encoder
             .encode(project)
             .base64EncodedString()
         let version = project.fcpxmlPolicy.dtdVersion ?? Self.defaultDTDVersion
         let projectName = xmlEscaped(project.title)
         let formatID = "r1"
-        let sequenceDuration = fcpxmlTime(project.timeline.duration)
+        let sequenceDuration = try fcpxmlTime(project.timeline.duration)
 
         var lines: [String] = [
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
@@ -97,8 +108,8 @@ struct TaptionFCPXMLProjectSerializer {
             "    <format id=\"\(formatID)\" name=\"BOKKI Encoder Canvas\" \(formatAttributes(for: project.timeline.canvasSize))/>"
         ]
 
-        for (index, asset) in project.assets.enumerated() {
-            lines.append(assetResourceLine(for: asset, index: index))
+        for asset in project.assets {
+            lines.append(try assetResourceLine(for: asset))
         }
 
         lines += [
@@ -113,7 +124,7 @@ struct TaptionFCPXMLProjectSerializer {
             "          <spine>"
         ]
 
-        for clip in assetClipLines(for: project) {
+        for clip in try assetClipLines(for: project) {
             lines.append(clip)
         }
 
@@ -136,42 +147,36 @@ struct TaptionFCPXMLProjectSerializer {
         return "width=\"\(max(1, size.width))\" height=\"\(max(1, size.height))\""
     }
 
-    private func assetResourceLine(for asset: TaptionVideoAsset, index: Int) -> String {
-        let assetID = fcpxmlAssetID(for: asset.id, fallbackIndex: index)
+    private func assetResourceLine(for asset: TaptionVideoAsset) throws -> String {
+        let assetID = fcpxmlAssetID(for: asset.id)
         let name = xmlEscaped(asset.displayName)
-        let duration = fcpxmlTime(asset.duration ?? 0)
+        let duration = try fcpxmlTime(asset.duration ?? 0)
         let src = xmlEscaped(asset.location.url?.absoluteString ?? "")
         let srcAttribute = src.isEmpty ? "" : " src=\"\(src)\""
         return "    <asset id=\"\(assetID)\" name=\"\(name)\" duration=\"\(duration)\"\(srcAttribute) hasVideo=\"1\" hasAudio=\"\(asset.audioTracks.isEmpty ? "0" : "1")\"/>"
     }
 
-    private func assetClipLines(for project: TaptionVideoProject) -> [String] {
-        let assetIndexes = Dictionary(uniqueKeysWithValues: project.assets.enumerated().map { ($0.element.id, $0.offset) })
-        return project.timeline.segments.flatMap { segment in
-            segment.slices.filter(\.isEnabled).map { slice in
-                let assetID = fcpxmlAssetID(
-                    for: segment.assetID,
-                    fallbackIndex: assetIndexes[segment.assetID] ?? 0
-                )
+    private func assetClipLines(for project: TaptionVideoProject) throws -> [String] {
+        try project.timeline.segments.flatMap { segment in
+            try segment.slices.filter(\.isEnabled).map { slice in
+                let assetID = fcpxmlAssetID(for: segment.assetID)
                 let name = xmlEscaped(segment.displayName)
-                let offset = fcpxmlTime(slice.timelineStart)
-                let start = fcpxmlTime(slice.sourceRange.start)
-                let duration = fcpxmlTime(slice.sourceRange.duration)
+                let offset = try fcpxmlTime(slice.timelineStart)
+                let start = try fcpxmlTime(slice.sourceRange.start)
+                let duration = try fcpxmlTime(slice.sourceRange.duration)
                 return "            <asset-clip name=\"\(name)\" ref=\"\(assetID)\" offset=\"\(offset)\" start=\"\(start)\" duration=\"\(duration)\"/>"
             }
         }
     }
 
-    private func fcpxmlAssetID(for id: UUID, fallbackIndex: Int) -> String {
-        let raw = id.uuidString.replacingOccurrences(of: "-", with: "")
-        guard !raw.isEmpty else {
-            return "asset\(fallbackIndex + 1)"
-        }
-        return "asset\(raw)"
+    private func fcpxmlAssetID(for id: UUID) -> String {
+        "asset" + id.uuidString.replacingOccurrences(of: "-", with: "")
     }
 
-    private func fcpxmlTime(_ seconds: TimeInterval) -> String {
-        let milliseconds = max(0, Int((seconds * 1000).rounded()))
+    private func fcpxmlTime(_ seconds: TimeInterval) throws -> String {
+        guard let milliseconds = Int(exactly: (seconds * 1000).rounded()) else {
+            throw FCPXMLProjectDocumentError.invalidProjectTime
+        }
         guard milliseconds > 0 else {
             return "0s"
         }
@@ -218,7 +223,8 @@ struct TaptionFCPXMLProjectParser {
 }
 
 private final class EmbeddedProjectMetadataParserDelegate: NSObject, XMLParserDelegate {
-    var sawFCPXMLRoot = false
+    private var rootName: String?
+    var sawFCPXMLRoot: Bool { rootName == "fcpxml" }
     var embeddedProject: String?
 
     func parser(
@@ -228,9 +234,7 @@ private final class EmbeddedProjectMetadataParserDelegate: NSObject, XMLParserDe
         qualifiedName qName: String?,
         attributes attributeDict: [String: String] = [:]
     ) {
-        if elementName == "fcpxml" {
-            sawFCPXMLRoot = true
-        }
+        if rootName == nil { rootName = elementName }
 
         guard elementName == "md",
               attributeDict["key"] == TaptionFCPXMLProjectSerializer.embeddedProjectMetadataKey,
