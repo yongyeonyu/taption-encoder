@@ -12,9 +12,14 @@ struct MacPickedMovie: Transferable {
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(importedContentType: .movie) { file in
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
             let copy = folder.appendingPathComponent(file.file.lastPathComponent)
-            try FileManager.default.copyItem(at: file.file, to: copy)
+            do {
+                try FileManager.default.copyItem(at: file.file, to: copy)
+            } catch {
+                try? FileManager.default.removeItem(at: folder)
+                throw error
+            }
             return MacPickedMovie(url: copy)
         }
     }
@@ -128,7 +133,7 @@ final class MacEncoderModel {
         return true
     }
 
-    var waitingCount: Int { items.filter { $0.state == .waiting }.count }
+    var waitingCount: Int { items.lazy.filter { $0.state == .waiting }.count }
 
     func start() async {
         guard !isDebugSample else { return }
@@ -150,10 +155,18 @@ final class MacEncoderModel {
         isImporting = true
         defer { isImporting = false }
         message = nil
-        var known = Set(items.map { $0.sourceURL.standardizedFileURL })
+        let existing = items.map(\.sourceURL)
         let inputs = await Task.detached(priority: .userInitiated) {
+            var known = Set(existing.lazy.map(\.standardizedFileURL))
             var entries: [MacQueueItem] = []
             var failed = false
+            var foundVideo = false
+            func enqueue(_ video: URL, folder: URL? = nil) {
+                foundVideo = true
+                if known.insert(video.standardizedFileURL).inserted {
+                    entries.append(MacQueueItem(sourceURL: video, sourceFolder: folder))
+                }
+            }
             for url in urls where url.isFileURL {
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
@@ -162,7 +175,7 @@ final class MacEncoderModel {
                         var stack = [url]
                         while let directory = stack.popLast() {
                             let contents = try FolderContentsScanner.scan(folderURL: directory)
-                            entries += contents.videoURLs.map { MacQueueItem(sourceURL: $0, sourceFolder: url) }
+                            for video in contents.videoURLs { enqueue(video, folder: url) }
                             for subfolder in contents.folderURLs.reversed() {
                                 let properties = try subfolder.resourceValues(forKeys: [.isSymbolicLinkKey])
                                 if properties.isSymbolicLink == false { stack.append(subfolder) }
@@ -170,15 +183,15 @@ final class MacEncoderModel {
                         }
                     } catch { failed = true }
                 } else if ExternalVideoOpenPolicy.canHandle(url: url) {
-                    entries.append(MacQueueItem(sourceURL: url))
+                    enqueue(url)
                 }
             }
-            return (entries, failed)
+            return (entries: entries, failed: failed, foundVideo: foundVideo)
         }.value
-        items += inputs.0.filter { known.insert($0.sourceURL.standardizedFileURL).inserted }
-        if inputs.1 {
+        items += inputs.entries
+        if inputs.failed {
             message = String(localized: "Could not read a folder. Check access and try again.")
-        } else if inputs.0.isEmpty {
+        } else if !inputs.foundVideo {
             message = String(localized: "No supported videos found.")
         }
     }
@@ -218,9 +231,8 @@ final class MacEncoderModel {
     }
 
     func remove(_ item: MacQueueItem) {
-        guard let current = items.first(where: { $0.id == item.id }), !Self.isRunning(current.state) else { return }
-        removePhotoCopy(current)
-        items.removeAll { $0.id == item.id && !Self.isRunning($0.state) }
+        guard let index = items.firstIndex(where: { $0.id == item.id }), !Self.isRunning(items[index].state) else { return }
+        removePhotoCopy(items.remove(at: index))
     }
 
     func clearFinished() {
@@ -229,10 +241,10 @@ final class MacEncoderModel {
     }
 
     func startConverting(target: UUID? = nil, proposal: MacOutputSettings? = nil) {
-        guard !isConverting, !isImporting, waitingCount > 0 else { return }
-        isUnlimited = LifetimeUnlock.isActive
-        let batchIDs = Set(items.filter { $0.state == .waiting && (target == nil || $0.id == target) }.map(\.id))
+        guard !isConverting, !isImporting else { return }
+        let batchIDs = Set(items.lazy.filter { $0.state == .waiting && (target == nil || $0.id == target) }.map(\.id))
         guard !batchIDs.isEmpty else { return }
+        isUnlimited = LifetimeUnlock.isActive
         if !isUnlimited, starBalance < batchIDs.count {
             message = String(localized: "Not enough Stars. One video uses one Star.")
             return

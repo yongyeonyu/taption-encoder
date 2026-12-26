@@ -1,6 +1,5 @@
 """Generate numbered CFR/VFR/HDR fixtures, or compare a directory of Encoder outputs."""
 import sys, subprocess as sp, json, array, pathlib
-from fractions import Fraction
 root=pathlib.Path(sys.argv[1])
 ff=['ffmpeg','-nostdin','-loglevel','error','-threads','2','-filter_threads','1']
 cases={'long':(54000,320,180),'vfr':(600,640,360),'hlg':(60,3840,2160),'pq':(60,3840,2160),'hlg10':(60,3840,2160)}
@@ -56,7 +55,8 @@ def pulses(f):
         idx=next((i for i,v in enumerate(samples) if abs(v)>8000),None)
         if idx is not None:hits.append((at+idx)/8000)
         at+=len(samples)
-    assert proc.wait()==0
+    if proc.wait() != 0:
+        raise sp.CalledProcessError(proc.returncode, proc.args)
     return hits
 if len(sys.argv)>2:
     outputs=sorted(pathlib.Path(sys.argv[2]).glob('*.mp4'))
@@ -77,13 +77,18 @@ if len(sys.argv)>2:
         diff=sum(x!=y for x,y in zip(ids,actual))+abs(len(ids)-len(actual))
         err=max(abs(x-y) for x,y in zip(t,u))
         print(key,len(ids),len(actual),'wrong IDs',diff,'max PTS error',err,out,flush=True)
-        assert ids==list(range(1,cases[key][0]+1))
-        assert not diff and len(t)==len(u)==len(ids) and err<0.001 and out['codec_name']=='hevc'
+        if ids != list(range(1,cases[key][0]+1)):
+            raise ValueError(f'Invalid source frame sequence: {src}')
+        if diff or len(t)!=len(u) or len(t)!=len(ids) or err>=0.001 or out['codec_name']!='hevc':
+            raise ValueError(f'Invalid frame sequence, timestamps or codec: {dst}')
         if key in ('hlg','hlg10','pq'):
-            assert out['pix_fmt']=='yuv420p10le' and out['color_primaries']=='bt2020' and out['color_space']=='bt2020nc'
-            assert out['color_transfer']==('smpte2084' if key=='pq' else 'arib-std-b67')
-            assert (out['width'],out['height'])==(3840,2160)
+            if (out['pix_fmt'],out['color_primaries'],out['color_space'],out['color_transfer']) != (
+                    'yuv420p10le','bt2020','bt2020nc',transfer):
+                raise ValueError(f'Invalid HDR output: {dst}: {out}')
+            if (out['width'],out['height']) != (3840,2160):
+                raise ValueError(f'Invalid HDR dimensions: {dst}')
         if key=='long':
             a,b=pulses(src),pulses(dst)
             print('audio pulses',len(a),len(b),'max shift ms',max(abs(x-y) for x,y in zip(a,b))*1000,flush=True)
-            assert len(a)==len(b)==180 and all(abs(x-y)<0.005 for x,y in zip(a,b))
+            if len(a)!=180 or len(b)!=180 or any(abs(x-y)>=0.005 for x,y in zip(a,b)):
+                raise ValueError(f'Invalid audio pulse count or timing: {dst}')
