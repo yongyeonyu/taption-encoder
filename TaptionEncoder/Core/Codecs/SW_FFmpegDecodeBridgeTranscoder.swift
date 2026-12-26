@@ -69,6 +69,30 @@ enum SW_FFmpegDecodeBridgeWriterMetadata {
         return max(1, Int((durationSeconds * frameRate).rounded()))
     }
 
+    // The BGRA path decodes at the probed size, then the writer performs any requested resize.
+    // A partial copy would leave pixels from a previous use of this pool buffer visible.
+    nonisolated static func copyBGRA(
+        from source: UnsafePointer<UInt8>, width: Int, height: Int, bytesPerRow: Int, to buffer: CVPixelBuffer
+    ) -> Bool {
+        guard width == CVPixelBufferGetWidth(buffer), height == CVPixelBufferGetHeight(buffer),
+              CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA,
+              bytesPerRow >= width * 4,
+              CVPixelBufferLockBaseAddress(buffer, []) == kCVReturnSuccess else { return false }
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+
+        let stride = CVPixelBufferGetBytesPerRow(buffer)
+        let rowLength = width * 4
+        guard stride >= rowLength, let destination = CVPixelBufferGetBaseAddress(buffer) else { return false }
+        if bytesPerRow == rowLength, stride == rowLength {
+            memcpy(destination, source, rowLength * height)
+        } else {
+            for row in 0..<height {
+                memcpy(destination.advanced(by: row * stride), source.advanced(by: row * bytesPerRow), rowLength)
+            }
+        }
+        return true
+    }
+
     static func pixelAspectRatio(
         horizontalSpacing: Int,
         verticalSpacing: Int
@@ -498,6 +522,8 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
             throw SW_FFmpegDecodeBridgeRunnerError.unsupportedOutput(commandPlan.outputURL)
         }
 
+        try Task.checkCancellation()
+        try MediaFileIdentity.validateEncodingOutput(source: commandPlan.sourceURL, temporary: commandPlan.outputURL)
         let probe = try probe(sourceURL: commandPlan.sourceURL)
         guard probe.width > 0,
               probe.height > 0 else {
@@ -511,7 +537,10 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
             at: commandPlan.outputURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        try? FileManager.default.removeItem(at: commandPlan.outputURL)
+        try Task.checkCancellation()
+        if FileManager.default.fileExists(atPath: commandPlan.outputURL.path) {
+            try FileManager.default.removeItem(at: commandPlan.outputURL)
+        }
 
         // The bridge decodes at the source's own shape and the writer places the picture in the output frame.
         // Sizing the decode buffer to the source is what makes a resolution change possible at all: the decoder
@@ -1132,31 +1161,13 @@ private nonisolated func ffmpegDecodeBridgeFrameCallback(
         return -1
     }
 
-    CVPixelBufferLockBaseAddress(pixelBuffer, [])
-    defer {
-        CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
-    }
-    guard let destinationBaseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else {
-        return -2
-    }
-
-    let width = Int(frame.pointee.width)
-    let height = min(Int(frame.pointee.height), CVPixelBufferGetHeight(pixelBuffer))
-    let sourceBytesPerRow = Int(frame.pointee.bytesPerRow)
-    let destinationBytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
-    let bytesPerRowToCopy = min(width * 4, sourceBytesPerRow, destinationBytesPerRow)
-
-    if sourceBytesPerRow == destinationBytesPerRow,
-       bytesPerRowToCopy == sourceBytesPerRow,
-       height == CVPixelBufferGetHeight(pixelBuffer) {
-        memcpy(destinationBaseAddress, sourceBaseAddress, sourceBytesPerRow * height)
-    } else {
-        for row in 0..<height {
-            let sourceRow = sourceBaseAddress.advanced(by: row * sourceBytesPerRow)
-            let destinationRow = destinationBaseAddress.advanced(by: row * destinationBytesPerRow)
-            memcpy(destinationRow, sourceRow, bytesPerRowToCopy)
-        }
-    }
+    guard SW_FFmpegDecodeBridgeWriterMetadata.copyBGRA(
+        from: sourceBaseAddress,
+        width: Int(frame.pointee.width),
+        height: Int(frame.pointee.height),
+        bytesPerRow: Int(frame.pointee.bytesPerRow),
+        to: pixelBuffer
+    ) else { return -2 }
 
     context.appendDecodedPixelBuffer(pixelBuffer)
     return 0

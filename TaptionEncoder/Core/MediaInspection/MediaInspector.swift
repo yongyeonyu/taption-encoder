@@ -472,7 +472,7 @@ enum AVIOpenDMLHeader {
         guard let header = header(of: sourceURL) else {
             return false
         }
-        return header.isComplete && !header.hasAudioStream
+        return header.isComplete && header.hasVideoStream && !header.hasAudioStream
     }
 
     /// `nil` for anything that is not an OpenDML AVI with a readable video frame rate.
@@ -526,6 +526,7 @@ enum AVIOpenDMLHeader {
     private struct Header {
         var totalFrames: Int?
         var secondsPerFrame: Double?
+        var hasVideoStream = false
         var hasAudioStream = false
         var audioStreams: [(seconds: Double, bytesPerSecond: Int)] = []
         /// The length of the audio stream whose format chunk has not been read yet.
@@ -544,10 +545,17 @@ enum AVIOpenDMLHeader {
             }
             let id = fourCC(data, at: offset)
             let start = offset + 8
-            let length = min(size, data.count - start)
-            let body = data.subdata(in: (data.startIndex + start)..<(data.startIndex + start + length))
-            if id == "LIST", depth < 3, body.count >= 4 {
-                parse(body.subdata(in: 4..<body.count), depth: depth + 1, into: &header)
+            guard size <= data.count - start else {
+                header.isComplete = false
+                return
+            }
+            let body = data[(data.startIndex + start)..<(data.startIndex + start + size)]
+            if id == "LIST" {
+                guard depth < 3, body.count >= 4 else {
+                    header.isComplete = false
+                    return
+                }
+                parse(body.dropFirst(4), depth: depth + 1, into: &header)
             } else if id == "strh", fourCC(body, at: 0) == "auds" {
                 header.hasAudioStream = true
                 header.pendingAudioSeconds = nil
@@ -560,14 +568,19 @@ enum AVIOpenDMLHeader {
                 if let bytesPerSecond = uint32(body, at: 8), bytesPerSecond > 0 {
                     header.audioStreams.append((seconds, bytesPerSecond))
                 }
-            } else if id == "strh", header.secondsPerFrame == nil, fourCC(body, at: 0) == "vids",
-                      let scale = uint32(body, at: 20), let rate = uint32(body, at: 24), rate > 0 {
-                header.secondsPerFrame = Double(scale) / Double(rate)
+            } else if id == "strh", fourCC(body, at: 0) == "vids" {
+                header.hasVideoStream = true
+                header.pendingAudioSeconds = nil
+                if header.secondsPerFrame == nil,
+                   let scale = uint32(body, at: 20), let rate = uint32(body, at: 24), rate > 0 {
+                    header.secondsPerFrame = Double(scale) / Double(rate)
+                }
             } else if id == "dmlh" {
                 header.totalFrames = uint32(body, at: 0)
             }
             offset = start + size + (size & 1)
         }
+        if offset != data.count { header.isComplete = false }
     }
 
     private static func fourCC(_ data: Data, at offset: Int) -> String? {
@@ -1145,10 +1158,6 @@ struct SW_VLCMediaInspector: MediaInspecting {
             modificationDate: values.contentModificationDate,
             contentIdentifier: nil
         )
-    }
-
-    private func normalizedFourCC(_ code: Int) -> String {
-        normalizedFourCCCandidates(code).first ?? ""
     }
 
     private func normalizedFourCCCandidates(_ code: Int) -> [String] {

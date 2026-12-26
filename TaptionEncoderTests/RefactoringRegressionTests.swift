@@ -522,6 +522,94 @@ final class RefactoringRegressionTests: XCTestCase {
             .visualSample(at: outputURL, preferredDuration: 8)
     }
 
+    func testBridgeRejectsAliasedVC1BeforeProbingOrRemovingOutput() async throws {
+        let directory = try temporaryDirectory()
+        let source = directory.appendingPathComponent("input.vc1")
+        let output = directory.appendingPathComponent("output.mov")
+        let original = Data("preserve source".utf8)
+        try original.write(to: source)
+        try FileManager.default.linkItem(at: source, to: output)
+        do {
+            _ = try await SW_FFmpegDecodeBridgeCommandRunner().run(commandPlan: SW_FFmpegCommandPlan(
+                sourceURL: source, outputURL: output, routeSummary: "VC-1 to HEVC", arguments: []
+            ))
+            XCTFail("Aliased output accepted")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("separate local file"))
+        }
+        XCTAssertEqual(try Data(contentsOf: source), original)
+        XCTAssertEqual(try Data(contentsOf: output), original)
+    }
+
+    func testBridgeRejectsPartialBGRACopies() throws {
+        var storage: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 16, 8, kCVPixelFormatType_32BGRA, nil, &storage)
+        let buffer = try XCTUnwrap(storage)
+        let source = (0..<(80 * 8)).map { UInt8(truncatingIfNeeded: $0) }
+        try source.withUnsafeBufferPointer { bytes in
+            let base = try XCTUnwrap(bytes.baseAddress)
+            func copy(_ width: Int, _ height: Int, _ stride: Int) -> Bool {
+                SW_FFmpegDecodeBridgeWriterMetadata.copyBGRA(
+                    from: base, width: width, height: height, bytesPerRow: stride, to: buffer
+                )
+            }
+            XCTAssertFalse(copy(8, 8, 64))
+            XCTAssertFalse(copy(16, 4, 64))
+            XCTAssertFalse(copy(16, 8, 60))
+            for stride in [80, 64] {
+                XCTAssertTrue(copy(16, 8, stride))
+                XCTAssertEqual(CVPixelBufferLockBaseAddress(buffer, .readOnly), kCVReturnSuccess)
+                defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+                let pixels = try XCTUnwrap(CVPixelBufferGetBaseAddress(buffer)).assumingMemoryBound(to: UInt8.self)
+                for row in 0..<8 {
+                    let start = pixels.advanced(by: row * CVPixelBufferGetBytesPerRow(buffer))
+                    XCTAssertTrue(UnsafeBufferPointer(start: start, count: 64).elementsEqual(
+                        source[(row * stride)..<(row * stride + 64)]
+                    ))
+                }
+            }
+        }
+    }
+
+    func testProgressCallbackDoesNotCountWrittenFrameAsStillPending() throws {
+        let output = try temporaryDirectory().appendingPathComponent("limit.mov")
+        let writer = try AVAssetWriter(outputURL: output, fileType: .mov)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 160, AVVideoHeightKey: 96
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+        writer.add(input)
+        let firstWritten = DispatchSemaphore(value: 0)
+        let resumeWriter = DispatchSemaphore(value: 0)
+        let context = SW_AV1FrameWriterContext(
+            writer: writer, videoInput: input, adaptor: adaptor, targetSize: CGSize(width: 160, height: 96),
+            decodeSize: nil, scaleMode: .fit, frameDuration: CMTime(value: 1, timescale: 30),
+            expectedFrameCount: 2, limitsToExpectedFrameCount: true, allowsLegacyFrameHoldToPreserveDuration: false,
+            maximumPendingFrameCount: 2
+        ) { progress in
+            if progress < 1 {
+                firstWritten.signal()
+                _ = resumeWriter.wait(timeout: .now() + .seconds(5))
+            }
+        }
+        XCTAssertTrue(writer.startWriting())
+        defer {
+            context.requestCancellation()
+            writer.abandonUnfinishedOutput()
+        }
+        writer.startSession(atSourceTime: .zero)
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 160, 96, kCVPixelFormatType_32BGRA, nil, &buffer)
+        let frame = try XCTUnwrap(buffer)
+        context.appendDecodedPixelBuffer(frame)
+        XCTAssertEqual(firstWritten.wait(timeout: .now() + .seconds(5)), .success)
+        XCTAssertFalse(context.didReachExpectedFrameCount)
+        context.appendDecodedPixelBuffer(frame)
+        resumeWriter.signal()
+        try context.finishVideoInput()
+        XCTAssertEqual(context.currentFrameCount, 2)
+    }
+
     func testOggVideoLengthIncludesLastPageAndEmptyRepeatSlots() throws {
         let source = try XCTUnwrap(
             Bundle(for: Self.self).url(forResource: "Theora Vorbis last page", withExtension: "ogv")
@@ -555,6 +643,18 @@ final class RefactoringRegressionTests: XCTestCase {
         data += page(5, 2, [1, 1], [0, 0x10])
         try data.write(to: file)
         XCTAssertEqual(try SW_OggFrameAudit.sourceCount(file, codec: .vp8), 2)
+
+        // A second video stream invalidates the count even when its codec changes.
+        var anotherStream = page(2, 0, [7], [0x80] + Array("theora".utf8))
+        anotherStream[14] = 1
+        try (data + anotherStream).write(to: file)
+        XCTAssertNil(try SW_OggFrameAudit.sourceCount(file, codec: .vp8))
+
+        // An EOS page can carry no packets. A zero-length packet has one zero lace.
+        let header = page(2, 0, [6], Array("OVP80".utf8) + [1])
+        let emptyEnd = header + page(0, 1, [1], [0x10]) + page(4, 2, [], [])
+        try emptyEnd.write(to: file)
+        XCTAssertEqual(try SW_OggFrameAudit.sourceCount(file, codec: .vp8), 1)
     }
 
     /// libvlc's own Ogg reader never handed over the last audio page, about a second of sound, and the picture's
@@ -590,6 +690,21 @@ final class RefactoringRegressionTests: XCTestCase {
 
     /// An AVI's parsed length follows its picture. Sound that outlasts it was written past that length and the
     /// output check rejected the file.
+    func testMalformedAVIHeaderCannotProveThatAClipHasNoAudio() throws {
+        func chunk(_ id: String, _ body: Data) -> Data {
+            var size = UInt32(body.count).littleEndian
+            return Data(id.utf8) + Data(bytes: &size, count: 4) + body
+        }
+        let file = try temporaryDirectory().appendingPathComponent("damaged.avi")
+        let video = chunk("strh", Data("vids".utf8) + Data(count: 52))
+        let audio = chunk("strh", Data("auds".utf8) + Data(count: 52))
+        // The outer header list is complete. An oversized interior chunk hides the following audio stream.
+        let broken = Data("JUNK".utf8) + Data([255, 255, 255, 127])
+        let header = chunk("LIST", Data("hdrl".utf8) + video + broken + audio)
+        try chunk("RIFF", Data("AVI ".utf8) + header).write(to: file)
+        XCTAssertFalse(AVIOpenDMLHeader.declaresNoAudioStream(sourceURL: file))
+    }
+
     func testAVIDurationReachesTheEndOfLongerSound() throws {
         func little(_ value: Int) -> Data { withUnsafeBytes(of: UInt32(value).littleEndian) { Data($0) } }
         func chunk(_ id: String, _ body: Data) -> Data { Data(id.utf8) + little(body.count) + body }

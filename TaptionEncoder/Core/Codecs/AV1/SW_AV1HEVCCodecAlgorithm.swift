@@ -933,50 +933,41 @@ extension SW_AV1HEVCTranscoder {
         )
         let videoOpaque = Unmanaged.passRetained(context).toOpaque()
         let audioOpaque = audioContext.map { Unmanaged.passRetained($0).toOpaque() }
+        defer {
+            if let audioOpaque {
+                Unmanaged<SW_AV1AudioWriterContext>.fromOpaque(audioOpaque).release()
+            }
+            Unmanaged<SW_AV1FrameWriterContext>.fromOpaque(videoOpaque).release()
+        }
         let instance = try makeInstance()
+        defer { libvlc_release(instance) }
         let media = try makeMedia(sourceURL: sourceURL, allowsAudio: audioContext != nil)
+        defer { libvlc_media_release(media) }
         var preparedFeed: SW_ClockFreeDecodeFeed?
         if usesClockFreeDecode {
-            do {
-                let moduleLog = SW_VLCModuleLog()
-                moduleLog.startReading(of: instance)
-                let firstPicture: CVPixelBuffer?
-                do {
-                    firstPicture = try await pictureAtThePlaybackClock(
-                        .first,
-                        instance: instance,
-                        sourceURL: sourceURL,
-                        context: context,
-                        videoOpaque: videoOpaque,
-                        durationSeconds: configuration.duration.seconds
-                    )
-                } catch {
-                    libvlc_log_unset(instance)
-                    throw error
-                }
-                libvlc_log_unset(instance)
-                guard let firstPicture else {
-                    throw SW_ClockFreeDecode.failure("No first picture at the playback clock.")
-                }
-                preparedFeed = SW_ClockFreeDecodeFeed(
-                    video: context,
-                    audio: audioContext,
-                    sourceFrameDurationSeconds: configuration.sourceFrameDurationSeconds,
-                    referenceFirstPicture: firstPicture,
-                    deinterlaces: moduleLog.deinterlaced,
-                    sourceCodec: configuration.sourceCodec
-                )
-                guard preparedFeed != nil else {
-                    throw SW_ClockFreeDecode.failure("The first picture does not fit the output size.")
-                }
-            } catch {
-                libvlc_media_release(media)
-                libvlc_release(instance)
-                if let audioOpaque {
-                    Unmanaged<SW_AV1AudioWriterContext>.fromOpaque(audioOpaque).release()
-                }
-                Unmanaged<SW_AV1FrameWriterContext>.fromOpaque(videoOpaque).release()
-                throw error
+            let moduleLog = SW_VLCModuleLog()
+            moduleLog.startReading(of: instance)
+            defer { withExtendedLifetime(moduleLog) { libvlc_log_unset(instance) } }
+            guard let firstPicture = try await pictureAtThePlaybackClock(
+                .first,
+                instance: instance,
+                sourceURL: sourceURL,
+                context: context,
+                videoOpaque: videoOpaque,
+                durationSeconds: configuration.duration.seconds
+            ) else {
+                throw SW_ClockFreeDecode.failure("No first picture at the playback clock.")
+            }
+            preparedFeed = SW_ClockFreeDecodeFeed(
+                video: context,
+                audio: audioContext,
+                sourceFrameDurationSeconds: configuration.sourceFrameDurationSeconds,
+                referenceFirstPicture: firstPicture,
+                deinterlaces: moduleLog.deinterlaced,
+                sourceCodec: configuration.sourceCodec
+            )
+            guard preparedFeed != nil else {
+                throw SW_ClockFreeDecode.failure("The first picture does not fit the output size.")
             }
         }
         let clockFreeFeed = preparedFeed
@@ -985,14 +976,13 @@ extension SW_AV1HEVCTranscoder {
             libvlc_media_add_option(media, clockFreeFeed.streamOutputOption())
             libvlc_media_add_option(media, ":no-sout-spu")
         }
+        defer {
+            if let clockFreeFeed {
+                withExtendedLifetime(clockFreeFeed) { libvlc_log_unset(instance) }
+            }
+        }
         guard let player = libvlc_media_player_new_from_media(instance, media) else {
             AppLogger.error("Software \(sourceCodecLabel) decoder player creation failed", category: .encoding)
-            libvlc_media_release(media)
-            libvlc_release(instance)
-            if let audioOpaque {
-                Unmanaged<SW_AV1AudioWriterContext>.fromOpaque(audioOpaque).release()
-            }
-            Unmanaged<SW_AV1FrameWriterContext>.fromOpaque(videoOpaque).release()
             throw NSError(
                 domain: "TaptionEncoder",
                 code: -102,
@@ -1003,18 +993,17 @@ extension SW_AV1HEVCTranscoder {
         // `SW_VLCRepeatedPictureFilter` needs the playback clock, and asking for it on the video output thread could
         // wait on a player lock whose holder is waiting for that thread.
         let clockQueue = DispatchQueue(label: "com.taption.encoder.av1-software.clock")
-        let clockTimer = DispatchSource.makeTimerSource(queue: clockQueue)
-        clockTimer.schedule(deadline: .now(), repeating: .milliseconds(5), leeway: .milliseconds(1))
-        clockTimer.setEventHandler {
-            guard !usesClockFreeDecode else { return }
+        let clockTimer = usesClockFreeDecode ? nil : DispatchSource.makeTimerSource(queue: clockQueue)
+        clockTimer?.schedule(deadline: .now(), repeating: .milliseconds(5), leeway: .milliseconds(1))
+        clockTimer?.setEventHandler {
             context.noteMediaTime(milliseconds: libvlc_media_player_get_time(player))
         }
-        clockTimer.resume()
+        clockTimer?.resume()
 
         defer {
             context.requestCancellation()
             audioContext?.requestCancellation()
-            clockTimer.cancel()
+            clockTimer?.cancel()
             clockQueue.sync {}
             _ = libvlc_media_player_stop_async(player)
             waitForVLCQuiescence(player)
@@ -1023,15 +1012,6 @@ extension SW_AV1HEVCTranscoder {
             clockFreeFeed?.releasePictures()
             context.clearDecodePool()
             libvlc_media_player_release(player)
-            libvlc_media_release(media)
-            if clockFreeFeed != nil {
-                libvlc_log_unset(instance)
-            }
-            libvlc_release(instance)
-            if let audioOpaque {
-                Unmanaged<SW_AV1AudioWriterContext>.fromOpaque(audioOpaque).release()
-            }
-            Unmanaged<SW_AV1FrameWriterContext>.fromOpaque(videoOpaque).release()
         }
 
         if usesClockFreeDecode {
@@ -1817,8 +1797,9 @@ enum SW_OggFrameAudit {
         guard codec == .theora || codec == .vp8 else { return nil }
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
-        let signature: [UInt8] = codec == .theora ? [0x80] + Array("theora".utf8) : Array("OVP80".utf8) + [1]
-        var serial: Data?
+        let theora: [UInt8] = [0x80] + Array("theora".utf8)
+        let vp8: [UInt8] = Array("OVP80".utf8) + [1]
+        var serial: UInt32?
         var sequence: UInt32 = 0
         var ended = false
         var packet = 0
@@ -1826,15 +1807,21 @@ enum SW_OggFrameAudit {
         var pictures = 0
         while let page = try file.read(upToCount: 27), !page.isEmpty {
             try Task.checkCancellation()
-            guard page.count == 27, page.starts(with: [79, 103, 103, 83, 0]), page[26] > 0,
-                  let lace = try file.read(upToCount: Int(page[26])), lace.count == Int(page[26]) else { return nil }
+            guard page.count == 27, page.starts(with: [79, 103, 103, 83, 0]) else { return nil }
+            let segments = Int(page[26])
+            let lace = segments == 0 ? Data() : (try file.read(upToCount: segments) ?? Data())
+            guard lace.count == segments else { return nil }
             let length = lace.reduce(0) { $0 + Int($1) }
-            let body = try file.read(upToCount: length) ?? Data()
+            let body = length == 0 ? Data() : (try file.read(upToCount: length) ?? Data())
             guard body.count == length else { return nil }
-            let id = page.subdata(in: 14..<18)
-            if page[5] & 2 != 0, body.starts(with: signature) {
-                guard serial == nil else { return nil }
-                serial = id
+            let id = page[14..<18].reversed().reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+            if page[5] & 2 != 0 {
+                // A mixed Theora/VP8 chain has no single frame count for the selected codec.
+                let isTheora = body.starts(with: theora)
+                if isTheora || body.starts(with: vp8) {
+                    guard serial == nil, isTheora == (codec == .theora) else { return nil }
+                    serial = id
+                }
             }
             guard id == serial else { continue }
             guard !ended, (page[5] & 1 != 0) == (firstByte != nil),

@@ -689,7 +689,9 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
     nonisolated(unsafe) private var decodePool: CVPixelBufferPool?
     nonisolated(unsafe) private var lastPixelBufferStorage: CVPixelBuffer?
     nonisolated(unsafe) private var currentFrameCountStorage = 0
-    nonisolated(unsafe) private var pendingFrameCountStorage = 0
+    // Count each accepted frame once. A completed append may still be delivering its progress callback
+    // when the decoder offers the next frame. Cancellation and writer failures end the run.
+    nonisolated(unsafe) private var acceptedFrameCountStorage = 0
     nonisolated(unsafe) private var backpressureWaitCountStorage = 0
     nonisolated(unsafe) private var backpressureWaitMicrosecondsStorage: Int64 = 0
     nonisolated(unsafe) private var didWriteAnyFrame = false
@@ -764,8 +766,7 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
     nonisolated var didReachExpectedFrameCount: Bool {
         stateLock.lock()
         defer { stateLock.unlock() }
-        return limitsToExpectedFrameCount
-            && currentFrameCountStorage + pendingFrameCountStorage >= expectedFrameCount
+        return limitsToExpectedFrameCount && acceptedFrameCountStorage >= expectedFrameCount
     }
 
     nonisolated var shouldAbort: Bool {
@@ -1042,11 +1043,10 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
         }
 
         stateLock.lock()
-        let reachedFrameLimit = limitsToExpectedFrameCount
-            && currentFrameCountStorage + pendingFrameCountStorage >= expectedFrameCount
+        let reachedFrameLimit = limitsToExpectedFrameCount && acceptedFrameCountStorage >= expectedFrameCount
         let shouldAbort = cancellationRequested || pendingError != nil || reachedFrameLimit
         if !shouldAbort {
-            pendingFrameCountStorage += 1
+            acceptedFrameCountStorage += 1
         }
         stateLock.unlock()
         guard !shouldAbort else {
@@ -1056,12 +1056,7 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
 
         let pixelBufferBox = SW_SendablePixelBufferBox(pixelBuffer)
         writerQueue.async { [self, pixelBufferBox] in
-            defer {
-                stateLock.lock()
-                pendingFrameCountStorage = max(pendingFrameCountStorage - 1, 0)
-                stateLock.unlock()
-                frameQueueSlots.signal()
-            }
+            defer { frameQueueSlots.signal() }
 
             stateLock.lock()
             let shouldAbort = cancellationRequested || pendingError != nil
