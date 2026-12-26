@@ -19,6 +19,7 @@ struct SW_AV1HEVCTranscodeConfiguration {
     /// The time between two frames of the source, which differs from `frameDuration` when another rate is asked for.
     let sourceFrameDurationSeconds: Double
     let expectedFrameCount: Int
+    let oggPictureCount: Int?
     let limitsToExpectedFrameCount: Bool
     let allowsLegacyFrameHoldToPreserveDuration: Bool
     let sourceCodec: TaptionVideoCodec
@@ -66,8 +67,18 @@ struct SW_AV1HEVCTranscodeConfiguration {
             options.outputPolicy.advancedOptions.targetBitrate,
             targetSize: targetSize
         )
-        let hasKnownDuration = asset.duration.map { $0.isFinite && $0 > 0 } ?? false
-        let durationSeconds = hasKnownDuration ? max(asset.duration ?? 0, 0) : 0
+        // Ogg's parsed length can stop at the last keyframe. A progress estimate must never
+        // stop the decoder before the remaining pictures on the final page have been written.
+        let oggPictures: Int?
+        if asset.container == .ogg, let url = asset.location.url, url.isFileURL {
+            oggPictures = try SW_OggFrameAudit.sourceCount(url, codec: videoTrack.codec)
+        } else {
+            oggPictures = nil
+        }
+        let sourceFPS = normalizedFPS(videoTrack.nominalFrameRate?.value ?? fps)
+        let videoDuration = oggPictures.map { Double($0) / sourceFPS } ?? asset.duration
+        let hasKnownDuration = videoDuration.map { $0.isFinite && $0 > 0 } ?? false
+        let durationSeconds = hasKnownDuration ? max(videoDuration ?? 0, 0) : 0
         let duration = CMTime(seconds: durationSeconds, preferredTimescale: 600)
         let progressDurationSeconds = hasKnownDuration ? durationSeconds : 1
         let expectedFrameCount = max(1, Int((progressDurationSeconds * fps).rounded()))
@@ -80,9 +91,10 @@ struct SW_AV1HEVCTranscodeConfiguration {
             targetBitrate: targetBitrate,
             frameDuration: SW_FrameTiming.frameDuration(framesPerSecond: fps),
             sourceFrameDurationSeconds: SW_FrameTiming.frameDuration(
-                framesPerSecond: normalizedFPS(videoTrack.nominalFrameRate?.value ?? fps)
+                framesPerSecond: sourceFPS
             ).seconds,
             expectedFrameCount: expectedFrameCount,
+            oggPictureCount: oggPictures,
             limitsToExpectedFrameCount: hasKnownDuration,
             allowsLegacyFrameHoldToPreserveDuration: allowsLegacyFrameHoldToPreserveDuration,
             sourceCodec: videoTrack.codec,
@@ -628,10 +640,12 @@ extension SW_AV1HEVCTranscoder {
         startedAt: Date,
         progressEmitter: EncodingProgressEmitter
     ) async throws -> SW_AV1SoftwareTranscodeRunStats {
-        let auditWebM = ["webm", "mkv"].contains(sourceURL.pathExtension.lowercased())
-            && abs(configuration.sourceFrameDurationSeconds - configuration.frameDuration.seconds) < 0.000001
+        let sameRate = abs(configuration.sourceFrameDurationSeconds - configuration.frameDuration.seconds) < 0.000001
+        let auditWebM = sameRate && ["webm", "mkv"].contains(sourceURL.pathExtension.lowercased())
         let requiredPictures: Int?
-        if auditWebM && configuration.sourceCodec == .vp8 {
+        if sameRate, let count = configuration.oggPictureCount {
+            requiredPictures = count
+        } else if auditWebM && configuration.sourceCodec == .vp8 {
             requiredPictures = try SW_VP8FrameAudit.sourceCount(sourceURL)
         } else {
             #if os(macOS)
@@ -1793,5 +1807,55 @@ enum SW_VP8FrameAudit {
                 NSLocalizedDescriptionKey: "Incomplete video (\(actual)/\(expected) frames)."
             ])
         }
+    }
+}
+
+/// Count display packets, including empty Theora repeats, independently of VLC's duration estimate.
+/// Only use a complete single video stream. Audio pages can be interleaved with continued packets.
+enum SW_OggFrameAudit {
+    static func sourceCount(_ url: URL, codec: TaptionVideoCodec) throws -> Int? {
+        guard codec == .theora || codec == .vp8 else { return nil }
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        let signature: [UInt8] = codec == .theora ? [0x80] + Array("theora".utf8) : Array("OVP80".utf8) + [1]
+        var serial: Data?
+        var sequence: UInt32 = 0
+        var ended = false
+        var packet = 0
+        var firstByte: UInt8?
+        var pictures = 0
+        while let page = try file.read(upToCount: 27), !page.isEmpty {
+            try Task.checkCancellation()
+            guard page.count == 27, page.starts(with: [79, 103, 103, 83, 0]), page[26] > 0,
+                  let lace = try file.read(upToCount: Int(page[26])), lace.count == Int(page[26]) else { return nil }
+            let length = lace.reduce(0) { $0 + Int($1) }
+            let body = try file.read(upToCount: length) ?? Data()
+            guard body.count == length else { return nil }
+            let id = page.subdata(in: 14..<18)
+            if page[5] & 2 != 0, body.starts(with: signature) {
+                guard serial == nil else { return nil }
+                serial = id
+            }
+            guard id == serial else { continue }
+            guard !ended, (page[5] & 1 != 0) == (firstByte != nil),
+                  page[18..<22].reversed().reduce(UInt32(0), { ($0 << 8) | UInt32($1) }) == sequence else { return nil }
+            sequence &+= 1
+            var offset = 0
+            for size in lace {
+                if firstByte == nil, size > 0 { firstByte = body[offset] }
+                offset += Int(size)
+                guard size < 255 else { continue }
+                if codec == .theora {
+                    if packet >= 3 { pictures += 1 }
+                } else if packet > 0, let firstByte, firstByte & 0x10 != 0 {
+                    // The optional OVP80 comment starts with 0x4f and has no show_frame bit.
+                    pictures += 1
+                }
+                firstByte = nil
+                packet += 1
+            }
+            ended = page[5] & 4 != 0
+        }
+        return ended && firstByte == nil && pictures > 0 ? pictures : nil
     }
 }

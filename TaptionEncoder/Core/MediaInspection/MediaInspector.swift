@@ -714,9 +714,10 @@ struct SW_VLCMediaInspector: MediaInspecting {
 
     private func configureParseOptions(on media: Media, sourceURL: URL) {
         let fileExtension = sourceURL.pathExtension.lowercased()
-        // libvlc's own program stream demuxer reports no tracks and no length when parsing.
+        // Match the decoder. Native VLC parsing can omit program stream tracks, report
+        // only the last Ogg keyframe time, or return neither duration nor rate for Ogg VP8.
         if ["avi", "mov", "qt", "h261"].contains(fileExtension)
-            || TaptionVideoContainer.inferred(from: sourceURL) == .mpegProgramStream {
+            || [.mpegProgramStream, .ogg].contains(TaptionVideoContainer.inferred(from: sourceURL)) {
             media.addOption(":demux=avformat")
         }
         if fileExtension == "h261" {

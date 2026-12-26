@@ -93,16 +93,16 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 
 **Codec and media** (T1)
 
-- **A few pictures missing from some Ogg files.** Generated 10 s Theora files (FFmpeg `testsrc2`) with no
-  sound, or with 6 s of Vorbis, were saved with 289 of 300 frames on an iPhone 11 Pro, before and after the
-  Ogg demuxer change; the cut-short check let them through. Files with simpler pictures or full-length sound
-  kept all 300. On the simulator the silent one was refused as cut short, and so was VP8 in Ogg (about 7 of
-  10 s), with and without the change; VP8 in Ogg was not tried on a device. Cause not investigated. On 2026-12-10 the clock-free versus clocked comparison on the bundled 5 s Theora file
-  (`testDecodingWithoutTheClockGivesWhatTheClockedDecodeGives`, 30 fps, 150 pictures, simulator, iOS 27.0) lost
-  pictures in 2 of 9 runs under heavy load: once the clock-free decode had 149 of 150 (verify failed on it), once
-  the clocked decode had 147 of 150 (the clock-free one had 150). So the loss is not tied to one path. The test
-  asks for equal frame counts, while the app's own check allows 97% minus 2 pictures. Kept as is on purpose; the
-  point where the last pictures go missing (libvlc or the end of the run) is still unknown
+- **Ogg end-of-video regression (fixed for the reproduced inputs, 2026-12-26).** The earlier
+  iPhone 11 Pro result reproduced on iPhone 18 Pro Max. VLC parsed 9.633 s for a 10 s Theora
+  clip with no sound or 6 s of Vorbis. The decoder delivered 300 pictures but the writer stopped
+  at 289. Parsing now uses the same demuxer as decoding. A complete single Theora or VP8 stream
+  supplies an independent packet count and same-rate outputs are checked against it.
+  The isolated device test host converted 13 generated 320×240, 30 fps clips to HEVC MOV.
+  Decoding the nine-bit picture numbers and checking relative presentation times gave 0…299 in
+  order on every output, including silent, short/full audio and two other keyframe intervals for
+  Theora, Ogg VP8, WebM VP8/VP9, MKV AV1, MP4 H.264/HEVC, AVI HuffYUV and MPEG-2 PS.
+  Chained Ogg streams, variable rates and the original iPhone 11 Pro still need separate checks.
 - **Colour and rotation of VLC-only files.** When AVFoundation cannot read a file (an MKV, for example) and
   only VLC can, it is treated as SDR 8-bit with rotation 0 (`MediaInspector.swift`, `makeVideoTrackInfo`).
   SwiftVLC's track info has no colour or orientation, so the fix is in the FFmpeg decode bridge: add colour

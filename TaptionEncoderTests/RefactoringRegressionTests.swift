@@ -522,6 +522,41 @@ final class RefactoringRegressionTests: XCTestCase {
             .visualSample(at: outputURL, preferredDuration: 8)
     }
 
+    func testOggVideoLengthIncludesLastPageAndEmptyRepeatSlots() throws {
+        let source = try XCTUnwrap(
+            Bundle(for: Self.self).url(forResource: "Theora Vorbis last page", withExtension: "ogv")
+        )
+        // The 3 s fixture contains 28 coded pictures and two intentional repeats.
+        XCTAssertEqual(try SW_OggFrameAudit.sourceCount(source, codec: .theora), 30)
+        let asset = TaptionVideoAsset(
+            displayName: source.lastPathComponent, location: .init(kind: .file, url: source),
+            container: .ogg, duration: 2.9,
+            videoTrack: .init(codec: .theora, naturalSize: .init(width: 160, height: 120),
+                              displaySize: .init(width: 160, height: 120), nominalFrameRate: .init(numerator: 10))
+        )
+        let configuration = try SW_AV1HEVCTranscodeConfiguration.make(
+            asset: asset, outputURL: temporaryDirectory().appendingPathComponent("out.mov")
+        )
+        XCTAssertEqual(configuration.expectedFrameCount, 30)
+        XCTAssertEqual(configuration.duration.seconds, 3, accuracy: 0.001)
+    }
+
+    func testOggVP8CountsOnlyDisplayedPacketsAcrossPageBoundaries() throws {
+        func page(_ flags: UInt8, _ sequence: UInt8, _ sizes: [UInt8], _ body: [UInt8]) -> Data {
+            var bytes = Array("OggS".utf8) + [0, flags] + Array(repeating: UInt8(0), count: 12)
+            bytes += [sequence, 0, 0, 0, 0, 0, 0, 0, UInt8(sizes.count)]
+            return Data(bytes + sizes + body)
+        }
+        let file = try temporaryDirectory().appendingPathComponent("sample.ogg")
+        var data = page(2, 0, [6], Array("OVP80".utf8) + [1])
+        data += page(0, 1, [1, 255], [0, 0x10] + Array(repeating: 0, count: 254))
+        try data.write(to: file)
+        XCTAssertNil(try SW_OggFrameAudit.sourceCount(file, codec: .vp8))
+        data += page(5, 2, [1, 1], [0, 0x10])
+        try data.write(to: file)
+        XCTAssertEqual(try SW_OggFrameAudit.sourceCount(file, codec: .vp8), 2)
+    }
+
     /// libvlc's own Ogg reader never handed over the last audio page, about a second of sound, and the picture's
     /// length hid it from the output check. The fixture is 3 s of picture and sound with FFmpeg's default pages.
     func testOggImportKeepsTheLastAudioPage() async throws {
