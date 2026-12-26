@@ -17,6 +17,23 @@ import XCTest
 @testable import Taption_Encoder
 
 extension CodecRoutePlannerTests {
+    @MainActor
+    func testPhotoBrowserDropsSelectionsMissingAfterAccessChange() {
+        let remaining = PhotoLibraryVideo(id: "visible", fileName: "video.mov", duration: 1)
+        let checked: Set<String> = ["visible", "revoked"]
+        XCTAssertEqual(PhotoLibraryBrowserView.visibleSelection(checked, in: [remaining]), ["visible"])
+        XCTAssertTrue(PhotoLibraryBrowserView.visibleSelection(checked, in: []).isEmpty)
+    }
+
+    @MainActor
+    func testThumbnailCacheChargesRowPaddingAndPixelScale() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 13, height: 9), format: format).image { _ in }
+        let bitmap = try XCTUnwrap(image.cgImage)
+        XCTAssertEqual(QueueVideoThumbnailRenderer.cacheCost(for: image), bitmap.bytesPerRow * 18)
+    }
+
     func testEncoderServicePrefersDirectSoftwareAlgorithmOverPreparedCommandPlan() async throws {
         let route = TaptionCodecRoute(sourceCodec: .vp9, outputCodec: .hevc)
         let sourceURL = URL(fileURLWithPath: "/tmp/direct-software-source.webm")

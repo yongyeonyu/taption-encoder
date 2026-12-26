@@ -358,6 +358,9 @@ struct HomeView: View {
                 handleExternalVideoOpen(url: url, source: "scene")
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            QueueVideoThumbnailRenderer.clearThumbnailCache()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .purchasesDidChange)) { _ in
             Task { await viewModel.refreshStarsIfNeeded() }
         }

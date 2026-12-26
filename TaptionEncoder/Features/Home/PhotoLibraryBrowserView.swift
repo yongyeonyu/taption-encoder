@@ -11,7 +11,8 @@ private enum PhotoVideoCatalog {
     static func albums() -> [VideoAlbum] {
         var albums = [VideoAlbum(id: "library", title: String(localized: "Videos"))]
         guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else { return albums }
-        PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil).enumerateObjects { album, _, _ in
+        PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil).enumerateObjects { album, _, stop in
+            if Task.isCancelled { stop.pointee = true; return }
             albums.append(VideoAlbum(id: album.localIdentifier, title: album.localizedTitle ?? "Album"))
         }
         return albums
@@ -27,9 +28,13 @@ private enum PhotoVideoCatalog {
             result = PHAsset.fetchAssets(in: album, options: options)
         } else { return [] }
         var videos: [PhotoLibraryVideo] = []
-        result.enumerateObjects { asset, _, _ in
-            if let resource = PhotoLibraryVideoResource.currentResource(for: asset) {
-                videos.append(PhotoLibraryVideo(id: asset.localIdentifier, fileName: resource.originalFilename, duration: asset.duration))
+        result.enumerateObjects { asset, _, stop in
+            if Task.isCancelled { stop.pointee = true; return }
+            // Release temporary PhotoKit resources as we walk a large library.
+            autoreleasepool {
+                if let resource = PhotoLibraryVideoResource.currentResource(for: asset) {
+                    videos.append(PhotoLibraryVideo(id: asset.localIdentifier, fileName: resource.originalFilename, duration: asset.duration))
+                }
             }
         }
         return videos
@@ -45,15 +50,18 @@ struct PhotoLibraryBrowserView: View {
     @State private var albumID = "library"
     @State private var videos: [PhotoLibraryVideo] = []
     @State private var isLoading = true
-    @State private var loadOperationID = UUID()
+    @State private var refreshID = UUID()
     @State private var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     @State private var isSelecting = false
     @State private var checkedIDs: Set<String> = []
 
     private var albumName: String { albums.first { $0.id == albumID }?.title ?? String(localized: "Videos") }
 
-    /// Checked videos in album order, so the queue keeps the order the user sees.
-    private var checkedVideos: [PhotoLibraryVideo] { videos.filter { checkedIDs.contains($0.id) } }
+    /// Drop deleted or revoked assets before displaying the selection count.
+    static func visibleSelection(_ checked: Set<String>, in videos: [PhotoLibraryVideo]) -> Set<String> {
+        guard !checked.isEmpty else { return [] }
+        return Set(videos.lazy.map(\.id).filter { checked.contains($0) })
+    }
 
     private func tap(_ video: PhotoLibraryVideo) {
         if isSelecting {
@@ -63,8 +71,9 @@ struct PhotoLibraryBrowserView: View {
         }
     }
 
+    /// Filter once on confirmation to keep the queue in album order.
     private func addChecked() {
-        let chosen = checkedVideos
+        let chosen = videos.filter { checkedIDs.contains($0.id) }
         guard let first = chosen.first else { return }
         onSelect(PhotoLibrarySelection(albumName: albumName, videos: videos, selectedID: first.id,
                                        queuedIDs: chosen.map(\.id)))
@@ -114,11 +123,11 @@ struct PhotoLibraryBrowserView: View {
                     Button {
                         addChecked()
                     } label: {
-                        Text(checkedVideos.isEmpty ? String(localized: "Select videos") : (checkedVideos.count == 1 ? String(localized: "Add 1 video") : String(localized: "Add \(checkedVideos.count) videos")))
+                        Text(checkedIDs.isEmpty ? String(localized: "Select videos") : (checkedIDs.count == 1 ? String(localized: "Add 1 video") : String(localized: "Add \(checkedIDs.count) videos")))
                             .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 12)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(checkedVideos.isEmpty)
+                    .disabled(isLoading || checkedIDs.isEmpty)
                     .padding(.horizontal).padding(.vertical, 8)
                     .background(.bar)
                     .accessibilityIdentifier("album.addSelected")
@@ -144,30 +153,60 @@ struct PhotoLibraryBrowserView: View {
             }
         }
         .preferredColorScheme(.dark)
-        .task(id: albumID) {
-            checkedIDs.removeAll()
-            await reload(requestAccess: true)
+        .task(id: refreshID) {
+            await reload()
         }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await reload(requestAccess: false) } } }
+        .onChange(of: albumID) { _, _ in
+            checkedIDs.removeAll()
+            isLoading = true
+            refreshID = UUID()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { refreshID = UUID() }
+        }
     }
 
-    @MainActor private func reload(requestAccess: Bool) async {
-        let operationID = UUID()
-        loadOperationID = operationID
+    @MainActor private func reload() async {
+        let operation = refreshID
         isLoading = true
         let access: PHAuthorizationStatus
-        if requestAccess, PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined {
+        if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined {
             access = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         } else { access = PHPhotoLibrary.authorizationStatus(for: .readWrite) }
-        guard loadOperationID == operationID, !Task.isCancelled else { return }
+        guard operation == refreshID, !Task.isCancelled else { return }
         status = access
-        guard status == .authorized || status == .limited else { videos = []; albums = []; isLoading = false; return }
+        guard access == .authorized || access == .limited else {
+            videos = []
+            albums = []
+            checkedIDs.removeAll()
+            isLoading = false
+            return
+        }
         let id = albumID
-        let result = await Task.detached(priority: .userInitiated) { (PhotoVideoCatalog.albums(), PhotoVideoCatalog.videos(in: id)) }.value
-        guard !Task.isCancelled, albumID == id, loadOperationID == operationID,
-              PHPhotoLibrary.authorizationStatus(for: .readWrite) == access else { return }
-        albums = result.0
-        videos = result.1
+        let scan = Task.detached(priority: .userInitiated) {
+            let albums = PhotoVideoCatalog.albums()
+            let available = albums.contains { $0.id == id }
+            return (albums: albums, videos: available ? PhotoVideoCatalog.videos(in: id) : [], available: available)
+        }
+        let result = await withTaskCancellationHandler {
+            await scan.value
+        } onCancel: {
+            scan.cancel()
+        }
+        guard !Task.isCancelled, albumID == id, operation == refreshID else { return }
+        guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == access else {
+            refreshID = UUID()
+            return
+        }
+        albums = result.albums
+        // The album may have been deleted or access reduced to a limited selection.
+        guard result.available else {
+            videos = []
+            albumID = "library"
+            return
+        }
+        videos = result.videos
+        checkedIDs = Self.visibleSelection(checkedIDs, in: videos)
         isLoading = false
     }
 }

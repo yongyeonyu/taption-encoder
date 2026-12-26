@@ -1484,6 +1484,7 @@ private struct FolderPreviewThumbnailView: View {
 
     @MainActor
     private func loadThumbnail() async {
+        guard !Task.isCancelled else { return }
         thumbnailImage = nil
         didFail = false
 
@@ -1495,14 +1496,16 @@ private struct FolderPreviewThumbnailView: View {
 
         isLoading = true
         defer {
-            isLoading = false
+            if !Task.isCancelled { isLoading = false }
         }
 
         do {
-            thumbnailImage = try await QueueVideoThumbnailRenderer.thumbnailImage(
+            let image = try await QueueVideoThumbnailRenderer.thumbnailImage(
                 for: sourceURL,
                 pixelSize: CGSize(width: 320, height: 180)
             )
+            guard !Task.isCancelled else { return }
+            thumbnailImage = image
         } catch {
             if !Task.isCancelled {
                 didFail = true
@@ -1642,6 +1645,7 @@ private struct QueueFileThumbnailView: View {
 
     @MainActor
     private func loadThumbnail() async {
+        guard !Task.isCancelled else { return }
         thumbnailImage = nil
         didFail = false
 
@@ -1653,11 +1657,13 @@ private struct QueueFileThumbnailView: View {
 
         isLoading = true
         defer {
-            isLoading = false
+            if !Task.isCancelled { isLoading = false }
         }
 
         do {
-            thumbnailImage = try await QueueVideoThumbnailRenderer.thumbnailImage(for: sourceURL)
+            let image = try await QueueVideoThumbnailRenderer.thumbnailImage(for: sourceURL)
+            guard !Task.isCancelled else { return }
+            thumbnailImage = image
         } catch {
             if !Task.isCancelled {
                 didFail = true
@@ -1678,11 +1684,11 @@ enum QueueVideoThumbnailRenderer {
     static let defaultPixelSize = CGSize(width: 384, height: 216)
 
     /// Rows and the folder grid re-ask for the same frame every time they scroll back on screen.
-    /// Thumbnails are ~330 KB each, so the count limit keeps the worst case near 40 MB, and
-    /// `NSCache` drops entries itself under memory pressure.
+    /// Keep a byte budget as well as a count limit: sample images and row strides can vary.
     private static let thumbnailCache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 120
+        cache.totalCostLimit = 32 * 1024 * 1024
         return cache
     }()
 
@@ -1700,6 +1706,13 @@ enum QueueVideoThumbnailRenderer {
 
     @MainActor
     private static var inFlightThumbnails: [String: Task<UIImage, Error>] = [:]
+
+    static func cacheCost(for image: UIImage) -> Int {
+        if let bitmap = image.cgImage {
+            return bitmap.bytesPerRow * bitmap.height
+        }
+        return Int(image.size.width * image.scale) * Int(image.size.height * image.scale) * 4
+    }
 
     static func clearThumbnailCache() {
         thumbnailCache.removeAllObjects()
@@ -1723,7 +1736,7 @@ enum QueueVideoThumbnailRenderer {
         let task = Task { @MainActor () throws -> UIImage in
             let started = ContinuousClock.now
             let image = try await renderThumbnailImage(for: sourceURL, pixelSize: pixelSize, timeout: timeout)
-            thumbnailCache.setObject(image, forKey: cacheKey)
+            thumbnailCache.setObject(image, forKey: cacheKey, cost: cacheCost(for: image))
             let elapsed = ContinuousClock.now - started
             AppLogger.info(
                 "Queue thumbnail rendered",
