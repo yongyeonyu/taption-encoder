@@ -578,28 +578,6 @@ enum SW_RoQVideoHEVCTranscoder: TaptionStaticCodecTranscodingAlgorithm {
     }
 }
 
-enum SW_VC1HEVCTranscoder: TaptionStaticCodecTranscodingAlgorithm {
-    static let descriptor = TaptionCodecAlgorithmDescriptor(
-        sourceCodec: .vc1,
-        outputCodec: .hevc,
-        mode: .software,
-        backend: .softwareVLCDecoder,
-        displayName: "VC-1 to H.265 Software"
-    )
-
-    static func transcode(
-        request: TaptionCodecTranscodeRequest,
-        progress: @escaping (TaptionEncodingProgress) -> Void
-    ) async throws -> TaptionCodecTranscodeOutput {
-        try SW_AV1HEVCTranscoder.validate(request: request, sourceCodec: .vc1)
-        return try await SW_AV1HEVCTranscoder.transcodeToHEVC(
-            request: request,
-            sourceCodecLabel: "VC-1",
-            progress: progress
-        )
-    }
-}
-
 enum SW_WMVHEVCTranscoder: TaptionStaticCodecTranscodingAlgorithm {
     static let descriptor = TaptionCodecAlgorithmDescriptor(
         sourceCodec: .wmv,
@@ -1167,28 +1145,6 @@ enum SW_R210HEVCTranscoder: TaptionStaticCodecTranscodingAlgorithm {
         return try await SW_AV1HEVCTranscoder.transcodeToHEVC(
             request: request,
             sourceCodecLabel: "R210",
-            progress: progress
-        )
-    }
-}
-
-enum SW_Y41PHEVCTranscoder: TaptionStaticCodecTranscodingAlgorithm {
-    static let descriptor = TaptionCodecAlgorithmDescriptor(
-        sourceCodec: .y41p,
-        outputCodec: .hevc,
-        mode: .software,
-        backend: .softwareVLCDecoder,
-        displayName: "Y41P to H.265 Software"
-    )
-
-    static func transcode(
-        request: TaptionCodecTranscodeRequest,
-        progress: @escaping (TaptionEncodingProgress) -> Void
-    ) async throws -> TaptionCodecTranscodeOutput {
-        try SW_AV1HEVCTranscoder.validate(request: request, sourceCodec: .y41p)
-        return try await SW_AV1HEVCTranscoder.transcodeToHEVC(
-            request: request,
-            sourceCodecLabel: "Y41P",
             progress: progress
         )
     }

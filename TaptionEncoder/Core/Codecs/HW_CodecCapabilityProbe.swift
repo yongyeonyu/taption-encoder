@@ -27,10 +27,6 @@ struct TaptionCodecHardwareCapability: Codable, Equatable, Identifiable {
         TaptionLaunchSupportCatalog.inputAvailability(for: videoCodec)
     }
 
-    var isInputPlannedByRoadmap: Bool {
-        TaptionLaunchSupportCatalog.isPlannedInputVideoCodec(videoCodec)
-    }
-
     var isInputSupportedByCurrentBuildOnInstalledDevice: Bool {
         switch currentBuildInputAvailability {
         case .availableNow:

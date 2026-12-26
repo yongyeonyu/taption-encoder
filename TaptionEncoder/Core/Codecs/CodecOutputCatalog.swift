@@ -143,10 +143,6 @@ struct TaptionLaunchInputSupportDiagnosis: Codable, Equatable {
     var isSupportedNow: Bool {
         state == .supported
     }
-
-    var isPlannedOnly: Bool {
-        state == .plannedCodec
-    }
 }
 
 struct TaptionLaunchInputReadinessReport: Codable, Equatable {
@@ -156,24 +152,6 @@ struct TaptionLaunchInputReadinessReport: Codable, Equatable {
     var inputContainers: [TaptionVideoContainer]
     var outputVideoCodec: TaptionVideoCodec
     var outputContainers: [TaptionVideoContainer]
-
-    var executableNowVideoCodecCount: Int {
-        executableNowVideoCodecs.count
-    }
-
-    var hardwareGatedVideoCodecCount: Int {
-        hardwareGatedVideoCodecs.count
-    }
-
-    var plannedVideoCodecCount: Int {
-        plannedVideoCodecs.count
-    }
-
-    var roadmapVideoCodecCount: Int {
-        executableNowVideoCodecCount
-            + hardwareGatedVideoCodecCount
-            + plannedVideoCodecCount
-    }
 }
 
 enum TaptionLaunchInputRuntimeAvailability: String, Codable, Equatable {
@@ -200,15 +178,6 @@ enum TaptionLaunchInputRuntimeAvailability: String, Codable, Equatable {
             return "No"
         }
     }
-
-    var isExecutableNow: Bool {
-        switch self {
-        case .nowHardware, .nowSoftware, .nowMixed:
-            return true
-        case .needsHardware, .planned, .unsupported:
-            return false
-        }
-    }
 }
 
 struct TaptionLaunchInputRuntimeReadinessReport: Codable, Equatable {
@@ -218,12 +187,6 @@ struct TaptionLaunchInputRuntimeReadinessReport: Codable, Equatable {
     var needsHardwareVideoCodecs: [TaptionVideoCodec]
     var plannedVideoCodecs: [TaptionVideoCodec]
     var unsupportedVideoCodecs: [TaptionVideoCodec]
-
-    var executableNowVideoCodecCount: Int {
-        nowHardwareVideoCodecs.count
-            + nowSoftwareVideoCodecs.count
-            + nowMixedVideoCodecs.count
-    }
 }
 
 enum TaptionLaunchSupportCatalog {
