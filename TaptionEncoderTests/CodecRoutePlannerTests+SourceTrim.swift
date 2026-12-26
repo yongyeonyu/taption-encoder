@@ -241,8 +241,7 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(result.temporaryOutputURL, outputURL)
         XCTAssertEqual(result.finalOutputURL, untrimmedFinalURL, "The trimmed output keeps the source's name")
         XCTAssertEqual(result.finalOutputURL?.lastPathComponent.hasPrefix("holiday"), true)
-        let intermediateURL = TaptionSourceTrim.intermediateURL(planID: job.plan.id, temporaryOutputURL: outputURL)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: intermediateURL.path), "The cut-out copy is removed")
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: directory.path).contains { $0.hasPrefix("trim-") })
         XCTAssertTrue(FileManager.default.fileExists(atPath: sourceURL.path), "The source is left alone")
 
         let output = AVURLAsset(url: result.temporaryOutputURL)
@@ -286,15 +285,27 @@ extension CodecRoutePlannerTests {
             storageRequirement: TaptionStorageRequirement(estimatedOutputBytes: 0, requiredWorkingBytes: 0)
         )
 
+        // A previous attempt's file must survive even if this export fails partway.
+        let previous = directory.appendingPathComponent("trim-\(plan.id.uuidString).mov")
+        try Data("previous".utf8).write(to: previous)
+        var aliased = job
+        aliased.plan.temporaryOutputURL = sourceURL
+        do {
+            _ = try await core.encodePreparedJob(aliased, progress: { _ in })
+            XCTFail("The original must be protected before trimming")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("separate local file"))
+        }
         do {
             _ = try await core.encodePreparedJob(job, progress: { _ in })
             XCTFail("A failed trim must fail the encode")
         } catch {
             XCTAssertEqual(error.localizedDescription, FailingSourceTrimExporter.message)
         }
-        let intermediateURL = TaptionSourceTrim.intermediateURL(planID: plan.id, temporaryOutputURL: outputURL)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: intermediateURL.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: sourceURL.path))
+        XCTAssertEqual(try Data(contentsOf: previous), Data("previous".utf8))
+        XCTAssertEqual(try Data(contentsOf: sourceURL), Data("source".utf8))
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: directory.path)),
+                       Set([previous.lastPathComponent, sourceURL.lastPathComponent]))
         XCTAssertEqual(encoder.encodedSourceURLs, [])
     }
 
@@ -327,6 +338,34 @@ extension CodecRoutePlannerTests {
 
     /// "Each cut separately": the source's card is replaced, in place, by one card per kept cut, each a real file
     /// holding just that cut; deleting a cut card removes its copy.
+    @MainActor
+    func testLateCutCompletionCannotClearRetry() async throws {
+        let previousStore = LifetimeUnlock.store
+        LifetimeUnlock.store = ProUnlockedStoreForCutTests()
+        defer { LifetimeUnlock.store = previousStore }
+        let exporter = SuspendedCutExporter()
+        var environment = makeHomeViewModelTestEnvironment(pendingSaveStore: FakePendingSaveStore())
+        environment.trimExporter = exporter
+        let model = HomeViewModel(environment: environment)
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("trip.mov")
+        let target = TrimEditorTarget(id: source.absoluteString, sourceURL: source, displayName: "trip.mov", initialCuts: nil)
+        var cuts = TaptionCutList(duration: 4)
+        XCTAssertTrue(cuts.split(at: 2))
+        model.finishTrimEditor(target, cuts: cuts, mode: .separate)
+        let old = try XCTUnwrap(model.cutPreparationTask)
+        try await waitForCondition(timeout: 2) { exporter.waiting }
+        model.cancelCutPreparation()
+        model.finishTrimEditor(target, cuts: cuts, mode: .separate)
+        let retry = try XCTUnwrap(model.cutPreparationTask)
+        let directory = try XCTUnwrap(model.cutPreparationDirectory)
+        exporter.finish()
+        await old.value
+        XCTAssertEqual(model.cutPreparationDirectory, directory)
+        XCTAssertNotNil(model.cutPreparation)
+        model.cancelCutPreparation()
+        await retry.value
+    }
+
     @MainActor
     func testEachCutSeparatelyReplacesTheCardWithOneCardPerCut() async throws {
         let previousStore = LifetimeUnlock.store
@@ -472,6 +511,28 @@ extension CodecRoutePlannerTests {
 private struct ProUnlockedStoreForCutTests: LifetimeUnlockStoring {
     var isUnlocked: Bool { true }
     func setUnlocked(_ unlocked: Bool) {}
+}
+
+@MainActor
+private final class SuspendedCutExporter: TaptionSourceTrimExporting {
+    private var count = 0
+    private var continuation: CheckedContinuation<Void, Never>?
+    var waiting: Bool { continuation != nil }
+
+    func exportTrimmedSource(from sourceURL: URL, ranges: [TaptionTimeRange], to outputURL: URL,
+                             progress: @escaping @Sendable (Double) -> Void) async throws {
+        count += 1
+        if count == 2 {
+            await withCheckedContinuation { continuation = $0 }
+        } else if count > 2 {
+            try await Task.sleep(for: .seconds(10))
+        }
+    }
+
+    func finish() {
+        continuation?.resume()
+        continuation = nil
+    }
 }
 
 private struct FailingSourceTrimExporter: TaptionSourceTrimExporting {

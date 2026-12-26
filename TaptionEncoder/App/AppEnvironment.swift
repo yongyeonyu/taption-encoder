@@ -20,6 +20,7 @@ struct AppEnvironment {
     var liveActivityCoordinator: EncodingLiveActivityCoordinating
     var resourceMonitor: EncodingResourceMonitoring
     var projectDocumentStore: ProjectDocumentStoring
+    var trimExporter: TaptionSourceTrimExporting = AVFoundationSourceTrimExporter()
     /// Nil in tests and previews: the store then shows itself as unavailable.
     var purchaseService: PurchaseServing?
 
@@ -129,7 +130,8 @@ struct AppEnvironment {
             pendingSaveStore: pendingSaveStore,
             saveGateAuthorizer: adGate,
             backgroundCoordinator: backgroundCoordinator,
-            projectStore: projectDocumentStore
+            projectStore: projectDocumentStore,
+            trimExporter: trimExporter
         )
     }
 }

@@ -25,6 +25,12 @@ enum MediaFileIdentity {
               !refersToSameFile(source, temporary) else {
             throw TaptionVideoCoreError.exportFailed("The encoded output must be a separate local file from the source.")
         }
+        // A retry may remove a stale output. Never let that removal recurse into a directory.
+        var isDirectory: ObjCBool = false
+        if temporary.hasDirectoryPath ||
+            (FileManager.default.fileExists(atPath: temporary.path, isDirectory: &isDirectory) && isDirectory.boolValue) {
+            throw TaptionVideoCoreError.exportFailed("The output path must not be a directory.")
+        }
     }
 
     static func uniqueURLs(_ urls: [URL]) -> [URL] {

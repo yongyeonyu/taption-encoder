@@ -255,7 +255,13 @@ struct TaptionVideoCore {
         guard let temporaryOutputURL = plan.temporaryOutputURL else {
             throw TaptionVideoCoreError.missingTemporaryOutputURL
         }
-        let trimmedURL = TaptionSourceTrim.intermediateURL(planID: plan.id, temporaryOutputURL: temporaryOutputURL)
+        // After replanning the encoder sees only the cut copy, so protect the original here.
+        try MediaFileIdentity.validateEncodingOutput(source: sourceURL, temporary: temporaryOutputURL)
+        let trimmedURL = TaptionSourceTrim.intermediateURL(attemptID: UUID(), temporaryOutputURL: temporaryOutputURL)
+        try MediaFileIdentity.validateEncodingOutput(source: sourceURL, temporary: trimmedURL)
+        guard !FileManager.default.fileExists(atPath: trimmedURL.path) else {
+            throw CocoaError(.fileWriteFileExists)
+        }
         intermediateCreated(trimmedURL)
         try await services.trimExporter.exportTrimmedSource(
             from: sourceURL,

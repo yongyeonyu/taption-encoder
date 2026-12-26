@@ -62,18 +62,24 @@ extension HomeViewModel {
                     try Task.checkCancellation()
                     let url = directory.appendingPathComponent("\(baseName) \(index + 1).mov")
                     try await exporter.exportTrimmedSource(from: target.sourceURL, ranges: [range], to: url, progress: { _ in })
+                    // A completed export can resume on the main actor after Cancel or a retry.
+                    try Task.checkCancellation()
+                    guard self?.cutPreparationDirectory == directory else { throw CancellationError() }
                     urls.append(url)
                     self?.cutPreparation = CutPreparationProgress(done: index + 1, total: ranges.count)
                 }
             } catch is CancellationError {
-                // cancelCutPreparation() already cleared the progress; only the copies are left to remove.
                 try? FileManager.default.removeItem(at: directory)
+                if let self, self.cutPreparationDirectory == directory {
+                    self.clearCutPreparation()
+                }
                 return
             } catch {
                 try? FileManager.default.removeItem(at: directory)
-                guard !Task.isCancelled, let self else { return }
+                guard let self, self.cutPreparationDirectory == directory else { return }
+                self.clearCutPreparation()
+                guard !Task.isCancelled else { return }
                 AppLogger.error("Cut cards failed", category: .ui, metadata: ["error": error.localizedDescription])
-                self.cutPreparation = nil
                 self.batteryEncodingAlert = BatteryEncodingAlert(
                     title: String(localized: "Couldn't cut the video"),
                     message: String(localized: "The cuts could not be made, so the video was left as it was. \(error.localizedDescription)")
@@ -88,19 +94,19 @@ extension HomeViewModel {
     func cancelCutPreparation() {
         guard cutPreparation != nil else { return }
         cutPreparationTask?.cancel()
-        cutPreparationTask = nil
-        if let directory = cutPreparationDirectory {
-            try? FileManager.default.removeItem(at: directory)
-        }
-        cutPreparationDirectory = nil
-        cutPreparation = nil
+        // The task removes its own directory once the exporter stops writing.
+        clearCutPreparation()
         AppLogger.info("Cut cards cancelled", category: .ui)
     }
 
-    private func applyCutCards(replacing sourceURL: URL, with cutURLs: [URL], directory: URL) {
+    private func clearCutPreparation() {
         cutPreparationTask = nil
         cutPreparationDirectory = nil
         cutPreparation = nil
+    }
+
+    private func applyCutCards(replacing sourceURL: URL, with cutURLs: [URL], directory: URL) {
+        clearCutPreparation()
         // The queue may have changed while the copies were cut.
         guard !state.isBusy, cutCardSourceStillQueued(sourceURL) else {
             try? FileManager.default.removeItem(at: directory)

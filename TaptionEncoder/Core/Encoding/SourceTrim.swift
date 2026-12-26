@@ -35,10 +35,10 @@ enum TaptionSourceTrim {
         return TaptionTimeRange(start: clamped.start, duration: clamped.end - clamped.start)
     }
 
-    /// Where the trimmed copy of a plan's source goes: beside the temporary output, named after the plan.
-    static func intermediateURL(planID: UUID, temporaryOutputURL: URL) -> URL {
+    /// Each attempt owns its copy, even when a cancelled plan is immediately retried.
+    static func intermediateURL(attemptID: UUID, temporaryOutputURL: URL) -> URL {
         temporaryOutputURL.deletingLastPathComponent()
-            .appendingPathComponent("trim-\(planID.uuidString).mov")
+            .appendingPathComponent("trim-\(attemptID.uuidString).mov")
     }
 }
 
