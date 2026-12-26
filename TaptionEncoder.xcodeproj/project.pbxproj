@@ -1704,7 +1704,7 @@
 			repositoryURL = "https://github.com/yongyeonyu/bokki-byoa-swift.git";
 			requirement = {
 				kind = exactVersion;
-				version = "1.0.0-rc.6";
+				version = "1.0.0";
 			};
 		};
 		5A2B3C4D5E6F701000000101 /* XCRemoteSwiftPackageReference "SwiftVLC" */ = {

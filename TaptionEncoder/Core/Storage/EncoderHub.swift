@@ -26,9 +26,9 @@ final class EncoderHub: ObservableObject {
     }
     func restore(_ login: Login?) async throws {
         guard let login, hub == nil else { return }
-        let saved = try await Task.detached {
-            try HubKeychain.load(login.connection, account: login.account)
-        }.value
+        let saved = try await HubKeychain.loadValidated(login.connection, account: login.account)
+        try Task.checkCancellation()
+        guard hub == nil else { return }
         if let saved { hub = saved; return }
         let client = try await BYOAHub.connect(to:login.connection, ticket:login.ticket())
         try await Task.detached { try HubKeychain.save(client, account:login.account) }.value
@@ -36,11 +36,13 @@ final class EncoderHub: ObservableObject {
     }
 
     #if os(iOS)
-    func restoreTrustedDevice(_ connection: AgentConnection) {
+    func restoreTrustedDevice(_ connection: AgentConnection) async {
         guard hub == nil, !busy else { return }
         do {
             guard let account = try EncoderDeviceIdentity.existingAccount(for: connection) else { return }
-            hub = try HubKeychain.load(connection, account: account)
+            let restored = try await HubKeychain.loadValidated(connection, account: account)
+            guard !Task.isCancelled, hub == nil, !busy else { return }
+            hub = restored
         } catch { failed = true }
     }
 
@@ -49,11 +51,13 @@ final class EncoderHub: ObservableObject {
         busy = true
         defer { busy = false }
         let account = try EncoderDeviceIdentity.account(for: connection)
-        if let saved = try HubKeychain.load(connection, account: account) {
+        if let saved = try await HubKeychain.loadValidated(connection, account: account) {
             guard approved() else { throw CancellationError() }
             hub = saved
             return
         }
+        try Task.checkCancellation()
+        guard approved() else { throw CancellationError() }
         let key = try await EncoderDeviceIdentity.key(for: connection)
         guard approved() else { throw CancellationError() }
         let ticket = try await BYOAHub.deviceTicket(to: connection, product: "encoder", keyID: key) {
@@ -238,7 +242,7 @@ struct EncoderHubPanel: View {
         .disabled(client.busy)
         .task {
             #if os(iOS)
-            if let connection = trustedConnection { client.restoreTrustedDevice(connection) }
+            if let connection = trustedConnection { await client.restoreTrustedDevice(connection) }
             #else
             try? await client.restore(nil)
             #endif
