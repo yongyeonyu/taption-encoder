@@ -35,6 +35,7 @@ final class RefactoringRegressionTests: XCTestCase {
     func testOutputSafetyRejectsSymlinkAndHardLinkAliases() throws {
         let root = try temporaryDirectory(), source = root.appendingPathComponent("source.mp4")
         try Data("source".utf8).write(to: source)
+        XCTAssertThrowsError(try MediaFileIdentity.validateEncodingOutput(source: source, temporary: root))
         let symlink = root.appendingPathComponent("symbolic.mp4"), hardlink = root.appendingPathComponent("hard.mp4")
         try FileManager.default.createSymbolicLink(at: symlink, withDestinationURL: source)
         try FileManager.default.linkItem(at: source, to: hardlink)
@@ -615,6 +616,16 @@ final class RefactoringRegressionTests: XCTestCase {
         XCTAssertNil(gate.advance(to: .nan))
         XCTAssertEqual(gate.advance(to: 0.3), 0.3)
     }
+
+    func testNonfiniteProgressDoesNotBreakBackgroundOrCardUpdates() {
+        let progress = TaptionEncodingProgress(stage: .encoding, fractionCompleted: .nan)
+        XCTAssertEqual(progress.fractionCompleted, 0)
+        let background = TaptionBackgroundEncodingSnapshot(title: "", subtitle: "", fractionCompleted: .nan)
+        XCTAssertEqual(background.fractionCompleted, 0)
+        let card = EncodingProgressSnapshot(stage: .encoding, fractionCompleted: .nan,
+            elapsedTime: 1, estimatedRemainingTime: nil, backendLabel: "")
+        XCTAssertEqual(card.percentText, "0%")
+    }
 }
 
 private actor RejectingPendingSaveStore: TaptionPendingSavePersisting {
@@ -637,6 +648,15 @@ final class LifecycleWorstCaseTests: XCTestCase {
             currentIndex: index, totalCount: 3, fractionCompleted: fraction,
             elapsedSeconds: 0, remainingSeconds: nil, codecPathText: "HW", outputText: "HEVC"
         )
+    }
+
+    func testLiveActivityHandlesUnknownProgressAndOutOfRangeTimes() {
+        var snapshot = activitySnapshot(fraction: .nan)
+        snapshot.elapsedSeconds = .infinity
+        snapshot.remainingSeconds = .greatestFiniteMagnitude
+        XCTAssertEqual(snapshot.contentState.percentText, "0%")
+        XCTAssertEqual(snapshot.contentState.elapsedText, "--:--")
+        XCTAssertEqual(snapshot.contentState.remainingText, "--:--")
     }
 
     func testLiveActivityThrottleSendsAtMostOncePerSecondAndOnlyOnOnePercentSteps() {

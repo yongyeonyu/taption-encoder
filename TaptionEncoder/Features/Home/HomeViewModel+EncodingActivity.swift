@@ -232,7 +232,7 @@ extension HomeViewModel {
             return
         }
         snapshot.statusText = statusText
-        snapshot.fractionCompleted = min(max(fractionCompleted, 0), 1)
+        snapshot.fractionCompleted = fractionCompleted.isFinite ? min(max(fractionCompleted, 0), 1) : 0
         if snapshot.fractionCompleted >= 1 {
             snapshot.currentIndex = snapshot.totalCount
             snapshot.remainingSeconds = 0

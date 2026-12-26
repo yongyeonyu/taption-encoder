@@ -134,6 +134,7 @@ extension HomeViewModel {
     }
 
     func updateOutputTargetSizeMB(_ value: Double) {
+        guard value.isFinite else { return }
         guard canChangeOutputSizeSelection, canUseManualOutputSize else {
             return
         }

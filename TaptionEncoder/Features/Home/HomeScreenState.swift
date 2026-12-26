@@ -324,7 +324,7 @@ struct TaptionOutputSelection: Identifiable, Equatable {
     }
 
     var id: String {
-        let sizeValue = targetSizeMB.map { String(Int($0.rounded())) } ?? "auto"
+        let sizeValue = targetSizeMB.flatMap { Int(exactly: $0.rounded()) }.map { String($0) } ?? "auto"
         return "\(videoCodec.rawValue)-\(audioCodec.rawValue)-\(container.rawValue)-\(resolutionPreset.rawValue)-\(sizePreset.rawValue)-\(sizeValue)-\(optimizationProfile.rawValue)-\(scaleMode.rawValue)"
     }
 
@@ -546,12 +546,12 @@ struct TaptionOutputSelection: Identifiable, Equatable {
         switch sizePreset {
         case .manual:
             let targetSizeMB = normalizedTargetSizeMB(for: asset)
-            let totalBitBudget = Int((targetSizeMB * 8_000_000).rounded())
+            let totalBitBudget = (targetSizeMB * 8_000_000).rounded()
             let audioBitrate = estimatedAudioBitrate(for: asset)
-            let targetBitrate = Int((Double(totalBitBudget) / duration).rounded()) - audioBitrate
+            let targetBitrate = (totalBitBudget / duration).rounded() - Double(audioBitrate)
             // The user asked for this size, so the optimization profile must not scale it: its
             // multiplier turned a 50 MB request into about 67 MB on Max Performance.
-            return min(max(targetBitrate, 300_000), 120_000_000)
+            return Self.boundedBitrate(targetBitrate)
         case .auto, .low, .medium, .high:
             return adjustedBitrate(estimatedVideoBitrate(for: asset, preset: sizePreset))
         }
@@ -563,7 +563,7 @@ struct TaptionOutputSelection: Identifiable, Equatable {
         }
 
         let range = targetSizeRangeMB(for: asset)
-        let selectedValue = targetSizeMB ?? range.upperBound
+        guard let selectedValue = targetSizeMB, selectedValue.isFinite else { return range.upperBound }
         return min(max(selectedValue, range.lowerBound), range.upperBound)
     }
 
@@ -585,7 +585,12 @@ struct TaptionOutputSelection: Identifiable, Equatable {
 
         let videoBitrate = Double(estimatedVideoBitrate(for: asset, preset: effectivePreset) ?? 4_000_000)
         let audioBitrate = Double(estimatedAudioBitrate(for: asset))
-        return max(1, ((videoBitrate + audioBitrate) * duration) / 8_000_000)
+        let size = ((videoBitrate + audioBitrate) * duration) / 8_000_000
+        // Leave room for the slider's 1.8× upper bound and whole-MB labels.
+        guard Int(exactly: ceil(size.rounded() * 1.8)) != nil else {
+            return fallbackTargetSizeMB(for: asset, preset: effectivePreset)
+        }
+        return max(1, size)
     }
 
     func targetSizeRangeMB(for asset: TaptionVideoAsset?) -> ClosedRange<Double> {
@@ -606,10 +611,10 @@ struct TaptionOutputSelection: Identifiable, Equatable {
         }
 
         let targetSize = resolvedResizeTarget(for: track) ?? track.displaySize
-        let pixels = max(1, targetSize.width * targetSize.height)
+        let pixels = max(1, Double(targetSize.width) * Double(targetSize.height))
         let fps = min(max(resolvedFrameRate(for: track)?.value ?? track.nominalFrameRate?.value ?? 30, 1), 120)
-        let estimated = Double(pixels) * fps * bitsPerPixel
-        return min(max(Int(estimated.rounded()), 300_000), 120_000_000)
+        let estimated = pixels * fps * bitsPerPixel
+        return Self.boundedBitrate(estimated)
     }
 
     private func adjustedBitrate(_ bitrate: Int?) -> Int? {
@@ -617,13 +622,20 @@ struct TaptionOutputSelection: Identifiable, Equatable {
             return nil
         }
         let adjusted = Double(bitrate) * optimizationProfile.bitrateMultiplier
-        return min(max(Int(adjusted.rounded()), 300_000), 120_000_000)
+        return Self.boundedBitrate(adjusted)
+    }
+
+    private static func boundedBitrate(_ value: Double) -> Int {
+        Int(min(max(300_000, value.rounded()), 120_000_000))
     }
 
     private func estimatedAudioBitrate(for asset: TaptionVideoAsset) -> Int {
         let bitrate = asset.audioTracks
             .compactMap(\.estimatedBitrate)
-            .reduce(0, +)
+            .reduce(0) { total, rate in
+                guard rate > 0 else { return total }
+                return rate > Int.max - total ? Int.max : total + rate
+            }
         if bitrate > 0 {
             return bitrate
         }
@@ -915,7 +927,7 @@ struct EncodingProgressSnapshot: Equatable {
         resourceUsage: EncodingResourceUsageSnapshot? = nil
     ) {
         self.stage = stage
-        self.fractionCompleted = min(max(fractionCompleted, 0), 1)
+        self.fractionCompleted = fractionCompleted.isFinite ? min(max(fractionCompleted, 0), 1) : 0
         self.elapsedTime = max(0, elapsedTime)
         self.estimatedRemainingTime = estimatedRemainingTime
         self.backendLabel = backendLabel

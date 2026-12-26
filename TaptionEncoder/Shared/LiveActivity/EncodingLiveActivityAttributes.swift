@@ -76,7 +76,7 @@ struct TaptionEncodingActivitySnapshot: Codable, Hashable {
         self.mode = mode
         self.currentIndex = max(currentIndex, 1)
         self.totalCount = max(totalCount, 1)
-        self.fractionCompleted = min(max(fractionCompleted, 0), 1)
+        self.fractionCompleted = fractionCompleted.isFinite ? min(max(fractionCompleted, 0), 1) : 0
         self.elapsedSeconds = max(elapsedSeconds, 0)
         self.remainingSeconds = remainingSeconds
         self.codecPathText = codecPathText
@@ -107,12 +107,13 @@ struct TaptionEncodingActivitySnapshot: Codable, Hashable {
     }
 
     static func timeText(_ seconds: TimeInterval) -> String {
-        let totalSeconds = max(0, Int(seconds.rounded()))
+        guard let rounded = Int(exactly: seconds.rounded()) else { return "--:--" }
+        let totalSeconds = max(0, rounded)
         let hours = totalSeconds / 3600
         let minutes = (totalSeconds / 60) % 60
         let seconds = totalSeconds % 60
         if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, minutes, seconds)
+            return String(format: "%lld:%02d:%02d", Int64(hours), minutes, seconds)
         }
         return String(format: "%02d:%02d", minutes, seconds)
     }

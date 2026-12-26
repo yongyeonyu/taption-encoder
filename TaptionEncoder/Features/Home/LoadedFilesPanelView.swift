@@ -772,10 +772,11 @@ private struct EncodingFileCardView: View {
     }
 
     private func formatTime(_ seconds: TimeInterval) -> String {
-        let wholeSeconds = max(0, Int(seconds.rounded()))
+        guard let rounded = Int(exactly: seconds.rounded()) else { return "--:--" }
+        let wholeSeconds = max(0, rounded)
         let minutes = wholeSeconds / 60
         let seconds = wholeSeconds % 60
-        return String(format: "%02d:%02d", minutes, seconds)
+        return String(format: "%02lld:%02d", Int64(minutes), seconds)
     }
 
     private func formatRemainingTime(_ seconds: TimeInterval?) -> String {

@@ -42,7 +42,7 @@ struct TaptionBackgroundEncodingSnapshot: Codable, Equatable {
     ) {
         self.title = title
         self.subtitle = subtitle
-        self.fractionCompleted = min(max(fractionCompleted, 0), 1)
+        self.fractionCompleted = fractionCompleted.isFinite ? min(max(fractionCompleted, 0), 1) : 0
     }
 }
 

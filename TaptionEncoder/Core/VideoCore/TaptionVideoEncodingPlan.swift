@@ -1138,7 +1138,7 @@ struct TaptionEncodingProgress: Codable, Equatable {
         totalFrames: Int64? = nil
     ) {
         self.stage = stage
-        self.fractionCompleted = min(max(fractionCompleted, 0), 1)
+        self.fractionCompleted = fractionCompleted.isFinite ? min(max(fractionCompleted, 0), 1) : 0
         self.elapsedTime = max(0, elapsedTime)
         self.estimatedRemainingTime = estimatedRemainingTime
         self.currentFrame = currentFrame

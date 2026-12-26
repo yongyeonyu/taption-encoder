@@ -16,6 +16,16 @@ import XCTest
 @testable import Taption_Encoder
 
 extension CodecRoutePlannerTests {
+    func testManualSizeClampsExtremeDurationsBeforeIntegerConversion() {
+        var asset = makeAsset(sourceCodec: .h264)
+        let selection = TaptionOutputSelection(sizePreset: .manual, targetSizeMB: 1)
+        asset.duration = 1e-15
+        XCTAssertEqual(selection.outputPolicy(for: asset).advancedOptions.targetBitrate, 120_000_000)
+        asset.duration = 1e100
+        XCTAssertTrue(selection.targetSizeRangeMB(for: asset).upperBound.isFinite)
+        XCTAssertEqual(selection.outputPolicy(for: asset).advancedOptions.targetBitrate, 300_000)
+    }
+
     func testPerformanceOutputPolicyRaisesBitrateAndCarriesProfile() {
         let asset = makeAsset(
             sourceCodec: .h264,
