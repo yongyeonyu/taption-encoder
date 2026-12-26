@@ -126,19 +126,23 @@ enum ProductAnalytics {
     }
 
     static func featureUsed(_ feature: String, _ action: String, result: String = "ok", attributes: [String: Any] = [:]) {
-        var properties = attributes
-        properties["feature"] = feature
-        properties["action"] = action
-        properties["result"] = result
-        event(.featureUsed, attributes: properties)
+        event(.featureUsed, attributes: attributes.merging([
+            "feature": feature,
+            "action": action,
+            "result": result
+        ]) { _, new in new })
     }
 
     static func perf(_ operation: String, durationSeconds: TimeInterval, result: String = "ok", attributes: [String: Any] = [:]) {
-        var properties = attributes
-        properties["operation"] = operation
-        properties["duration_ms"] = Int((max(0, durationSeconds) * 1000).rounded())
-        properties["result"] = result
-        event(.perf, attributes: properties)
+        event(.perf, attributes: attributes.merging([
+            "operation": operation,
+            "duration_ms": milliseconds(durationSeconds),
+            "result": result
+        ]) { _, new in new })
+    }
+
+    private static func milliseconds(_ seconds: TimeInterval) -> Int {
+        Int((max(0, seconds) * 1000).rounded())
     }
 
     nonisolated(unsafe) private static var launchStartedAt: Date?
@@ -164,7 +168,7 @@ enum ProductAnalytics {
         let isFirstOpen = !defaults.bool(forKey: key)
         defaults.set(true, forKey: key)
         event(.appOpen, attributes: [
-            "launch_ms": Int((max(0, launchSeconds) * 1000).rounded()),
+            "launch_ms": milliseconds(launchSeconds),
             "is_first_open": isFirstOpen,
             "entry": "direct"
         ])
@@ -185,7 +189,7 @@ enum ProductAnalytics {
         event(.screenView, attributes: [
             "screen": screen.rawValue,
             "from_screen": previous?.screen.rawValue ?? "none",
-            "stay_ms": previous.map { Int((max(0, now.timeIntervalSince($0.since)) * 1000).rounded()) } ?? 0
+            "stay_ms": previous.map { milliseconds(now.timeIntervalSince($0.since)) } ?? 0
         ])
     }
 
