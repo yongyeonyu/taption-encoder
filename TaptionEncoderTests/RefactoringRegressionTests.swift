@@ -5,6 +5,22 @@ import XCTest
 @testable import Taption_Encoder
 
 final class RefactoringRegressionTests: XCTestCase {
+    func testPacedRetryRejectsShortOutputEvenWithinDurationTolerance() throws {
+        let output = try temporaryDirectory().appendingPathComponent("retry.mov")
+        try Data([1]).write(to: output)
+        for count in [46, 47] {
+            try SW_AV1HEVCTranscoder.checkPictureFloor(written: count, minimum: 46, output: output)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: output.path))
+        }
+        for count in [34, 45] {
+            try Data([1]).write(to: output)
+            XCTAssertThrowsError(try SW_AV1HEVCTranscoder.checkPictureFloor(written: count, minimum: 46, output: output)) {
+                XCTAssertTrue(SW_AV1HEVCTranscoder.isCutShortVideo($0 as NSError))
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+        }
+    }
+
     private func temporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("BOKKI-Refactor-\(UUID())", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

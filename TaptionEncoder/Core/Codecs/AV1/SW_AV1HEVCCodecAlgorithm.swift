@@ -18,6 +18,9 @@ struct SW_AV1HEVCTranscodeConfiguration {
     let frameDuration: CMTime
     /// The time between two frames of the source, which differs from `frameDuration` when another rate is asked for.
     let sourceFrameDurationSeconds: Double
+    var preservesFrameRate: Bool {
+        abs(sourceFrameDurationSeconds - frameDuration.seconds) < 0.000001
+    }
     let expectedFrameCount: Int
     let oggPictureCount: Int?
     let limitsToExpectedFrameCount: Bool
@@ -640,7 +643,7 @@ extension SW_AV1HEVCTranscoder {
         startedAt: Date,
         progressEmitter: EncodingProgressEmitter
     ) async throws -> SW_AV1SoftwareTranscodeRunStats {
-        let sameRate = abs(configuration.sourceFrameDurationSeconds - configuration.frameDuration.seconds) < 0.000001
+        let sameRate = configuration.preservesFrameRate
         let auditWebM = sameRate && ["webm", "mkv"].contains(sourceURL.pathExtension.lowercased())
         let requiredPictures: Int?
         if sameRate, let count = configuration.oggPictureCount {
@@ -658,6 +661,7 @@ extension SW_AV1HEVCTranscoder {
             requiredPictures = nil
             #endif
         }
+        var minimumPictures = 0
         return try await transcodeRetrying(
             sourceURL: sourceURL,
             optimizationProfile: configuration.optimizationProfile,
@@ -666,7 +670,7 @@ extension SW_AV1HEVCTranscoder {
             sourceCodecLabel: sourceCodecLabel,
             startedAt: startedAt,
             progressEmitter: progressEmitter,
-            retryIncompleteAudioRun: requiredPictures != nil
+            retryIncompleteAudioRun: requiredPictures != nil || (sameRate && configuration.sourceCodec == .mpeg2)
         ) { playbackRate, usesClockFreeDecode, onProgress in
             let stats = try await transcode(
                 sourceURL: sourceURL,
@@ -675,6 +679,7 @@ extension SW_AV1HEVCTranscoder {
                 sourceCodecLabel: sourceCodecLabel,
                 playbackRate: playbackRate,
                 usesClockFreeDecode: usesClockFreeDecode,
+                minimumPictures: &minimumPictures,
                 progressHandler: onProgress
             )
             if let requiredPictures {
@@ -800,6 +805,7 @@ extension SW_AV1HEVCTranscoder {
         sourceCodecLabel: String,
         playbackRate requestedPlaybackRate: Float,
         usesClockFreeDecode: Bool = false,
+        minimumPictures: inout Int,
         progressHandler: @escaping (Double) -> Void
     ) async throws -> SW_AV1SoftwareTranscodeRunStats {
         let pipelineStartedAt = Date()
@@ -1294,6 +1300,11 @@ extension SW_AV1HEVCTranscoder {
             // committed later pictures, so a lost first picture cannot be inserted in order here. Retry the
             // whole file at the playback clock; interlaced files with no loss retain the fast path.
             if let clockFreeFeed, clockFreeFeed.deinterlaces, clockFreeFeed.lostPictureCount > 0 {
+                // Single-rate deinterlacing reports the missing first picture at EOF.
+                // Carry only real pictures into the paced retry, never held timeline slots.
+                if configuration.sourceCodec == .mpeg2, configuration.preservesFrameRate {
+                    minimumPictures = clockFreeFeed.decodedPictureCount + 1
+                }
                 throw SW_ClockFreeDecode.failure("The stream output dropped a deinterlaced picture.")
             }
             try SW_ClockFreeDecode.validate(
@@ -1340,6 +1351,7 @@ extension SW_AV1HEVCTranscoder {
         let finishDuration = Date().timeIntervalSince(finishStartedAt)
         let videoMetrics = context.metricsSnapshot()
         let audioMetrics = audioContext?.metricsSnapshot()
+        try checkPictureFloor(written: videoMetrics.frameCount, minimum: minimumPictures, output: configuration.outputURL)
         if configuration.limitsToExpectedFrameCount {
             try await rejectCutShortVideo(
                 sourceURL: sourceURL,
@@ -1376,6 +1388,14 @@ extension SW_AV1HEVCTranscoder {
     }
 
     /// Fails the conversion, and removes the file, when the picture is missing its end or much of its middle.
+    static func checkPictureFloor(written: Int, minimum: Int, output: URL) throws {
+        guard written < minimum else { return }
+        try? FileManager.default.removeItem(at: output)
+        throw NSError(domain: "TaptionEncoder", code: -120, userInfo: [
+            NSLocalizedDescriptionKey: "Incomplete video (\(written) frames, expected at least \(minimum))."
+        ])
+    }
+
     private static func rejectCutShortVideo(
         sourceURL: URL,
         configuration: SW_AV1HEVCTranscodeConfiguration,
