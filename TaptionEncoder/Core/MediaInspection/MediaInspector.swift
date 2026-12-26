@@ -62,33 +62,7 @@ struct AVFoundationMediaInspector: MediaInspecting {
                 fingerprint: fingerprint(for: url)
             )
             if shouldFallbackToSoftwareInspection(for: url, inspectedAsset: inspectedAsset) {
-                let hasKnownVideo = inspectedAsset.videoTrack.map { $0.codec != .unknown } ?? false
-                let softwareAsset: TaptionVideoAsset
-                do {
-                    softwareAsset = try await SW_VLCMediaInspector().inspectVideo(at: url)
-                } catch is CancellationError {
-                    throw CancellationError()
-                } catch {
-                    // A failed probe must not throw away a good AVFoundation result for a file whose video is
-                    // already understood, unless that would drop sound the file has.
-                    if hasKnownVideo, !Self.wouldLoseAudio(of: inspectedAsset, sourceURL: url) {
-                        return inspectedAsset
-                    }
-                    throw error
-                }
-                if hasKnownVideo {
-                    // Keep AVFoundation's rotation, colour and sizes (the VLC path reports none of them) and
-                    // take only the tracks it could not read.
-                    var keptAsset = inspectedAsset
-                    if keptAsset.audioTracks.isEmpty { keptAsset.audioTracks = softwareAsset.audioTracks }
-                    if keptAsset.duration == nil { keptAsset.duration = softwareAsset.duration }
-                    return keptAsset
-                }
-                return mergedSoftwareAsset(
-                    softwareAsset,
-                    fallbackAudioTracks: inspectedAsset.audioTracks,
-                    fallbackDuration: inspectedAsset.duration
-                )
+                return try await inspectedAssetWithSoftwareFallback(inspectedAsset, sourceURL: url)
             }
             return inspectedAsset
         } catch {
@@ -99,21 +73,44 @@ struct AVFoundationMediaInspector: MediaInspecting {
         }
     }
 
-    private func mergedSoftwareAsset(
-        _ softwareAsset: TaptionVideoAsset,
-        fallbackAudioTracks: [TaptionAudioTrackInfo],
-        fallbackDuration: TimeInterval?
+    private func inspectedAssetWithSoftwareFallback(
+        _ inspectedAsset: TaptionVideoAsset,
+        sourceURL: URL
+    ) async throws -> TaptionVideoAsset {
+        let hasKnownVideo = inspectedAsset.videoTrack.map { $0.codec != .unknown } ?? false
+        let softwareAsset: TaptionVideoAsset
+        do {
+            softwareAsset = try await SW_VLCMediaInspector().inspectVideo(at: sourceURL)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // Keep a usable AVFoundation result unless it would drop sound the file has.
+            if hasKnownVideo, !Self.wouldLoseAudio(of: inspectedAsset, sourceURL: sourceURL) {
+                return inspectedAsset
+            }
+            throw error
+        }
+        if hasKnownVideo {
+            // SwiftVLC does not report rotation, colour or sizes; take only missing tracks.
+            return fillingMissingAudioAndDuration(in: inspectedAsset, from: softwareAsset)
+        }
+        return fillingMissingAudioAndDuration(in: softwareAsset, from: inspectedAsset)
+    }
+
+    private func fillingMissingAudioAndDuration(
+        in asset: TaptionVideoAsset,
+        from fallback: TaptionVideoAsset
     ) -> TaptionVideoAsset {
-        guard softwareAsset.audioTracks.isEmpty || softwareAsset.duration == nil else {
-            return softwareAsset
+        guard asset.audioTracks.isEmpty || asset.duration == nil else {
+            return asset
         }
 
-        var mergedAsset = softwareAsset
+        var mergedAsset = asset
         if mergedAsset.audioTracks.isEmpty {
-            mergedAsset.audioTracks = fallbackAudioTracks
+            mergedAsset.audioTracks = fallback.audioTracks
         }
         if mergedAsset.duration == nil {
-            mergedAsset.duration = fallbackDuration
+            mergedAsset.duration = fallback.duration
         }
         return mergedAsset
     }
@@ -840,22 +837,22 @@ struct SW_VLCMediaInspector: MediaInspecting {
         if metadata.contains("snow") {
             return .snow
         }
-        if metadata.contains("huffyuv") || metadata.contains("huff") {
+        if containsAny(["huffyuv", "huff"], in: metadata) {
             return .huffYUV
         }
-        if metadata.contains("utvideo") || metadata.contains("ut video") {
+        if containsAny(["utvideo", "ut video"], in: metadata) {
             return .utVideo
         }
-        if metadata.contains("vc-1") || metadata.contains("vc1") {
+        if containsAny(["vc-1", "vc1"], in: metadata) {
             return .vc1
         }
-        if metadata.contains("realvideo 1.0") || metadata.contains("rv10") {
+        if containsAny(["realvideo 1.0", "rv10"], in: metadata) {
             return .realVideo1
         }
-        if metadata.contains("realvideo") || metadata.contains("rv20") {
+        if containsAny(["realvideo", "rv20"], in: metadata) {
             return .realVideo
         }
-        if metadata.contains("dvcpro") || metadata.contains("dv50") {
+        if containsAny(["dvcpro", "dv50"], in: metadata) {
             return .dvcPro
         }
         if metadata.contains("dvvideo")
@@ -865,25 +862,25 @@ struct SW_VLCMediaInspector: MediaInspecting {
         if metadata.contains("roq") {
             return .roqVideo
         }
-        if metadata.contains("quicktime graphics") || metadata.contains("smc") {
+        if containsAny(["quicktime graphics", "smc"], in: metadata) {
             return .quickTimeGraphics
         }
         if metadata.contains("yuv4") {
             return .yuv4
         }
-        if metadata.contains("msrle") || metadata.contains("microsoft rle") {
+        if containsAny(["msrle", "microsoft rle"], in: metadata) {
             return .microsoftRLE
         }
-        if metadata.contains("magic") || metadata.contains("magy") {
+        if containsAny(["magic", "magy"], in: metadata) {
             return .magicYUV
         }
-        if metadata.contains("cfhd") || metadata.contains("cineform") {
+        if containsAny(["cfhd", "cineform"], in: metadata) {
             return .cineForm
         }
         if metadata.contains("dnx") {
             return .dnxhd
         }
-        if metadata.contains("png video") || metadata.contains("png") {
+        if containsAny(["png video", "png"], in: metadata) {
             return .pngVideo
         }
         if metadata.contains("r10k") {
@@ -895,7 +892,7 @@ struct SW_VLCMediaInspector: MediaInspecting {
         if metadata.contains("y41p") {
             return .y41p
         }
-        if metadata.contains("rawvideo") || metadata.contains("raw video") {
+        if containsAny(["rawvideo", "raw video"], in: metadata) {
             return .rawVideo
         }
         if metadata.contains("v410") {
@@ -908,6 +905,10 @@ struct SW_VLCMediaInspector: MediaInspecting {
             return .v408
         }
         return .unknown
+    }
+
+    private func containsAny(_ names: [String], in metadata: String) -> Bool {
+        names.contains { metadata.contains($0) }
     }
 
     private func makeAudioTrackInfo(from track: Track) -> TaptionAudioTrackInfo {
