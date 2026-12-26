@@ -8,6 +8,7 @@
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,7 +24,6 @@ typedef struct TaptionFFmpegDecodeBridgeContext {
     int decodedFrameCount;
     uint8_t *bgraBuffer;
     int bgraBufferSize;
-    int bgraStride;
     TaptionFFmpegDecodeBridgeProbeResult result;
 } TaptionFFmpegDecodeBridgeContext;
 
@@ -371,6 +371,14 @@ static int32_t taption_ffmpeg_deliver_decoded_bgra_frame(
         return TaptionFFmpegDecodeBridgeStatusDecodeFailed;
     }
 
+    // Buffer capacity may be reused across geometry changes. Row pitch belongs to this frame.
+    if (width > INT_MAX / 4 / height) {
+        taption_ffmpeg_set_error(errorBuffer, errorBufferCapacity, "Decoded FFmpeg frame exceeds the BGRA size limit.");
+        return TaptionFFmpegDecodeBridgeStatusScaleFailed;
+    }
+    const int requiredStride = width * 4;
+    const int requiredSize = requiredStride * height;
+
     const enum AVPixelFormat sourceFormat = (enum AVPixelFormat)context->decodedFrame->format;
     context->swsContext = sws_getCachedContext(
         context->swsContext,
@@ -390,12 +398,6 @@ static int32_t taption_ffmpeg_deliver_decoded_bgra_frame(
         return TaptionFFmpegDecodeBridgeStatusScaleFailed;
     }
 
-    const int requiredStride = width * 4;
-    const int requiredSize = requiredStride * height;
-    if (requiredSize <= 0) {
-        taption_ffmpeg_set_error(errorBuffer, errorBufferCapacity, "Decoded FFmpeg frame has an invalid BGRA buffer size.");
-        return TaptionFFmpegDecodeBridgeStatusScaleFailed;
-    }
     if (context->bgraBufferSize < requiredSize) {
         uint8_t *newBuffer = (uint8_t *)realloc(context->bgraBuffer, (size_t)requiredSize);
         if (newBuffer == NULL) {
@@ -404,11 +406,10 @@ static int32_t taption_ffmpeg_deliver_decoded_bgra_frame(
         }
         context->bgraBuffer = newBuffer;
         context->bgraBufferSize = requiredSize;
-        context->bgraStride = requiredStride;
     }
 
     uint8_t *destinationData[4] = {context->bgraBuffer, NULL, NULL, NULL};
-    int destinationLineSize[4] = {context->bgraStride, 0, 0, 0};
+    int destinationLineSize[4] = {requiredStride, 0, 0, 0};
     int scaledHeight = sws_scale(
         context->swsContext,
         (const uint8_t * const *)context->decodedFrame->data,
@@ -436,7 +437,7 @@ static int32_t taption_ffmpeg_deliver_decoded_bgra_frame(
     callbackFrame.frameIndex = context->decodedFrameCount;
     callbackFrame.width = width;
     callbackFrame.height = height;
-    callbackFrame.bytesPerRow = context->bgraStride;
+    callbackFrame.bytesPerRow = requiredStride;
     callbackFrame.ptsSeconds = ptsSeconds;
     callbackFrame.bgraBytes = context->bgraBuffer;
 
