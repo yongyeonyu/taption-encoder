@@ -139,6 +139,50 @@ final class ProjectDocumentTests: XCTestCase {
         }
     }
 
+    func testImportRejectsDuplicateAndMissingAssetReferences() throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        var project = makeProject()
+        let asset = try XCTUnwrap(project.assets.first)
+        for assets in [[asset, asset], []] {
+            project.assets = assets
+            let payload = try encoder.encode(project).base64EncodedString()
+            let key = TaptionFCPXMLProjectSerializer.embeddedProjectMetadataKey
+            let xml = "<fcpxml><md key=\"\(key)\" value=\"\(payload)\"/></fcpxml>"
+            XCTAssertThrowsError(try TaptionFCPXMLProjectParser().parseProject(from: Data(xml.utf8))) {
+                XCTAssertEqual($0 as? FCPXMLProjectDocumentError, .invalidProjectResources)
+            }
+        }
+    }
+
+    func testDisabledSlicesDoNotExtendSequenceOrProduceClips() throws {
+        var project = makeProject()
+        project.timeline.segments[0].slices[1].isEnabled = false
+        XCTAssertEqual(project.timeline.duration, 4.5)
+        XCTAssertEqual(project.timeline.segments[0].duration, 4.5)
+        let xml = try TaptionFCPXMLProjectSerializer().makeString(for: project)
+        XCTAssertEqual(xml.components(separatedBy: "<asset-clip ").count, 2)
+    }
+
+    func testOutputAuditRejectsInvalidRatesAndOnlyAllowsAACRateMappingForAAC() throws {
+        var source = makeProject().assets[0]
+        source.audioTracks[0].sampleRate = 96_000
+        var plan = TaptionEncodingPlanner.makeSingleAssetPlan(
+            asset: source, sourceURL: try XCTUnwrap(source.location.url),
+            temporaryOutputURL: temporaryDirectoryURL().appendingPathComponent("test.mov"),
+            outputPolicy: .init(videoCodec: .h264, audioCodec: .aac, container: .mov)
+        )
+        plan.sourcePreservationRequirements = .init(asset: source)
+        var output = source
+        output.audioTracks[0].sampleRate = 48_000
+        XCTAssertNoThrow(try TaptionSourcePreservingExecutionAudit.verifyOutput(plan: plan, outputAsset: output))
+        output.audioTracks[0].codec = .pcm
+        for rate in [48_000.0, .infinity, .nan, .greatestFiniteMagnitude, 0] {
+            output.audioTracks[0].sampleRate = rate
+            XCTAssertThrowsError(try TaptionSourcePreservingExecutionAudit.verifyOutput(plan: plan, outputAsset: output))
+        }
+    }
+
     private func makeProject(
         policy: TaptionFCPXMLPolicy = TaptionFCPXMLPolicy(
             documentKind: .fcpxml,

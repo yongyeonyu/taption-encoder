@@ -67,8 +67,18 @@ struct FCPXMLProjectDocumentStore: ProjectDocumentStoring, TaptionFCPXMLWriting,
     }
 
     func readFCPXML(from url: URL) async throws -> TaptionVideoProject {
-        let data = try Data(contentsOf: url)
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
         return try parser.parseProject(from: data)
+    }
+}
+
+private extension TaptionVideoProject {
+    func validateResourceReferences() throws {
+        let ids = Set(assets.lazy.map(\.id))
+        guard ids.count == assets.count,
+              timeline.segments.allSatisfy({ ids.contains($0.assetID) || !$0.slices.contains(where: \.isEnabled) }) else {
+            throw FCPXMLProjectDocumentError.invalidProjectResources
+        }
     }
 }
 
@@ -87,11 +97,7 @@ struct TaptionFCPXMLProjectSerializer {
     }
 
     func makeString(for project: TaptionVideoProject) throws -> String {
-        let ids = Set(project.assets.map(\.id))
-        guard ids.count == project.assets.count,
-              project.timeline.segments.allSatisfy({ ids.contains($0.assetID) || !$0.slices.contains(where: \.isEnabled) }) else {
-            throw FCPXMLProjectDocumentError.invalidProjectResources
-        }
+        try project.validateResourceReferences()
         let embeddedProject = try encoder
             .encode(project)
             .base64EncodedString()
@@ -124,9 +130,7 @@ struct TaptionFCPXMLProjectSerializer {
             "          <spine>"
         ]
 
-        for clip in try assetClipLines(for: project) {
-            lines.append(clip)
-        }
+        try appendAssetClips(for: project, to: &lines)
 
         lines += [
             "          </spine>",
@@ -156,15 +160,15 @@ struct TaptionFCPXMLProjectSerializer {
         return "    <asset id=\"\(assetID)\" name=\"\(name)\" duration=\"\(duration)\"\(srcAttribute) hasVideo=\"1\" hasAudio=\"\(asset.audioTracks.isEmpty ? "0" : "1")\"/>"
     }
 
-    private func assetClipLines(for project: TaptionVideoProject) throws -> [String] {
-        try project.timeline.segments.flatMap { segment in
-            try segment.slices.filter(\.isEnabled).map { slice in
-                let assetID = fcpxmlAssetID(for: segment.assetID)
-                let name = xmlEscaped(segment.displayName)
+    private func appendAssetClips(for project: TaptionVideoProject, to lines: inout [String]) throws {
+        for segment in project.timeline.segments {
+            let assetID = fcpxmlAssetID(for: segment.assetID)
+            let name = xmlEscaped(segment.displayName)
+            for slice in segment.slices where slice.isEnabled {
                 let offset = try fcpxmlTime(slice.timelineStart)
                 let start = try fcpxmlTime(slice.sourceRange.start)
                 let duration = try fcpxmlTime(slice.sourceRange.duration)
-                return "            <asset-clip name=\"\(name)\" ref=\"\(assetID)\" offset=\"\(offset)\" start=\"\(start)\" duration=\"\(duration)\"/>"
+                lines.append("            <asset-clip name=\"\(name)\" ref=\"\(assetID)\" offset=\"\(offset)\" start=\"\(start)\" duration=\"\(duration)\"/>")
             }
         }
     }
@@ -214,11 +218,14 @@ struct TaptionFCPXMLProjectParser {
             throw FCPXMLProjectDocumentError.invalidEmbeddedProjectMetadata
         }
 
+        let project: TaptionVideoProject
         do {
-            return try decoder.decode(TaptionVideoProject.self, from: projectData)
+            project = try decoder.decode(TaptionVideoProject.self, from: projectData)
         } catch {
             throw FCPXMLProjectDocumentError.invalidEmbeddedProjectMetadata
         }
+        try project.validateResourceReferences()
+        return project
     }
 }
 

@@ -133,7 +133,7 @@ struct TaptionVideoSegment: Identifiable, Codable, Equatable {
     }
 
     var duration: TimeInterval {
-        slices
+        slices.lazy
             .filter(\.isEnabled)
             .map { $0.sourceRange.duration }
             .reduce(0, +)
@@ -187,7 +187,7 @@ struct TaptionVideoTimeline: Codable, Equatable {
     }
 
     var duration: TimeInterval {
-        segments
+        segments.lazy
             .flatMap(\.slices)
             .filter(\.isEnabled)
             .map(\.timelineRange.end)

@@ -160,14 +160,9 @@ enum TaptionEncodingOptimizationProfile: String, Codable, Equatable, CaseIterabl
     }
 
     static func fromSliderValue(_ value: Double) -> TaptionEncodingOptimizationProfile {
-        switch Int(value.rounded()) {
-        case ...0:
-            return .batterySaver
-        case 1:
-            return .balanced
-        default:
-            return .performance
-        }
+        guard value.isFinite else { return .balanced }
+        if value < 0.5 { return .batterySaver }
+        return value < 1.5 ? .balanced : .performance
     }
 
     static func fromDebugString(_ value: String) -> TaptionEncodingOptimizationProfile? {
@@ -449,8 +444,6 @@ struct TaptionVideoOutputPolicy: Codable, Equatable {
         self.advancedOptions = advancedOptions
     }
 }
-
-typealias TaptionHEVCOutputPolicy = TaptionVideoOutputPolicy
 
 struct TaptionSourcePreservationRequirements: Codable, Equatable {
     var displaySize: TaptionPixelSize?
@@ -830,12 +823,16 @@ enum TaptionSourcePreservingExecutionAudit {
 
             if let expectedSampleRate = requirements.audioSampleRate,
                let actualSampleRate = firstAudioTrack.sampleRate {
-                metadata["expectedAudioSampleRate"] = "\(Int(expectedSampleRate.rounded()))"
-                metadata["actualAudioSampleRate"] = "\(Int(actualSampleRate.rounded()))"
-                // An AAC output re-encoded from a rate AAC does not have carries the nearest one it does.
-                if abs(actualSampleRate - expectedSampleRate) > 1,
-                   abs(actualSampleRate - TaptionAACWriterSettings.sampleRate(for: expectedSampleRate)) > 1 {
-                    failures.append("audio sample rate expected \(Int(expectedSampleRate)) Hz but got \(Int(actualSampleRate)) Hz")
+                guard let expectedHz = Int(exactly: expectedSampleRate.rounded()), expectedHz > 0,
+                      let actualHz = Int(exactly: actualSampleRate.rounded()), actualHz > 0 else {
+                    throw TaptionSourcePreservingVerificationError.failed("Invalid audio sample rate metadata.")
+                }
+                metadata["expectedAudioSampleRate"] = "\(expectedHz)"
+                metadata["actualAudioSampleRate"] = "\(actualHz)"
+                let convertedToAAC = firstAudioTrack.codec == .aac
+                    && abs(actualSampleRate - TaptionAACWriterSettings.sampleRate(for: expectedSampleRate)) <= 1
+                if abs(actualSampleRate - expectedSampleRate) > 1, !convertedToAAC {
+                    failures.append("audio sample rate expected \(expectedHz) Hz but got \(actualHz) Hz")
                 }
             }
             if let expectedChannelCount = requirements.audioChannelCount,
@@ -1451,34 +1448,5 @@ enum TaptionEncodingPlanner {
             )
             return nil
         }
-    }
-}
-
-enum TaptionEncoderRecommendation {
-    static func recommendedSelection(
-        canUseHardwareHEVC: Bool,
-        allowsSoftwareFallback: Bool = true
-    ) -> TaptionEncoderSelection {
-        if canUseHardwareHEVC {
-            return TaptionEncoderSelection(
-                requestedMode: .automatic,
-                backend: .appleVideoToolbox,
-                reason: "Hardware encoding will be used automatically when available."
-            )
-        }
-
-        if allowsSoftwareFallback {
-            return TaptionEncoderSelection(
-                requestedMode: .automatic,
-                backend: .customSoftware,
-                reason: "Software fallback will be used automatically when needed."
-            )
-        }
-
-        return TaptionEncoderSelection(
-            requestedMode: .automatic,
-            backend: nil,
-            reason: "No compatible encoder was selected."
-        )
     }
 }

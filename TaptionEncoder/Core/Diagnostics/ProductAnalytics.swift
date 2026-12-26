@@ -142,7 +142,7 @@ enum ProductAnalytics {
     }
 
     private static func milliseconds(_ seconds: TimeInterval) -> Int {
-        Int((max(0, seconds) * 1000).rounded())
+        Int(exactly: (max(0, seconds) * 1000).rounded()) ?? 0
     }
 
     nonisolated(unsafe) private static var launchStartedAt: Date?
@@ -241,16 +241,6 @@ enum ProductAnalytics {
         case ..<100: return "<100MB"
         case ..<1000: return "<1GB"
         default: return "1GB+"
-        }
-    }
-
-    static func countBucket(_ count: Int) -> String {
-        switch count {
-        case ...0: return "0"
-        case 1: return "1"
-        case ...5: return "2-5"
-        case ...20: return "6-20"
-        default: return "21+"
         }
     }
 

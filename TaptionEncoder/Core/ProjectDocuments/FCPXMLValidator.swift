@@ -19,7 +19,7 @@ struct FCPXMLValidator: FCPXMLValidating {
     }
 
     func validateFCPXML(at url: URL) async throws -> FCPXMLValidationResult {
-        let data = try Data(contentsOf: url)
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
         return validate(data: data)
     }
 
@@ -34,12 +34,6 @@ struct FCPXMLValidator: FCPXMLValidating {
             return .invalid(reason: parser.parserError?.localizedDescription ?? "XML parsing failed.")
         }
         return delegate.result
-    }
-}
-
-struct FakeFCPXMLValidator: FCPXMLValidating {
-    func validateFCPXML(at url: URL) async throws -> FCPXMLValidationResult {
-        .valid
     }
 }
 
