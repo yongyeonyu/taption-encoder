@@ -2,7 +2,7 @@
 
 Only unfinished work lives here. When something is done it is deleted from this file, and anything
 lasting goes into [`development.md`](development.md), [`release.md`](release.md) or
-[`design-system.md`](design-system.md). Integration gates last reviewed 2026-12-20; store status below is the
+[`design-system.md`](design-system.md). Integration gates last reviewed 2026-12-30; store status below is the
 2026-12-14 record and needs a fresh App Store Connect check before release decisions. **1.2.1 (build 71)** was on sale for iPhone and iPad and, for the first time, as the
 native Mac menu-bar app (`MacApp/`): both `READY_FOR_SALE` by 2026-12-08 after the 2026-12-06 submission.
 **1.2.2 (build 72)**, commit `9652c63`, was submitted for iOS and the Mac on 2026-12-10 and is `WAITING_FOR_REVIEW`
@@ -15,10 +15,10 @@ events (iOS only) and, on the Mac, the popover that stays open and the saved pat
 ## Current integration gates
 
 - **BYOA:** iPhone 18 has a registered Encoder device and manager, but a real external agent grant and the `list_presets` candidate → app approval → result round trip remain unverified. The central contract grants only `list_presets`; remote `request_encode` needs a separately reviewed contract and device approval. Mac central authentication is not available. The local Mac MCP conversion path is a separate capability.
-- **SDK RC6 verification:** the Xcode project resolves the exact private package version `1.0.0-rc.6` at `fe08c2fc8e790b39c65397a39771f3d3676061f7`. The iOS arm64 simulator app build and full pre-push suite passed (705 tests, 14 skipped, 0 failures). The RC6 build's actual device manager approval and external-agent round trip still need checking.
+- **SDK 1.0.1 verification.** The iOS app resolves `ce54ac7145f9438af4bbacdb42cc4beaf59ca562`. Recheck the installed and missing manager flows and approval on a device. See [the handoff](next-session.md) for current verification.
 - **Manager deep link:** `bokki-byoa-encoder://connect` is registered in source and opens only the BYOA settings sheet. Confirm opening it from the installed manager on a new Encoder build before release.
 - **Creator clip handoff:** the Encoder-side single-video link is implemented. Verify a CAM-produced link, the user's Photos selection, and an actual saved output on a device. The CAM source patch in `docs/cam-clip-share.patch` is a proposal, not an applied CAM change.
-- **iPhone 11 and iPad:** the last report said Pair recording ended while Encoder processes were still running. That report is not a current device observation. Recheck each conversion and save state before updating either installation.
+- **iPhone 11 Pro and iPad Pro.** Repeat the [December 30 codec checks](iphone11-codec-check-20261230.md) on iPad after the owner resumes access. The iPhone run used an isolated host. Preserve the earlier host's pending save and recheck conversion state before any replacement.
 
 ---
 
@@ -102,30 +102,19 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   Decoding the nine-bit picture numbers and checking relative presentation times gave 0…299 in
   order on every output, including silent, short/full audio and two other keyframe intervals for
   Theora, Ogg VP8, WebM VP8/VP9, MKV AV1, MP4 H.264/HEVC, AVI HuffYUV and MPEG-2 PS.
-  Chained Ogg streams, variable rates and the original iPhone 11 Pro still need separate checks.
-- **Colour and rotation of VLC-only files.** When AVFoundation cannot read a file (an MKV, for example) and
-  only VLC can, it is treated as SDR 8-bit with rotation 0 (`MediaInspector.swift`, `makeVideoTrackInfo`).
-  SwiftVLC's track info has no colour or orientation, so the fix is in the FFmpeg decode bridge: add colour
-  primaries, transfer, matrix, bit depth and the display-matrix rotation to its probe result (rebuilding
-  the xcframework), then map them in `MediaInspector`. Check the rotation sign against
-  `videoRotationMetadataArguments`, and test with real HDR and rotated MKVs on a device.
-- **A wasted 4K frame decode during the VLC check.** Fixing it needs a probe-only C function that does not
-  decode a frame.
-- **AMR sample rate.** The plan raises AMR to 48 kHz (`AudioCodecAlgorithm.swift`,
-  `writerCompatibleSampleRate`), but the hardware path re-encodes at the source rate (8 kHz NB, 16 kHz WB;
-  `HW_AppleHEVCCodecAlgorithm.swift`, `sizedWriterAudioPlan`), so output validation would expect 48 kHz
-  and get 8 kHz. Make them agree; which side changes depends on whether `AVAssetWriter`'s AAC encoder
-  takes 8 kHz on a device. Read again on 2026-12-10, nothing changed: the output check already accepts the
-  nearest AAC rate (`TaptionVideoEncodingPlan.swift`, 8 kHz is in `TaptionAACWriterSettings.sampleRates`), and the
-  catalog sends AMR to the VLC decoder for AAC, PCM and ALAC output, so the Apple path only meets AMR if
-  AVFoundation can read it, which is not known. No AMR file could be made here (this FFmpeg has no AMR encoder),
-  so it needs an AMR 3GP on a device before any code change.
+  Chained Ogg streams and variable rates still need separate checks.
+- **Matroska and WebM.** Check real HDR colour fidelity and mirrored orientations on hardware.
+  The header reader reports the demuxer's colour, bit depth when available and unmirrored
+  quarter turns. A missing header can still require a decode for legacy elementary streams.
+  Synthetic metadata does not establish HDR pixel fidelity or support for mirrored transforms.
+- **AMR.** Repeat the 11 Pro's 8 kHz NB and 16 kHz WB conversions on iPad. Apple and VLC writer settings now use
+  the same rate resolver. A decoder capability check is distinct from a finished conversion.
 - **Audio the software paths cannot write** (checked on generated files in the simulator). Three or more
   channels are refused with a message, because the writer settings carry no channel layout; adding one needs
   the channel order of each decoder verified. On the VLC video path ADPCM and DTS stay unsupported (only part
   of the track was written), and WMA and E-AC-3 in AVI produced no samples or no audio. Output verification
-  checks that an audio track exists, not how long it is. The Apple reader/writer path has the same missing
-  channel layout (`HW_AppleHEVCCodecAlgorithm.swift`) and was not tested with multichannel audio.
+  checks that an audio track exists, not how long it is. The Apple writer's six-channel bitmap
+  passed the 11 Pro tone-order check. Repeat on iPad and check other supported layouts.
 - **The clocked VLC decode cannot keep up with some sources that have sound.** Since `612c571` the clock-free
   decode runs first and is not tied to the playback clock, so this now matters only for files that fall back:
   any the clock-free decode fails on (interlaced ones too until `09db900`, which deinterlaces them on it). Re-measured on the iPhone 11 Pro on 2026-12-05 with the
@@ -142,14 +131,9 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   and, in a source with sound that AVFoundation cannot read (MKV, WebM), a decode that stops showing new
   pictures altogether. A source that holds still can come out one frame short. By code reading, a requested
   frame rate below the source's is not decimated on this path, and one above it comes out short.
-- **A silent source whose subtitles outlast the picture is refused** (reproduced in the simulator,
-  2026-11-29: generated 64x48 HuffYUV MKV, 3 s of picture, subtitles to 5 s). Where AVFoundation cannot read
-  the video track and there is no sound, the file's duration stands for the picture's, so a conversion that
-  wrote all 30 frames failed with "Only 3.0 of 5.0 seconds". Do not simply apply the last-new-picture rule
-  used for sources with sound: two earlier attempts of the same run stopped at 6 frames, and by that rule
-  they would likely have been saved cut short. A fix needs the video track's own length (the `DURATION` tag
-  of a Matroska track, where present). In the same run the test reported a "couldn't be removed" file error
-  although the app log showed the cut-short error; cause and what the screen shows were not checked.
+- **Subtitles longer than silent video.** Verify a complete conversion of the 3 s picture /
+  5 s subtitle fixture on a device. The track end guides validation only. Missing, ambiguous
+  and invalid tags retain the container check. Keep checking deliberately truncated inputs.
 - **A silent MPEG program stream can fail to convert** (simulator, generated file). Played at real time, 7 of 9
   runs kept every frame; the other two ended at 8.5 s and 9.2 s of 10 and were refused as cut short, on a busy
   Mac, and a further run was saved with 240 of 250 frames, inside the margin. At 4x most of the picture was
@@ -173,9 +157,9 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 - **Clock-free decode is not always faster.** On the iPhone 11 Pro (2026-12-05) a 4K 30 fps VP9 with sound took
   13 to 15 s clock-free against 11 s on the clocked decode, in the one run where the clocked decode kept up. It
   kept every frame, so this is speed only. A crash inside libvlc still cannot be caught by the fallback.
-- **Rotation of a VLC-only file is lost** on both decodes, confirmed on the iPhone 11 Pro (2026-12-05): a VP8 MKV
-  with a 90° display matrix came out 1280x720 landscape with no rotation. See "Colour and rotation of VLC-only
-  files" above.
+- **Retest the rotated VP8 MKV** on both decodes on iPhone 11 Pro. The December 5 output
+  was landscape. The December 30 Mac test covered a rotated H.264 MKV and checked
+  actual decoded pixels. Also verify 180° rotation and the other quarter turn on a device.
 - **The clock-free decode dropped the last frame once** (simulator, 2026-12-02, one run of nine on the
   sound-0.5-s-late sample: 153 of 154 frames). Not reproduced; watch for it.
 - **Interlaced MPEG-2 first-picture loss now retries at the playback clock** (simulator, 2026-12-20).
@@ -200,11 +184,9 @@ Each item was found in review and left alone on purpose, because a fix needs a d
 - **An overstated AVI sound length is believed too easily** (2026-11-30 review; `3895d8b` now checks only the
   primary audio stream and excludes the `hdrl` list bytes, but video payload bytes are still included without
   scanning the whole file).
-- **PCM and ALAC audio in MOV.** The catalog lists them as implemented, but the hardware HEVC path takes the
-  sized writer only for AAC and otherwise falls back to `AVAssetExportSession`, which gets no PCM/ALAC
-  settings. Output validation does not look at the audio codec. Confirm on a device what comes out, then
-  either give the sized writer an LPCM / Apple Lossless input or mark the pair not implemented on the
-  hardware path. A codec check should only warn at first: a false positive would delete valid outputs.
+- **PCM and ALAC in MOV.** Check Apple device playback, channel order and the
+  16-bit re-encode path. Matching tracks are copied. For new lossless encodes the sized
+  writer handles mono and stereo. Codec differences are logged as verification warnings.
 - **Storage-space estimate: not off in the cases measured** (iPhone 11 Pro, 2026-12-05, the app's default output
   selection; the plan's estimate and the Home screen's are the same number). Against the real output: H.264 4K 60
   fps -2%, a real 1080x1920 H.264 camera clip +1%, VP9 4K +2%, HuffYUV 4K +2%, VP8 MKV +3%, the VFR VP8 +11% (the

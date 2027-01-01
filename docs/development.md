@@ -18,22 +18,69 @@ goes into a commit.
 | Machine | Apple silicon Mac |
 
 The iOS target pins `BOKKIBYOA` to the private Swift package
-`yongyeonyu/bokki-byoa-swift` at **1.0.0-rc.6**. Check the resolved revision in
+`yongyeonyu/bokki-byoa-swift` at **1.0.1**. Check the resolved revision in
 `TaptionEncoder.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`
-(resolved revision `fe08c2fc8e790b39c65397a39771f3d3676061f7`).
+(resolved revision `ce54ac7145f9438af4bbacdb42cc4beaf59ca562`).
 The shared encoder core remains the local `../bokki-encoder-kit` dependency.
 Package resolution needs authorized access to the private BYOA repository; never put
 credentials in the project, logs, or documentation.
 
-### Last verified checkout (2026-12-20)
+### Development checkout (2026-12-31 KST)
 
-The last verified code-bearing Encoder commit was `793a871541b556383d68d861fb6dc4758d218924`;
-the shared core was `4a0c7649eee493da2b2a1ceeea5d798f62f6ee72`. Both were pushed with
-clean working trees. The iOS arm64 simulator build resolved the exact BYOA RC6 revision above. The
-Encoder pre-push gate ran **705 tests, 14 skipped, 0 failures** on `verify-local`; no verify bypass
-was used. This is a simulator and source-tree result, not a new iPhone/iPad installation, a
-TestFlight upload, an authenticated external-agent conversion, or a release check. See
-[`next-session.md`](next-session.md) for the live handoff and remaining device checks.
+On the physical iPhone 11 Pro the [RAW HQ comparison](prores-raw-iphone11-20261228.md#iphone-11-pro-raw-hq-comparison)
+found a 44 ms audio lead even though the track times looked correct.
+The final increment passed an original-resolution conversion and the
+post-export frame and waveform audit. Both runs reached serious heat.
+After the AAC passthrough fix, the full iOS simulator suite passed in a
+single serial run (`day31Sim`, 12:42–12:46 KST). Xcode reported 752 tests,
+738 passed, 14 skipped and zero failures. This includes the new software
+HEVC pacing and Annex B tests. The skips cover hardware, external fixtures
+and opt-in screenshots. Actual audio alignment requires an export audit.
+
+In the [daytime iPhone 11 Pro retest](prores-raw-iphone11-20261228.md#daytime-thermal-retest-on-2026-12-31),
+both AAC-corrected exports passed all picture and audio checks. Pacing
+delayed serious pressure by 200 s and reduced time at serious by 122.7 s.
+Elapsed time increased from 902.3 s to 1129.6 s.
+
+The preceding evening RAW HQ change passed the complete existing simulator suite
+(`moreSim`, 18:29–18:33 KST). Xcode executed 750 tests with 736 passes,
+14 skips and no failures. This includes variable presentation intervals
+and preservation of the track offset. The arm64 comparison against the
+pinned Kvazaar implementation passed 4,096 cases per cost function.
+See the [camera reference and device status](prores-raw-iphone11-20261228.md#raw-hq-camera-reference).
+
+The final cancellation-aware waiting code passed the full simulator run
+(`heatFinalSim`, 15:19 KST) in a single invocation. Xcode ran 749 tests,
+735 passed, 14 were skipped and none failed. Both local StoreKit purchases
+and the sustained heat policy test passed. The simulator does not measure
+phone thermal behavior.
+
+During the [RAW pacing experiment](prores-raw-iphone11-20261228.md#cooling-on-iphone-11-pro-2026-12-30),
+the existing iOS 27.0 simulator ran 749 tests (`heatSim4`). There were
+733 passes, 16 skips and no failures. Two of those skips were local
+StoreKit timeouts. Both passed on the same simulator in `heatStore`,
+bringing the combined coverage to 735 distinct passes and 14 skips.
+Use an existing simulator by ID with parallel testing disabled.
+
+Encoder main and the local origin/main tracking ref were at `8c8e609` before the current
+uncommitted changes. The local shared core was at `4a0c764`. The iOS project pin, resolved
+file and external checkout all select SDK 1.0.1. The Mac target uses the local BYOA package.
+The December 30 iOS 27.0 simulator suite (`dev30Full5`) executed 749 tests with
+735 passes, 14 skips and zero failures. The isolated Mac build passed 42 numbered
+conversions across three rates. The [iPhone 11 Pro checks](iphone11-codec-check-20261230.md)
+cover 132 HEVC outputs, camera RAW, audio and the separate preview retest.
+See [the handoff](next-session.md) for earlier stalls and pending device checks.
+
+### Media regression inputs
+
+The synthetic files in `TaptionEncoderTests/Fixtures` contain no user footage.
+`Audio Source.mov` is a three-second H.264 test pattern with 48 kHz mono AAC.
+`Narrowband.3gp` carries the same pictures with a generated 8 kHz AMR-NB tone.
+`Long Subtitles.mkv` contains 30 VP9 pictures at 10 fps and a five-second caption.
+`Rotation Tags.mkv` has BT.2020/PQ tags and a counterclockwise 90-degree display matrix.
+Its pixels are synthetic SDR. Use it for orientation and metadata checks only.
+Pass these last two MKVs in reverse order after the four original inputs to
+`Vendor/FFmpegLGPLDecodeBridge/Tests/BridgeRegression.c` (rotation first).
 
 ## 2. Build and test
 

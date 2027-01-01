@@ -1,26 +1,180 @@
 # Next Encoder session
 
-Verified 2026-12-20 in the main checkout. Read [`../CLAUDE.md`](../CLAUDE.md),
+## 2027-01-01 release candidate
+
+Local iOS and Mac projects use 1.2.3 (75). The isolated Mac settings,
+cancellation and three media checks passed. The signed iPad test host
+verified 71 fixtures. The wired iPad was locked before test installation.
+Coordinate a fresh handoff after unlock. App Store Connect still showed
+build 74 on both platforms at preparation time. Recheck before submission.
+
+## 2026-12-31 iPhone 11 Pro RAW HQ (KST)
+
+The owner resumed testing after Pairing. See the [device comparison](prores-raw-iphone11-20261228.md#iphone-11-pro-raw-hq-comparison).
+The original 4224×3024 take passed frame and audio checks on the corrected
+build. Retain AAC passthrough for compatible camera tracks. The preceding
+PCM round trip shifted audio 44 ms early. The serial simulator suite after
+the fix (`day31Sim`) passed 738 tests, skipped 14 and failed zero.
+
+See the [daytime retest](prores-raw-iphone11-20261228.md#daytime-thermal-retest-on-2026-12-31).
+On this 31.507 s take the revised software encoder reached serious at
+315 s versus 115 s in the control. Both outputs passed the picture and
+waveform checks. The revised conversion took 25.2% longer and still ended
+serious. Keep sustained thermal pressure and a continuous multi-minute
+original open. The phone and lock were returned at 15:30:07 KST and the
+next owners were notified. Recheck reservations and handoff before use.
+The 8.22 GB trial copy remains in the dedicated QA container.
+
+## 2026-12-30 afternoon RAW results (KST)
+
+Read the [thermal comparison and media audit](prores-raw-iphone11-20261228.md#cooling-on-iphone-11-pro-2026-12-30).
+The final iPhone 11 Pro build retains the original pacing and interrupts
+waits on cancellation. The extra delay experiment more than doubled runtime
+and was discarded. Both final MOV/MP4 pairs preserved every frame and
+audio alignment, but each ended at serious. The final simulator run
+passed 735 tests with 14 skips and zero failures. The phone and its lock
+were returned at 16:26:31. Recheck current handoff and heat before reuse.
+
+Keep sustained high heat open. Compare CPU time and energy in RAW decode
+and HEVC encode separately under matched cooling conditions before
+changing the fallback again. The 7.12 s original does not cover a long
+uninterrupted camera take. The morning iPad and owner-assisted checks
+below remain separate.
+
+## 2026-12-30 morning device results (KST)
+
+Read the [iPhone 11 Pro evidence](iphone11-codec-check-20261230.md) and
+[132-output table](iphone11-codec-check-20261230.csv). All 63 named codec
+inputs were exercised. Camera RAW and 5.1 audio fixes passed. The preview
+test passed on rerun after accounting for a black lead-in. The phone was
+returned at 10:22:05 with a final thermal state of serious. Let it cool.
+The latest simulator suite passed 735 tests with 14 skipped and no failures.
+
+1. iPad Pro and iPhone 18 Pro Max are on hold pending explicit resumption.
+   After the owner resumes iPad access, coordinate a new slot, check the
+   current handoff, locks, thermal state, conversions and pending saves.
+   Run the isolated build on iPad with the same inputs and check the actual
+   exports. The morning slot is cancelled. Do not reuse its deadlines.
+2. With the owner in the evening, check the four VoiceOver labels below,
+   a CAM Creator clip through selection and save, and the real BYOA
+   connection, session restoration and approved `list_presets` result.
+   Use a build with the actual callback schemes for app-to-app checks.
+3. Track hardware AV1 on a capable device, HDR colour fidelity and a long
+   uninterrupted RAW recording separately. The camera original is short.
+
+## 2026-12-30 earlier regression work (KST)
+
+The earlier iOS 27.0 simulator suite ended at 06:30 KST. Xcode reported 747
+tests, 733 passed, 14 skipped and zero failures. The original five-second
+MP4 cut, a separate three-second MOV cut, VC-1 MP4/MOV, Y41P and the two
+late merge outcomes passed in this run. The skipped tests include hardware
+codecs, HDR, optional screenshots and the external RAW offset samples.
+The result bundle is `EncoderFix28/dev30Full3.xcresult` on TaptionEncoderWork2.
+The arm64 C bridge regression passed before the app checks.
+
+The isolated Mac Debug app passed the settings, batch, cancellation and fake-wallet
+checks. The 12-codec matrix passed 14 routes at each of 24000/1001, 30000/1001 and
+60000/1001 fps. All 5,040 decoded picture IDs matched, with a maximum relative PTS
+error of 0.0003 ms and audio present. The frame matrix does not measure lip sync.
+Separately, both HEVC containers (MP4 and MOV) retained the VC-1 raw and Y41P
+frame counts, 46 and 25 respectively. These two fixtures have no picture IDs.
+The four additional numbered MPEG-1 AVI and PNG MOV/AVI fixtures (one with
+AAC) each decoded as IDs 0–31 in order. All outputs had 32 presentation
+times at 30 fps. Only one input packet timestamp was available for MPEG-1,
+so its output timing was checked against the fixture rate.
+
+The first Mac output for the rotated MKV was portrait but still showed sideways
+pixels. The software writer now requests the coded orientation and rotates before
+scaling. The maximum per-frame mean luma difference against the displayed original
+fell from 80.06 to 5.82. All 30 frames, BT.2020 and PQ tags survived. The silent
+VP9 clip ended at 3 s with 30 frames despite the 5 s subtitle. The AMR-NB clip
+converted to 3 s of 48 kHz AAC. See `MacApp/Tests/check-media-output.py`.
+Separate Mac runs of the opposite quarter turn and the half turn also retained
+30 pictures with a maximum per-frame mean luma difference below 6.
+
+The simulator returned AVFoundation -11800 with underlying -9405 opening the
+AMR-NB 3GP. A narrowly scoped software retry for H.264 plus AMR to HEVC plus AAC
+completed the same input. MOV PCM, ALAC and AAC conversions passed. A timed-out
+merge's late callbacks now clean only their own output. The cancellation test
+checks both late success and late failure with a second merge already active.
+
+The first two simulator suites hit the VC-1 writer's two-minute stall limit.
+Repeated cleanup initially obscured the error with a missing-file report.
+Cleanup now uses non-recursive unlink and the second run reported the writer
+stall directly. The isolated retry and final full run passed without extending
+the deadline. The original slowdown was observed during high host load.
+The subsequent 11 Pro run retained all 30 VC-1 pictures in both outputs.
+
+## 2026-12-30 iPhone 11 Pro touch verification (KST)
+
+The existing isolated test build on iOS 27.2.1 was idle on relaunch. Restarted only
+that test process to seed four synthetic videos. The fresh 03:00:37 receipt showed
+accessibility5, nominal thermal state and an enabled 336.54 × 102.33 pt button
+ending at y 771.60. Device Hub accepted a tap without scrolling and the separate
+conversion choice for the three selected clips. Evening.mp4 completed, reducing
+the test balance from three to two. Its pending HEVC output decoded without errors
+and matched all 72 input presentation times. Both video and AAC covered 0–3 s.
+Frame content identity was not measured. No album or folder permission was granted.
+The first output was left pending at the destination prompt. The remaining two clips
+were not verified. Hub and lock were returned at 03:02:32. Last thermal reading
+was before conversion. This run predates the new codec and VoiceOver changes.
+The empty queue title truncated on the phone at maximum text size. After the fix,
+the 375 × 812 Korean simulator render showed the complete two-line title at
+accessibility5. The four spoken labels still require a user check.
+
+## 2026-12-29 evening follow-up (KST) — iPhone 11 Pro
+
+At 22:47:15 KST the dedicated app reproduced the same rectangle and nominal
+thermal reading. Device Hub showed the full enabled button without scrolling.
+Hub coordinate input returned noWindowsAvailable. The last screen still showed
+three stars and no conversion. Touch, conversion and VoiceOver remain unverified.
+The lock was released at 22:55:33. App termination timed out and Hub still
+selected the 11 Pro at handoff.
+
+At 19:24:20 KST the dedicated app on iPhone 11 Pro loaded four test clips
+at accessibility5. The enabled conversion button measured x 19.23, y 669.27,
+width 336.54, height 102.33 pt, ending at y 771.60 without scrolling.
+Thermal state was nominal at measurement. The first launch reused an
+old process and returned a stale afternoon receipt. Only the new receipt
+after relaunch was counted. XCUITest timed out enabling automation before
+any UI assertions. Hit testing and actual speech remain separate checks.
+
+Earlier on this revision the simulator suite completed 740 tests with
+14 skipped and zero failures. Duo cover simulator and inner-size renders
+showed the full action at maximum type. No physical Duo was connected.
+
+The user confirmed one save haptic. The earlier VoiceOver pass was incorrect.
+The user did not perform the navigation check. All four items remain unverified.
+With VoiceOver enabled on the Korean home screen, swipe right and check that
+each control receives focus and has a distinct spoken label and role.
+
+- [ ] 파일 (Files)
+- [ ] 앨범 (Album)
+- [ ] 폴더 (Folder)
+- [ ] 출력 설정 (Output settings)
+
+Record the actual speech and focus order, then restore the previous VoiceOver setting.
+
+Source baseline checked 2026-12-30 KST. Read [`../CLAUDE.md`](../CLAUDE.md),
 [`development.md`](development.md), [`encoder-integration.md`](encoder-integration.md), and
 [`roadmap.md`](roadmap.md) before making changes. Recheck live status; this snapshot can age.
 
 ## Confirmed baseline
 
-- The last verified code-bearing Encoder commit was
-  `793a871541b556383d68d861fb6dc4758d218924`, pushed with a clean working tree.
-  Shared `../bokki-encoder-kit` was pushed at
-  `4a0c7649eee493da2b2a1ceeea5d798f62f6ee72` and was clean. Check current refs again.
-- The iOS target resolves private `bokki-byoa-swift` **1.0.0-rc.6** to
-  `fe08c2fc8e790b39c65397a39771f3d3676061f7`. The iOS arm64 simulator app built;
-  the pre-push gate ran 705 tests with 14 intentional skips and 0 failures. The test was
-  on an external work volume; it did not install a new device app or publish a build.
+- Encoder `main` and local `origin/main` were at `8c8e609` before the current uncommitted
+  changes. Keep all existing changes, generated fixtures and linked libraries together.
+  The shared core was at `4a0c764`. Check current refs again.
+- The iOS target and package checkout resolve private `bokki-byoa-swift` **1.0.1** to
+  `ce54ac7145f9438af4bbacdb42cc4beaf59ca562`. The Mac target uses a local package.
+- See [iPhone 11 Pro RAW proof](prores-raw-iphone11-20261228.md) for the repeated
+  camera excerpt. A single uninterrupted long recording still needs its own run.
 - A clock-free deinterlaced MPEG-2 run lost its first picture. The fast result now fails when
   libvlc reports a lost deinterlaced picture, then the full file retries at the playback clock.
   Focused comparison produced 46/46 frames, identical picture duration and zero picture
   difference. A longer interlaced device/background case remains open.
 - iPhone 18 had previously completed BYOA device authentication and manager registration;
   the user confirmed the hamburger menu and restored connection on that installed build.
-  These observations preceded the last RC6 simulator verification. A real external-agent grant,
+  These observations predate SDK 1.0.1. A real external-agent grant,
   `list_presets` candidate/approval/result round trip, and central video conversion were not
   demonstrated. Mac's local MCP path is separate from central BYOA authentication.
 - The Encoder side of Creator project and single-clip opening is implemented. A CAM-produced
@@ -32,7 +186,8 @@ Verified 2026-12-20 in the main checkout. Read [`../CLAUDE.md`](../CLAUDE.md),
 1. Check `git status`, `origin/main`, package pins, the pending bridge inbox, external work
    volume mount/free space, active build lock, and device conversion state. Preserve other
    sessions' work and installed app data. Do not treat old status notes as live observations.
-2. Coordinate with the BYOA and CAM owners. On a free device, verify the installed Encoder
+2. Check for explicit iPad resumption and repeat the matrix under the conditions above.
+   Coordinate with the BYOA and CAM owners. On a free device, verify the installed Encoder
    build's manager deep link and user-approved BYOA `list_presets` flow. Separate candidate
    receipt, product preview, user approval, result UUID, and actual preset content. The current
    central permission is `list_presets`; `request_encode` needs an agreed contract and permission.
@@ -50,9 +205,10 @@ Verified 2026-12-20 in the main checkout. Read [`../CLAUDE.md`](../CLAUDE.md),
 > Continue BOKKI Encoder in `/Users/u_mo_c/Documents/BOKKI Encoder`. Read `CLAUDE.md`,
 > `docs/development.md`, `docs/encoder-integration.md`, `docs/roadmap.md`, and
 > `docs/next-session.md`. Verify the live Git, disk, build-lock, device, and conversion state
-> before acting. The last verified code-bearing Encoder commit was `793a871`; shared core was `4a0c764`;
-> BYOA Swift SDK was pinned to RC6 `fe08c2f`. The last full iOS simulator gate passed
-> 705 tests (14 skipped, 0 failures). Coordinate with BYOA and CAM owners to finish the
+> before acting. The last baseline was `8c8e609` plus uncommitted changes, shared core `4a0c764`,
+> iOS BYOA Swift SDK 1.0.1 `ce54ac7`. After explicit iPad resumption and handoff, repeat
+> the iPhone 11 Pro matrix from `docs/iphone11-codec-check-20261230.md`. Check the
+> four VoiceOver labels with the owner. Coordinate with BYOA and CAM owners to finish the
 > real-device Creator handoff and user-approved agent `list_presets` round trip, then assess
 > the separate remote conversion contract. Protect installed conversions and user data,
 > build only on the mounted external work volume under the persistent shared lock, and

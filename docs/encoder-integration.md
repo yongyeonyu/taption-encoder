@@ -45,7 +45,7 @@ Encoder의 BYOA 설정은 홈 왼쪽 위 햄버거 메뉴에서 연다. 연결 �
 
 관리 앱의 Encoder 열기 주소는 `bokki-byoa-encoder://connect`다. 전체 주소가 정확히 일치할 때만 기존 BYOA 설정 시트를 표시한다. 링크에는 인증 정보·영상·명령을 싣지 않으며, 열기만으로 등록이나 변환을 시작하지 않는다. 주소 판별 5건과 `Info.plist` 형식 검사는 통과했다. 새 스킴이 포함된 앱의 실기기 열기는 아직 확인 전이다.
 
-iOS SDK는 비공개 Swift Package `bokki-byoa-swift`의 `1.0.0-rc.6` 태그에 고정한다. 로컬 개발 패키지 검증과 원격 태그를 구별하고, 실제 해석·빌드 결과는 개발 가이드에 기록한다.
+iOS SDK는 비공개 Swift Package `bokki-byoa-swift`의 `1.0.1` 태그(`ce54ac7`)에 고정한다. 관리 앱 설치 조회용 스킴은 `bokkibyoa`다. 로컬 개발 패키지 검증과 원격 태그를 구별하고, 실제 해석·빌드 결과는 개발 가이드에 기록한다.
 
 ## BOKKI Creator 프로젝트 열기
 
