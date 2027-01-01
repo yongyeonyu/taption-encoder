@@ -18,6 +18,56 @@ import XCTest
 
 extension CodecRoutePlannerTests {
     @MainActor
+    private func newReviewDraft(in inbox: EncoderRequestInbox, video: HomeSelectedSource) throws -> EncoderRequestInbox.Draft {
+        let token = UUID()
+        inbox.open(video, settings: TaptionOutputSelection(), token: token)
+        try inbox.receive("""
+        {"id":"\(UUID().uuidString)","video_id":"\(token.uuidString)","codec":"hevc","resolution":"hd720","format":"mp4"}
+        """)
+        return try XCTUnwrap(inbox.draft)
+    }
+
+    @MainActor
+    func testOldBYOAApprovalCannotRejectNewVideoDraft() throws {
+        let inbox = EncoderRequestInbox()
+        defer { inbox.close() }
+        let video = HomeSelectedSource(kind: .files, displayName: "Draft", url: URL(fileURLWithPath: "/tmp/draft.mov"))
+        let settings = TaptionOutputSelection()
+        let old = try newReviewDraft(in: inbox, video: video)
+        let current = try newReviewDraft(in: inbox, video: video)
+        XCTAssertNil(inbox.accept(old, for: video, settings: settings))
+        XCTAssertEqual(try inbox.status(old.proposal.command), "rejected")
+        XCTAssertEqual(try inbox.status(current.proposal.command), "pending")
+        XCTAssertNotNil(inbox.accept(current, for: video, settings: settings))
+    }
+
+    @MainActor
+    func testResetEndsBYOARequestWaitingForSave() async throws {
+        let fixture = try await makeStartRaceFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.directoryURL) }
+        let video = HomeSelectedSource(kind: .files, displayName: "Draft", url: fixture.firstURL)
+        let inbox = EncoderRequestInbox.shared
+        let plan = UUID()
+        defer { inbox.close(); inbox.report(.cancelled, plan: plan) }
+        let request = try newReviewDraft(in: inbox, video: video)
+        let settings = try XCTUnwrap(inbox.accept(request, for: video, settings: TaptionOutputSelection()))
+        inbox.start(video, settings: settings, plan: plan, single: true)
+        inbox.report(.pendingSave, plan: plan)
+        let state = TaptionPendingSaveState(
+            planID: plan,
+            temporaryOutputURL: fixture.directoryURL.appendingPathComponent("draft-temp.mp4"),
+            finalOutputURL: fixture.directoryURL.appendingPathComponent("draft-final.mp4"),
+            saveDestination: .sourceFolder,
+            requiresRewardedAd: false,
+            saveDestinationWasChosen: true
+        )
+        fixture.viewModel.state = .pendingSave(PendingSaveJob(sourceName: video.displayName, state: state))
+        XCTAssertEqual(try inbox.status(request.proposal.command), "pendingSave")
+        fixture.viewModel.reset()
+        XCTAssertEqual(try inbox.status(request.proposal.command), "cancelled")
+    }
+
+    @MainActor
     func testPhotoBrowserDropsSelectionsMissingAfterAccessChange() {
         let remaining = PhotoLibraryVideo(id: "visible", fileName: "video.mov", duration: 1)
         let checked: Set<String> = ["visible", "revoked"]

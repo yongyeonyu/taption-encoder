@@ -16,6 +16,62 @@ import XCTest
 @testable import Taption_Encoder
 
 extension CodecRoutePlannerTests {
+    func testPCMBitmapRequiresExactSurroundLayoutBeforeAACEncoding() throws {
+        func settings(_ bitmap: UInt32?, count: Int = 6) -> [String: Any]? {
+            TaptionAACWriterSettings.sizedOutputSettings(
+                sourceSampleRate: 48_000, channelCount: count,
+                sourceLayout: kAudioChannelLayoutTag_UseChannelBitmap, channelBitmap: bitmap
+            )
+        }
+        let value = try XCTUnwrap(settings(0x3f))
+        let layout = try XCTUnwrap(value[AVChannelLayoutKey] as? Data)
+        XCTAssertEqual(layout.withUnsafeBytes { $0.loadUnaligned(as: AudioChannelLayoutTag.self) },
+                       kAudioChannelLayoutTag_AAC_5_1)
+        XCTAssertEqual(value[AVNumberOfChannelsKey] as? Int, 6)
+        XCTAssertNil(settings(nil))
+        XCTAssertNil(settings(0x3f, count: 5))
+        XCTAssertNil(settings(0x5f))
+    }
+
+    func testSizedAACWriterRequiresKnownMatchingMultichannelLayout() throws {
+        let formats: [(Int, AudioChannelLayoutTag, AudioChannelLayoutTag)] = [
+            (3, kAudioChannelLayoutTag_MPEG_3_0_A, kAudioChannelLayoutTag_AAC_3_0),
+            (4, kAudioChannelLayoutTag_Quadraphonic, kAudioChannelLayoutTag_AAC_Quadraphonic),
+            (5, kAudioChannelLayoutTag_MPEG_5_0_A, kAudioChannelLayoutTag_AAC_5_0),
+            (6, kAudioChannelLayoutTag_MPEG_5_1_A, kAudioChannelLayoutTag_AAC_5_1),
+            (7, kAudioChannelLayoutTag_MPEG_6_1_A, kAudioChannelLayoutTag_AAC_6_1),
+            (8, kAudioChannelLayoutTag_MPEG_7_1_C, kAudioChannelLayoutTag_AAC_7_1_B)
+        ]
+        for (count, source, expected) in formats {
+            let settings = try XCTUnwrap(TaptionAACWriterSettings.sizedOutputSettings(
+                sourceSampleRate: 96_000, channelCount: count, sourceLayout: source
+            ))
+            let layout = try XCTUnwrap(settings[AVChannelLayoutKey] as? Data)
+            XCTAssertEqual(layout.count, MemoryLayout<AudioChannelLayout>.size)
+            XCTAssertEqual(layout.withUnsafeBytes { $0.loadUnaligned(as: AudioChannelLayoutTag.self) }, expected)
+            XCTAssertEqual(settings[AVNumberOfChannelsKey] as? Int, count)
+            XCTAssertEqual(settings[AVSampleRateKey] as? Double, 48_000)
+        }
+        for count in [0, 3, 4, 6, 8, 9, Int.max] {
+            XCTAssertNil(TaptionAACWriterSettings.sizedOutputSettings(
+                sourceSampleRate: 48_000, channelCount: count, sourceLayout: nil
+            ))
+        }
+        for tag in [kAudioChannelLayoutTag_AAC_5_1, kAudioChannelLayoutTag_Ambisonic_B_Format,
+                    kAudioChannelLayoutTag_MPEG_4_0_A, kAudioChannelLayoutTag_AAC_4_0] {
+            XCTAssertNil(TaptionAACWriterSettings.sizedOutputSettings(
+                sourceSampleRate: 48_000, channelCount: 4, sourceLayout: tag
+            ))
+        }
+        for count in 1...2 {
+            let settings = try XCTUnwrap(TaptionAACWriterSettings.sizedOutputSettings(
+                sourceSampleRate: 44_100, channelCount: count, sourceLayout: nil
+            ))
+            XCTAssertNil(settings[AVChannelLayoutKey])
+            XCTAssertEqual(settings[AVNumberOfChannelsKey] as? Int, count)
+        }
+    }
+
     func testAppConfigurationUsesBokkiEncoderWithoutChangingStorageOrOutputPolicy() {
         let configuration = AppConfiguration()
 
@@ -48,7 +104,7 @@ extension CodecRoutePlannerTests {
         XCTAssertFalse(headerText.contains("Taption Encoder"))
         XCTAssertFalse(headerText.contains("BOKKI Encoder"))
         XCTAssertTrue(headerText.contains("line.3.horizontal"))
-        XCTAssertTrue(headerText.contains("film.stack"))
+        XCTAssertFalse(headerText.contains("film.stack"))
         XCTAssertTrue(headerText.contains("starBadge(metrics: metrics)"))
     }
 
@@ -344,12 +400,16 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(cardText.contains("TaptionRadius.card"))
         XCTAssertFalse(cardText.contains("cornerRadius: 8"))
         XCTAssertTrue(primaryButtonText.contains("TaptionTheme.accentButtonText"))
-        XCTAssertTrue(homeText.contains(".foregroundStyle(TaptionTheme.reward)"))
+        XCTAssertTrue(homeText.contains(".foregroundStyle(HomePalette.accent)"))
         // The import browser used to keep a private alias palette of its own; it now names the
         // semantic roles directly, so a second vocabulary cannot drift from the theme.
         XCTAssertFalse(loadedFilesText.contains("ImportBrowserExplorerStyle"))
-        XCTAssertTrue(loadedFilesText.contains("TaptionTheme.selectedSurface"))
-        XCTAssertTrue(outputSummaryText.contains(".foregroundStyle(TaptionTheme.success)"))
+        XCTAssertTrue(loadedFilesText.contains("HomePalette.selectedSurface"))
+        // The output settings sheet follows the home appearance, including its codec summary.
+        XCTAssertTrue(outputSummaryText.contains(".foregroundStyle(HomePalette.accent)"))
+        XCTAssertTrue(outputSummaryText.contains(".foregroundStyle(HomePalette.primaryText)"))
+        XCTAssertTrue(outputSummaryText.contains(".background(HomePalette.elevatedSurface)"))
+        XCTAssertTrue(homeText.contains(".preferredColorScheme(systemScheme)"))
     }
 
     /// §3.4 of docs/design-system.md: the measured 3.70:1 step has to exist as a role,
@@ -390,7 +450,7 @@ extension CodecRoutePlannerTests {
         for relative in allEdgesInteractive {
             let text = try String(contentsOf: rootURL.appendingPathComponent(relative), encoding: .utf8)
             XCTAssertTrue(
-                text.contains("TaptionTheme.focusBorder"),
+                text.contains("TaptionTheme.focusBorder") || text.contains("HomePalette.focusBorder"),
                 "\(relative) draws an interactive edge but names the decorative border role"
             )
             XCTAssertFalse(
@@ -401,7 +461,7 @@ extension CodecRoutePlannerTests {
         for relative in mixedSources {
             let text = try String(contentsOf: rootURL.appendingPathComponent(relative), encoding: .utf8)
             XCTAssertTrue(
-                text.contains("TaptionTheme.focusBorder"),
+                text.contains("TaptionTheme.focusBorder") || text.contains("HomePalette.focusBorder"),
                 "\(relative) draws an interactive edge but names the decorative border role"
             )
         }
@@ -418,6 +478,7 @@ extension CodecRoutePlannerTests {
         for (relative, expected) in decorativeStrokeBudget.sorted(by: { $0.key < $1.key }) {
             let text = try String(contentsOf: rootURL.appendingPathComponent(relative), encoding: .utf8)
             let actual = text.components(separatedBy: decorativeStroke).count - 1
+                + text.components(separatedBy: "stroke(HomePalette.border,").count - 1
             XCTAssertEqual(
                 actual, expected,
                 "\(relative) draws \(actual) decorative hairline(s), the audit recorded \(expected)"

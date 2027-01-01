@@ -92,27 +92,41 @@ extension CodecRoutePlannerTests {
     /// Cut copies and merged files are emptied by the app, so nothing the user keeps may be planned into them.
     @MainActor
     func testACutCardsOutputIsNotPlannedIntoATemporaryFolder() async throws {
+        try await checkCutOutputFolder(fixture: bundledTestVideosURL().appendingPathComponent("H.264 AVC.mp4"),
+                                       duration: 5)
+    }
+
+    @MainActor
+    func testMOVCutCardsAlsoPlanOutsideTheTemporaryFolder() async throws {
+        try await checkCutOutputFolder(fixture: bundledTestFixtureURL(resourceName: "Audio Source", extension: "mov"),
+                                       duration: 3)
+    }
+
+    @MainActor
+    private func checkCutOutputFolder(fixture: URL, duration: Double) async throws {
         let previousStore = LifetimeUnlock.store
         LifetimeUnlock.store = ProUnlockedStoreForQueueProperties()
         defer { LifetimeUnlock.store = previousStore }
         let directory = try makeEvidenceDirectory(named: "CutOutputFolder")
         defer { try? FileManager.default.removeItem(at: directory) }
-        let sourceURL = directory.appendingPathComponent("trip.mov")
-        try await writeEvidenceVideo(size: CGSize(width: 160, height: 96), seconds: 4, fill: .noise, to: sourceURL)
+        // Exercise the real split and output planner without first waiting for
+        // a second video encoder to generate an unrelated noise fixture.
+        let sourceURL = directory.appendingPathComponent("trip").appendingPathExtension(fixture.pathExtension)
+        try FileManager.default.copyItem(at: fixture, to: sourceURL)
 
         let viewModel = HomeViewModel(
             environment: makeHomeViewModelTestEnvironment(pendingSaveStore: FakePendingSaveStore())
         )
         viewModel.startFilesFlow(urls: [sourceURL])
         try await waitForReadyToStartState(in: viewModel)
-        var cuts = TaptionCutList(duration: 4)
+        var cuts = TaptionCutList(duration: duration)
         XCTAssertTrue(cuts.split(at: 2))
         viewModel.finishTrimEditor(
-            TrimEditorTarget(id: sourceURL.absoluteString, sourceURL: sourceURL, displayName: "trip.mov", initialCuts: nil),
+            TrimEditorTarget(id: sourceURL.absoluteString, sourceURL: sourceURL, displayName: sourceURL.lastPathComponent, initialCuts: nil),
             cuts: cuts,
             mode: .separate
         )
-        // Cutting a 4 second video took over 30 s once, on a Mac loaded by other projects' builds.
+        // Cutting can take over 30 s on a Mac loaded by other projects' builds.
         try await waitForCondition(timeout: 180) {
             viewModel.state.preparedEncodingReview?.source.url.lastPathComponent == "trip 1.mov"
         }
@@ -225,6 +239,48 @@ extension CodecRoutePlannerTests {
                 viewModel.reset()
             }
         }
+    }
+
+    @MainActor
+    func testLateMergeCallbacksOnlyCleanTheirOwnOutputAfterCancelTimeout() async throws {
+        let directory = try makeEvidenceDirectory(named: "LateMerge")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let old = directory.appendingPathComponent("old.mov")
+        let next = directory.appendingPathComponent("next.mov")
+        let model = HomeViewModel(environment: makeHomeViewModelTestEnvironment(pendingSaveStore: FakePendingSaveStore()))
+        let previousSeconds = HomeViewModel.cancelWatchdogSeconds
+        defer { HomeViewModel.cancelWatchdogSeconds = previousSeconds }
+        HomeViewModel.cancelWatchdogSeconds = 0.05
+        model.activeMergeOutput = old
+        model.state = .cancelling
+        model.armCancelWatchdog()
+        try await waitForCondition(timeout: 5) { model.state == .cancelled }
+        XCTAssertNil(model.activeMergeOutput)
+
+        model.activeMergeOutput = next
+        let start = Date()
+        model.state = .encoding(model.mergeProgressSnapshot(fraction: 0, count: 2, startedAt: start))
+        let before = model.state
+        try Data("new".utf8).write(to: next)
+        model.updateMergeProgress(outputURL: old, fraction: 1, count: 3, startedAt: start)
+        XCTAssertEqual(model.state, before)
+        for success in [true, false] {
+            try Data("old".utf8).write(to: old)
+            if success {
+                model.finishMerge(outputURL: old, outputFolderURL: directory, count: 3)
+            } else {
+                model.handleMergeFailure(CancellationError(), outputURL: old)
+            }
+            XCTAssertEqual(model.state, before)
+            XCTAssertEqual(model.activeMergeOutput, next)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+            XCTAssertEqual(try Data(contentsOf: next), Data("new".utf8))
+        }
+        model.state = .cancelling
+        model.finishMerge(outputURL: next, outputFolderURL: directory, count: 2)
+        XCTAssertEqual(model.state, .cancelled)
+        XCTAssertNil(model.activeMergeOutput)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: next.path))
     }
 
     /// When Cancel is not answered in time the screen is released. Whatever the abandoned conversion does

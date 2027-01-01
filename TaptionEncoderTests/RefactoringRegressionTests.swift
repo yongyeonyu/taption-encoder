@@ -1,10 +1,259 @@
 import CoreMedia
+import VideoToolbox
 import Foundation
 import AVFoundation
 import XCTest
 @testable import Taption_Encoder
 
 final class RefactoringRegressionTests: XCTestCase {
+    func testRawTimelinePreservesCameraCadenceAndTrackOffset() {
+        let duration = CMTime(value: 3001, timescale: 90_000)
+        let start = CMTime(value: 120, timescale: 600)
+        var timeline = SW_FrameTiming.CameraTimeline()
+        for tick in [120, 140, 160, 181, 201, 221] {
+            let pts = timeline.next(seconds: Double(tick) / 600, start: start, duration: duration)
+            XCTAssertEqual(CMTimeCompare(pts, CMTime(value: Int64(tick), timescale: 600)), 0)
+        }
+        let end = CMTime(value: 221, timescale: 600)
+        for (i, bad) in [Double.nan, -1, 0, 221.0 / 600].enumerated() {
+            let pts = timeline.next(seconds: bad, start: start, duration: duration)
+            XCTAssertEqual(CMTimeCompare(pts, CMTimeAdd(end, CMTimeMultiply(duration, multiplier: Int32(i+1)))), 0)
+        }
+        var rebased = SW_FrameTiming.CameraTimeline()
+        XCTAssertEqual(rebased.next(seconds: 2, start: .zero, duration: duration), .zero)
+        XCTAssertEqual(CMTimeCompare(rebased.next(seconds: 2.035, start: .zero, duration: duration),
+                                     CMTime(value: 21, timescale: 600)), 0)
+    }
+
+    #if os(iOS)
+    func testSoftwareChromaRespectsIndependentRowPadding() {
+        let uv: [UInt8] = [1, 2, 3, 4, 99, 99, 5, 6, 7, 8, 99, 99]
+        var u = [UInt8](repeating: 0, count: 6)
+        var v = u
+        let status = SoftwareHEVC.splitChroma(uv, 6, &u, &v, 3, 4, 4)
+        XCTAssertEqual(status, 0)
+        XCTAssertEqual(u, [1, 3, 0, 5, 7, 0])
+        XCTAssertEqual(v, [2, 4, 0, 6, 8, 0])
+    }
+
+    func testSoftwareHEVCSeparatesMixedPrefixesWithoutSplittingEscapedPayloads() throws {
+        let first: [UInt8] = [64, 1, 0, 0, 3, 1, 0, 1]
+        let second: [UInt8] = [66, 1, 8]
+        let third: [UInt8] = [68, 1]
+        var stream: [UInt8] = [0, 0, 0, 1]
+        stream += first
+        stream += [0, 0, 1] + second
+        stream += [0, 0, 0, 0, 1] + third
+        let units = try SoftwareHEVC.splitAnnexB(stream)
+        XCTAssertEqual(units.map { Array($0) }, [first, second, third])
+        for invalid: [UInt8] in [[], [0, 1], [0, 0, 1, 64], [0, 0, 1, 0, 0, 1, 66, 1]] {
+            XCTAssertThrowsError(try SoftwareHEVC.splitAnnexB(invalid))
+        }
+    }
+
+    func testSoftwareHEVCPacingCreditsSlowFramesAndDoesNotAccumulateDebt() {
+        typealias Cooling = SoftwareHEVC.Cooling
+        XCTAssertEqual(Cooling.policy(.nominal, seconds: 0, sinceLastStart: nil), .none)
+        XCTAssertEqual(Cooling.policy(.nominal, seconds: 0, sinceLastStart: 0.5), .pace(milliseconds: 150))
+        XCTAssertEqual(Cooling.policy(.nominal, seconds: 0, sinceLastStart: 0.625), .pace(milliseconds: 75))
+        XCTAssertEqual(Cooling.policy(.nominal, seconds: 0, sinceLastStart: 1), .none)
+        XCTAssertEqual(Cooling.policy(.fair, seconds: 0, sinceLastStart: 0.25), .pace(milliseconds: 650))
+        XCTAssertEqual(Cooling.policy(.fair, seconds: 0, sinceLastStart: 1), .pace(milliseconds: 100))
+        XCTAssertEqual(Cooling.policy(.fair, seconds: 0, sinceLastStart: 45), .none)
+        XCTAssertEqual(Cooling.policy(.serious, seconds: 0, sinceLastStart: 0.5), .pace(milliseconds: 600))
+        XCTAssertFalse(Cooling.pace(milliseconds: 100).waitUnlessCancelled(wait: { _ in false }, state: { .fair }))
+    }
+
+    func testSustainedHeatPacing() {
+        typealias Cooling = SoftwareHEVC.Cooling
+        let pace = Cooling.policy(.serious, seconds: 59, sinceLastStart: 1.5)
+        XCTAssertEqual(pace, .pace(milliseconds: 250))
+        XCTAssertEqual(Cooling.policy(.serious, seconds: 60, sinceLastStart: 0.1), .recover)
+        XCTAssertEqual(Cooling.policy(.critical, seconds: 0, sinceLastStart: nil), .recover)
+
+        var delays: [Int] = []
+        func record(_ milliseconds: Int) -> Bool {
+            delays.append(milliseconds)
+            return true
+        }
+        XCTAssertTrue(Cooling.none.waitUnlessCancelled(wait: record, state: { .fair }))
+        XCTAssertTrue(pace.waitUnlessCancelled(wait: record, state: { .serious }))
+        XCTAssertEqual(delays, [250])
+        delays.removeAll()
+        XCTAssertTrue(Cooling.recover.waitUnlessCancelled(wait: record, state: { .serious }))
+        XCTAssertEqual(delays, Array(repeating: 500, count: 90))
+        delays.removeAll()
+        XCTAssertTrue(Cooling.recover.waitUnlessCancelled(wait: record, state: { .fair }))
+        XCTAssertEqual(delays, [500])
+        XCTAssertFalse(Cooling.recover.waitUnlessCancelled(wait: { _ in false }, state: {
+            XCTFail("Cancellation must interrupt the wait immediately")
+            return .critical
+        }))
+    }
+
+    func testFullSizeHEVCChecksPreparationAndPreservesSupportedDevices() {
+        XCTAssertFalse(SoftwareHEVC.needsFallback(width: 4096, height: 2176) { _, _ in
+            XCTFail("Standard dimensions must keep their existing path")
+            return kVTParameterErr
+        })
+        XCTAssertTrue(SoftwareHEVC.needsFallback(width: 4112, height: 2176) { w, h in
+            XCTAssertEqual(w, 4112)
+            XCTAssertEqual(h, 2176)
+            return kVTParameterErr
+        })
+        XCTAssertTrue(SoftwareHEVC.needsFallback(width: 2176, height: 4112) { _, _ in kVTParameterErr })
+        XCTAssertFalse(SoftwareHEVC.needsFallback(width: 4112, height: 2176) { _, _ in noErr })
+        XCTAssertFalse(SoftwareHEVC.needsFallback(width: 4112, height: 2176) { _, _ in kVTAllocationFailedErr })
+    }
+    #endif
+
+    func testProResRetryRequiresUnsupportedAsset() {
+        let retry = HW_AppleHEVCCodecAlgorithm.shouldRetryProResInSoftware
+        let unsupported = NSError(domain: AVFoundationErrorDomain, code: -11838)
+        XCTAssertTrue(retry(.proRes, unsupported))
+        XCTAssertFalse(retry(.proResRaw, unsupported))
+        XCTAssertFalse(retry(.h264, unsupported))
+        XCTAssertFalse(retry(.proRes, NSError(domain: NSCocoaErrorDomain, code: -11838)))
+        XCTAssertFalse(retry(.proRes, NSError(domain: AVFoundationErrorDomain, code: -11800)))
+    }
+
+    private func makePNGTestCore() -> TaptionVideoCore {
+        TaptionVideoCore(services: TaptionVideoCoreServices(
+            inspector: AVFoundationMediaInspector(),
+            encoder: AVFoundationHEVCEncoderService(),
+            storageChecker: FakeStorageChecker(),
+            pendingSaveStore: FakePendingSaveStore(),
+            saveGateAuthorizer: FakeAdGate()
+        ))
+    }
+
+    func testPNGCursorAcceptsResolvedSourceDefaultsOnly() async throws {
+        let source = try temporaryDirectory().appendingPathComponent("input.mov")
+        let size = TaptionPixelSize(width: 320, height: 240)
+        let asset = TaptionVideoAsset(
+            displayName: source.lastPathComponent, location: .init(kind: .file, url: source),
+            container: .mov, duration: 1,
+            videoTrack: .init(codec: .pngVideo, naturalSize: size, displaySize: size,
+                              nominalFrameRate: .init(numerator: 30), color: .init(primaries: .bt709))
+        )
+        let core = makePNGTestCore()
+        let policy = TaptionOutputSelection().outputPolicy(for: asset)
+        let job = try await core.prepareSingleAssetJob(
+            asset: asset, sourceURL: source, temporaryOutputURL: source.deletingLastPathComponent().appendingPathComponent("out.mp4"),
+            outputPolicy: policy, savePolicy: .init(destination: .temporaryOnly, saveGate: .none)
+        )
+        let resolved = job.plan.outputPolicy
+        XCTAssertEqual(resolved.advancedOptions.resizeTo, size)
+        XCTAssertNotNil(resolved.advancedOptions.color)
+        XCTAssertEqual(SW_PNGVideoHEVCTranscoder.requestPolicy(for: job.plan), policy)
+        let changes: [(inout TaptionAdvancedOutputOptions) -> Void] = [
+            { $0.resizeTo = .init(width: 160, height: 120) },
+            { $0.frameRate = .init(numerator: 24) },
+            { $0.rotationDegrees = 90 },
+            { $0.color = .init(primaries: .bt2020) }
+        ]
+        for change in changes {
+            var plan = job.plan
+            change(&plan.outputPolicy.advancedOptions)
+            XCTAssertEqual(SW_PNGVideoHEVCTranscoder.requestPolicy(for: plan), plan.outputPolicy)
+        }
+    }
+
+    // Ten grayscale bars encode the picture number, least significant bit on the left.
+    // Counting alone misses an early repeated picture displacing the last one.
+    func testMPEG1AndPNGPreserveEveryPicture() async throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("Requires the device HEVC encoder.")
+        #else
+        let fixtures: [(TaptionVideoCodec, String, String, Bool)] = [
+            (.mpeg1, "Numbered MPEG1", "avi", false),
+            (.pngVideo, "Numbered PNG", "mov", false),
+            (.pngVideo, "Numbered PNG", "avi", false),
+            (.pngVideo, "Numbered PNG AAC", "mov", true)
+        ]
+        for (codec, name, ext, hasAudio) in fixtures {
+            let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: ext))
+            let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+            defer { try? FileManager.default.removeItem(at: output) }
+            if codec == .pngVideo {
+                let core = makePNGTestCore()
+                let input = try await core.services.inspector.inspectVideo(at: source)
+                let job = try await core.prepareSingleAssetJob(
+                    asset: input, sourceURL: source, temporaryOutputURL: output,
+                    outputPolicy: TaptionOutputSelection().outputPolicy(for: input),
+                    savePolicy: .init(destination: .temporaryOnly, saveGate: .none)
+                )
+                XCTAssertEqual(job.plan.codecRoute?.sourceCodec, .pngVideo)
+                XCTAssertNotNil(job.plan.outputPolicy.advancedOptions.resizeTo)
+                let result = try await core.encodePreparedJob(job, progress: { _ in })
+                XCTAssertEqual(result.usedBackend, .appleAVAssetExport, "PNG sample cursor was bypassed for \(name).\(ext)")
+            } else {
+                let request = TaptionCodecTranscodeRequest(
+                    sourceURL: source,
+                    outputURL: output,
+                    route: TaptionCodecRoute(sourceCodec: codec, outputCodec: .hevc),
+                    options: TaptionCodecTranscodeOptions(
+                        outputPolicy: TaptionVideoOutputPolicy(videoCodec: .hevc, container: .mp4),
+                        preserveAudioWhenPossible: hasAudio
+                    )
+                )
+                _ = try await TaptionCodecTranscodingRegistry.live.transcode(
+                    request: request, executionKind: .mixed, progress: { _ in }
+                )
+            }
+            let asset = AVURLAsset(url: output)
+            let audio = try await asset.loadTracks(withMediaType: .audio)
+            XCTAssertEqual(audio.count, hasAudio ? 1 : 0)
+            let tracks = try await asset.loadTracks(withMediaType: .video)
+            let reader = try AVAssetReader(asset: asset)
+            let stream = AVAssetReaderTrackOutput(
+                track: try XCTUnwrap(tracks.first),
+                outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+            )
+            reader.add(stream)
+            XCTAssertTrue(reader.startReading())
+            var numbers: [Int] = []
+            while let sample = stream.copyNextSampleBuffer() {
+                if codec == .pngVideo {
+                    // MOV uses 512/15360 s per sample. AVI uses one nonempty slot per 20 ticks at 600 Hz.
+                    XCTAssertEqual(CMSampleBufferGetPresentationTimeStamp(sample).seconds,
+                                   Double(numbers.count) / 30, accuracy: 0.001, "\(name).\(ext)")
+                }
+                let image = try XCTUnwrap(CMSampleBufferGetImageBuffer(sample))
+                guard CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess else {
+                    return XCTFail("Cannot read picture in \(name)")
+                }
+                defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
+                let bytes = try XCTUnwrap(CVPixelBufferGetBaseAddress(image)).assumingMemoryBound(to: UInt8.self)
+                let row = (CVPixelBufferGetHeight(image) / 2) * CVPixelBufferGetBytesPerRow(image)
+                var number = 0
+                for bit in 0..<10 {
+                    let x = (2 * bit + 1) * CVPixelBufferGetWidth(image) / 20
+                    if bytes[row + 4 * x + 1] > 125 { number |= 1 << bit }
+                }
+                numbers.append(number)
+            }
+            XCTAssertEqual(reader.status, .completed)
+            XCTAssertEqual(numbers, Array(0..<32), "\(name).\(ext)")
+        }
+        #endif
+    }
+
+    func testMPEGDefersOnlySingleSlotGapsUntilAnotherPictureArrives() {
+        for codec in [TaptionVideoCodec.mpeg1, .mpeg2] {
+            XCTAssertTrue(SW_ClockFreeDecode.deferSingleGap(codec, slots: 1))
+            XCTAssertFalse(SW_ClockFreeDecode.deferSingleGap(codec, slots: 2))
+            XCTAssertFalse(SW_ClockFreeDecode.deferSingleGap(codec, slots: 0))
+        }
+        XCTAssertFalse(SW_ClockFreeDecode.deferSingleGap(.vp8, slots: 1))
+    }
+
+    func testPNGFramesAreNotVideoFields() {
+        XCTAssertFalse(SW_ClockFreeDecode.needsDeinterlacing(.pngVideo, detected: true))
+        XCTAssertTrue(SW_ClockFreeDecode.needsDeinterlacing(.mpeg2, detected: true))
+        XCTAssertFalse(SW_ClockFreeDecode.needsDeinterlacing(.mpeg2, detected: false))
+    }
+
     func testPacedRetryRejectsShortOutputEvenWithinDurationTolerance() throws {
         let output = try temporaryDirectory().appendingPathComponent("retry.mov")
         try Data([1]).write(to: output)
@@ -31,6 +280,19 @@ final class RefactoringRegressionTests: XCTestCase {
     private func state(_ output: URL) -> TaptionPendingSaveState {
         TaptionPendingSaveState(planID: UUID(), temporaryOutputURL: output,
                                 saveDestination: .temporaryOnly, requiresRewardedAd: false)
+    }
+
+    func testRepeatedTemporaryCleanupPreservesDirectoriesAndReportsErrors() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("retry.mp4")
+        try Data([1]).write(to: file)
+        XCTAssertThrowsError(try MediaFileIdentity.removeTemporaryFileIfPresent(folder))
+        XCTAssertEqual(try Data(contentsOf: file), Data([1]))
+        try MediaFileIdentity.removeTemporaryFileIfPresent(file)
+        try MediaFileIdentity.removeTemporaryFileIfPresent(file)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
     func testEncoderRejectsSourceAsTemporaryOutputBeforeChangingBytes() async throws {

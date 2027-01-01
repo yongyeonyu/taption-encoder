@@ -1123,16 +1123,18 @@ extension CodecRoutePlannerTests {
 
         var metrics: (nonBlackRatio: Double, standardDeviation: Double)?
         let deadline = Date().addingTimeInterval(20)
-        while Date() < deadline, metrics == nil {
+        // An HLG clip may open with a fade from black. Require both visibility
+        // thresholds on one displayed frame within the original time budget.
+        while Date() < deadline {
             let hostTime = output.itemTime(forHostTime: CACurrentMediaTime())
             if output.hasNewPixelBuffer(forItemTime: hostTime),
                let buffer = output.copyPixelBuffer(forItemTime: hostTime, itemTimeForDisplay: nil),
                let data = try? pngData(from: buffer) {
-                metrics = try visiblePixelMetrics(fromPNGData: data)
+                let frame = try visiblePixelMetrics(fromPNGData: data)
+                metrics = frame
+                if frame.nonBlackRatio > 0.02, frame.standardDeviation > 3.0 { break }
             }
-            if metrics == nil {
-                try await Task.sleep(nanoseconds: 100_000_000)
-            }
+            try await Task.sleep(nanoseconds: 100_000_000)
         }
 
         let diagnostics = "status=\(item.status.rawValue) "
@@ -1784,6 +1786,13 @@ extension CodecRoutePlannerTests {
         XCTAssertEqual(report.metadata["sourcePreservingOutput"], "checked")
         XCTAssertEqual(report.metadata["actualResolution"], "1920x1080")
         XCTAssertEqual(report.metadata["actualAudioTracks"], "1")
+
+        var mismatched = outputAsset
+        mismatched.audioTracks[0].codec = .pcm
+        let advisory = try TaptionSourcePreservingExecutionAudit.verifyOutput(plan: plan, outputAsset: mismatched)
+        XCTAssertTrue(advisory.isPassing)
+        XCTAssertEqual(advisory.metadata["actualAudioCodec"], TaptionAudioCodec.pcm.rawValue)
+        XCTAssertTrue(advisory.warnings.contains { $0.contains("audio codec expected") })
     }
 
     func testSourcePreservingOutputVerificationAcceptsSmallAverageFrameRateDrift() throws {

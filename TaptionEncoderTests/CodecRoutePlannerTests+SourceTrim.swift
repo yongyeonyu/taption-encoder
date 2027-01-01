@@ -564,9 +564,9 @@ private final class SourceTrimRecordingEncoder: TaptionVideoEncoding, @unchecked
         plan: TaptionEncodingPlan,
         progress: @escaping (TaptionEncodingProgress) -> Void
     ) async throws -> TaptionEncodingResult {
-        lock.lock()
-        if let sourceURL = plan.sourceURL { urls.append(sourceURL) }
-        lock.unlock()
+        if let sourceURL = plan.sourceURL {
+            lock.withLock { urls.append(sourceURL) }
+        }
         return TaptionEncodingResult(
             planID: plan.id,
             temporaryOutputURL: plan.temporaryOutputURL ?? URL(fileURLWithPath: "/dev/null"),

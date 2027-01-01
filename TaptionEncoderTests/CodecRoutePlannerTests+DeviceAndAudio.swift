@@ -1106,6 +1106,8 @@ extension CodecRoutePlannerTests {
         let decoderArgument = try XCTUnwrap(decoderLine.components(separatedBy: "--enable-decoder=").last)
         let decoders = Set(decoderArgument.split(separator: ",").map(String.init))
         XCTAssertTrue(decoders.isSuperset(of: ["vc1", "vc1image", "y41p", "rawvideo", "pcm_s16le", "prores_raw"]))
+        XCTAssertTrue(decoders.isSuperset(of: ["mpeg2video", "mp2"]))
+        XCTAssertTrue(buildScript.contains("mpegps,mpegvideo"))
         XCTAssertFalse(buildScript.contains("--enable-gpl"))
         XCTAssertFalse(buildScript.contains("--enable-nonfree"))
         XCTAssertTrue(provenance.contains("H.265 / HEVC only in MP4 or MOV"))
@@ -1347,8 +1349,8 @@ extension CodecRoutePlannerTests {
                 extension: bridgeCase.fixtureExtension
             )
             let outputURL = temporaryTestURL(fileName: bridgeCase.outputFileName)
-            try? FileManager.default.removeItem(at: outputURL)
-            defer { try? FileManager.default.removeItem(at: outputURL) }
+            try? MediaFileIdentity.removeTemporaryFileIfPresent(outputURL)
+            defer { try? MediaFileIdentity.removeTemporaryFileIfPresent(outputURL) }
 
             let asset = TaptionVideoAsset(
                 displayName: sourceURL.lastPathComponent,
@@ -1464,10 +1466,11 @@ extension CodecRoutePlannerTests {
             )
         ]
 
+        let directory = temporaryTestURL(fileName: "bridge-resize")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
         for bridgeCase in cases {
-            let outputURL = temporaryTestURL(fileName: bridgeCase.outputFileName)
-            try? FileManager.default.removeItem(at: outputURL)
-            defer { try? FileManager.default.removeItem(at: outputURL) }
+            let outputURL = directory.appendingPathComponent(bridgeCase.outputFileName)
 
             let request = TaptionCodecTranscodeRequest(
                 sourceURL: sourceURL,

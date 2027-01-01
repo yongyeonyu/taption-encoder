@@ -226,12 +226,15 @@ extension CodecRoutePlannerTests {
             .deletingLastPathComponent()
         let homeViewURL = rootURL.appendingPathComponent("TaptionEncoder/Features/Home/HomeView.swift")
         let homeViewText = try String(contentsOf: homeViewURL, encoding: .utf8)
-        let landscapeStart = try XCTUnwrap(homeViewText.range(of: "private func padLandscapeHomeContent("))
+        let landscapeStart = try XCTUnwrap(homeViewText.range(of: "private func workspace("))
         let landscapeEnd = try XCTUnwrap(homeViewText[landscapeStart.upperBound...].range(of: "\n    private func topBanner"))
         let landscapeText = String(homeViewText[landscapeStart.lowerBound..<landscapeEnd.lowerBound])
-        let encodingRange = try XCTUnwrap(landscapeText.range(of: "encodingControls("))
+        XCTAssertTrue(landscapeText.contains("let controls = encodingControls("))
         let loadedRange = try XCTUnwrap(landscapeText.range(of: "loadedFilesPanel(metrics: metrics)"))
         let outputRange = try XCTUnwrap(landscapeText.range(of: "outputDisclosure(metrics: metrics)"))
+        let encodingRange = try XCTUnwrap(landscapeText.range(
+            of: "controls", range: outputRange.upperBound..<landscapeText.endIndex
+        ))
         XCTAssertLessThan(loadedRange.lowerBound, outputRange.lowerBound)
         XCTAssertLessThan(outputRange.lowerBound, encodingRange.lowerBound)
         XCTAssertFalse(landscapeText.contains("exitButton(metrics: metrics)"))

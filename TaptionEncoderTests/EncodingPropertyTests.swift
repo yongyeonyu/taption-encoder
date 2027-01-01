@@ -656,6 +656,19 @@ final class EncodingPropertyTests: XCTestCase {
     }
 
     /// Sound is moved by where it starts after the output's time 0, unless that is measuring noise.
+    func testAMRStartAtThreePacketsIsStableAcrossClockRounding() {
+        func silence(_ gap: Int64, amr: Bool = true) -> Int {
+            SW_StreamStart.silenceBeforeSound(
+                firstSoundMicroseconds: gap, playbackOriginMicroseconds: 0, sampleRate: 48_000, isAMR: amr
+            )
+        }
+        XCTAssertEqual(silence(59_499), 0)
+        XCTAssertEqual(silence(59_750), 2_868)
+        XCTAssertEqual(silence(60_250), 2_892)
+        XCTAssertEqual(silence(59_750, amr: false), 0)
+        XCTAssertEqual(silence(52_000), 0)
+    }
+
     func testSoundIsMovedByWhereItStarts() {
         checkProperty { random in
             let origin = Int64(random.int(-1_000_000_000...1_000_000_000))

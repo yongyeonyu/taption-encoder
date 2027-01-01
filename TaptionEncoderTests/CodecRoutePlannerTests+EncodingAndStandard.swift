@@ -1692,6 +1692,110 @@ extension CodecRoutePlannerTests {
 
     // MARK: - Explicit-bitrate writer path
 
+    func testAMRNarrowbandUsesPlannedRateWhenConverting3GP() async throws {
+        let source = try bundledTestFixtureURL(resourceName: "Narrowband", extension: "3gp")
+        let inspected = try await AVFoundationMediaInspector().inspectVideo(at: source)
+        let info = try XCTUnwrap(inspected.audioTracks.first)
+        XCTAssertEqual(inspected.videoTrack?.codec, .h264)
+        XCTAssertEqual(info.codec, .amr)
+        XCTAssertEqual(info.sampleRate, 8_000)
+        let directory = try makeEvidenceDirectory(named: "amr-to-aac")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let output = directory.appendingPathComponent("converted.mov")
+        let request = TaptionCodecTranscodeRequest(
+            sourceURL: source, outputURL: output, route: TaptionCodecRoute(sourceCodec: .h264, outputCodec: .hevc),
+            options: TaptionCodecTranscodeOptions(
+                outputPolicy: TaptionVideoOutputPolicy(videoCodec: .hevc, audioCodec: .aac, container: .mov),
+                preserveAudioWhenPossible: true
+            )
+        )
+        let input = AVURLAsset(url: source)
+        if let tracks = try? await input.loadTracks(withMediaType: .audio), !tracks.isEmpty {
+            let plan = try await HW_AppleHEVCCodecAlgorithm.sizedWriterAudioPlan(for: request, asset: input)
+            guard case let .reencode(_, settings)? = plan else { return XCTFail("AMR requires re-encoding") }
+            XCTAssertEqual(settings[AVSampleRateKey] as? Double, 48_000)
+        }
+        _ = try await HW_AppleHEVCCodecAlgorithm.transcode(request: request, progress: { _ in })
+        let video = try await AVURLAsset(url: output).loadTracks(withMediaType: .video)
+        XCTAssertEqual(video.count, 1)
+        let written = try await AVURLAsset(url: output).loadTracks(withMediaType: .audio)
+        let audio = try XCTUnwrap(written.first)
+        let formats = try await audio.load(.formatDescriptions)
+        let converted = TaptionAudioFormatDescriptionParser.trackInfo(from: formats, estimatedBitrate: nil)
+        XCTAssertEqual(converted.codec, .aac)
+        XCTAssertEqual(converted.sampleRate, 48_000)
+        let range = try await audio.load(.timeRange)
+        XCTAssertEqual(range.duration.seconds, 3, accuracy: 0.05)
+    }
+
+    func testMOVWriterActuallyEmitsRequestedAudio() async throws {
+        let source = try bundledTestFixtureURL(resourceName: "Audio Source", extension: "mov")
+        let directory = try makeEvidenceDirectory(named: "mov-audio-codecs")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for codec: TaptionAudioCodec in [.pcm, .alac, .aac] {
+            let output = directory.appendingPathComponent(codec.rawValue + ".mov")
+            let request = TaptionCodecTranscodeRequest(
+                sourceURL: source, outputURL: output,
+                route: TaptionCodecRoute(sourceCodec: .h264, outputCodec: .h264),
+                options: TaptionCodecTranscodeOptions(
+                    outputPolicy: TaptionVideoOutputPolicy(videoCodec: .h264, audioCodec: codec, container: .mov),
+                    preserveAudioWhenPossible: true
+                )
+            )
+            let result = try await HW_AppleHEVCCodecAlgorithm.transcodeWithSizedWriterIfEligible(
+                request: request, progress: { _ in }
+            )
+            XCTAssertNotNil(result)
+            let asset = AVURLAsset(url: output)
+            let tracks = try await asset.loadTracks(withMediaType: .audio)
+            let audio = try XCTUnwrap(tracks.first)
+            let descriptions = try await audio.load(.formatDescriptions)
+            XCTAssertEqual(TaptionAudioFormatDescriptionParser.codec(from: descriptions), codec)
+            let range = try await audio.load(.timeRange)
+            XCTAssertEqual(range.duration.seconds, 3, accuracy: 0.05)
+        }
+    }
+
+    func testMatroskaHeaderReadsClockwiseRotationAndColourWithoutVideoDecoder() async throws {
+        let source = try bundledTestFixtureURL(resourceName: "Rotation Tags", extension: "mkv")
+        let header = try XCTUnwrap(SW_FFmpegDecodeBridgeVideoGeometryProbe.inspect(sourceURL: source))
+        XCTAssertEqual(header.clockwiseDegrees, 270)
+        XCTAssertEqual(header.color.primaries, .bt2020)
+        XCTAssertEqual(header.color.transfer, .pq)
+        XCTAssertEqual(header.color.matrix, .bt2020NonConstantLuminance)
+        XCTAssertTrue(header.color.isHDR)
+        let inspected = try await SW_VLCMediaInspector().inspectVideo(at: source)
+        XCTAssertEqual(inspected.videoTrack?.displaySize, TaptionPixelSize(width: 96, height: 160))
+        XCTAssertEqual(inspected.videoTrack?.rotationDegrees, 270)
+        XCTAssertEqual(inspected.videoTrack?.color, header.color)
+        let configuration = try SW_AV1HEVCTranscodeConfiguration.make(
+            asset: inspected, outputURL: source.deletingPathExtension().appendingPathExtension("mp4")
+        )
+        XCTAssertEqual(configuration.clockwiseRotation, 270)
+        XCTAssertTrue(configuration.needsFrameComposition)
+    }
+
+    func testLongSubtitleDoesNotBecomeASilentVideoDurationOrAnEarlyDecodeLimit() async throws {
+        let source = try bundledTestFixtureURL(resourceName: "Long Subtitles", extension: "mkv")
+        var asset = try await SW_VLCMediaInspector().inspectVideo(at: source)
+        XCTAssertEqual(try XCTUnwrap(asset.duration), 5, accuracy: 0.01)
+        let requirements = TaptionSourcePreservationRequirements(asset: asset)
+        XCTAssertEqual(try XCTUnwrap(requirements.duration), 3, accuracy: 0.01)
+        let configuration = try SW_AV1HEVCTranscodeConfiguration.make(
+            asset: asset, outputURL: source.deletingPathExtension().appendingPathExtension("mp4")
+        )
+        XCTAssertEqual(configuration.expectedFrameCount, 50)
+        let seconds = SW_FrameTiming.sourceVideoSeconds(
+            containerSeconds: configuration.duration.seconds, videoTrackSeconds: configuration.silentVideoEnd,
+            sourceHasAudio: false, latestNewPictureEndSeconds: 0.6
+        )
+        XCTAssertTrue(SW_FrameTiming.isVideoCutShort(writtenSeconds: 0.6, sourceSeconds: seconds))
+        XCTAssertFalse(SW_FrameTiming.isVideoCutShort(writtenSeconds: 3, sourceSeconds: seconds))
+        asset.audioTracks = [TaptionAudioTrackInfo(codec: .aac)]
+        XCTAssertNil(asset.silentVideoEnd)
+        XCTAssertEqual(TaptionSourcePreservationRequirements(asset: asset).duration, asset.duration)
+    }
+
     func testSizedWriterEncodeOnlyTakesFramesItCanWriteFaithfully() {
         func accepts(
             sourceCodec: TaptionVideoCodec = .hevc,
@@ -1726,8 +1830,10 @@ extension CodecRoutePlannerTests {
         XCTAssertTrue(accepts(color: TaptionColorDescription(bitDepth: 10, isHDR: true)))
         // An explicit Main 10 profile is still a request this writer does not answer.
         XCTAssertFalse(accepts(profile: .main10))
-        // The writer produces AAC (copying it through, or decoding the source to PCM and encoding it). An audio
-        // codec it cannot produce is still the export session's job.
+        for codec: TaptionAudioCodec in [.pcm, .alac] {
+            XCTAssertTrue(accepts(container: .mov, audioCodec: codec))
+            XCTAssertFalse(accepts(container: .mp4, audioCodec: codec))
+        }
         XCTAssertFalse(accepts(audioCodec: .opus))
         // Nor can it write a container it does not support.
         XCTAssertFalse(accepts(container: .mkv))

@@ -478,6 +478,10 @@ extension CodecRoutePlannerTests {
         #if targetEnvironment(simulator)
         throw XCTSkip("Needs a device AV1 decoder.")
         #else
+        try XCTSkipUnless(
+            HW_CodecCapabilityProbe.hardwareDecodeSupported(for: .av1) == true,
+            "Forced hardware AV1 requires an AV1 hardware decoder. Verify software conversion separately."
+        )
         // The fixture is pushed into the app container before the run, because an AV1 file cannot be produced by
         // this app or by the test bundle itself:
         //   ffmpeg -f lavfi -i "testsrc2=size=640x480:rate=30:duration=1.5" \

@@ -306,7 +306,110 @@ final class ResizableWindowRenderTests: XCTestCase {
         ("mac-wide", CGSize(width: 1440, height: 900)),
     ]
 
+    func testAdaptiveEncoderWorkspace() {
+        for width in [466, 626, 669, 834, 1024, 1194] {
+            let metrics = HomeLayoutMetrics(size: CGSize(width: CGFloat(width), height: 890))
+            XCTAssertTrue(metrics.usesWorkspace)
+            XCTAssertEqual(metrics.usesInlineSources, width >= 626)
+            XCTAssertEqual(metrics.inspectorWidth != nil, width >= 834)
+            if let width = metrics.inspectorWidth {
+                XCTAssertGreaterThanOrEqual(metrics.workspaceWidth - width - 33, 420)
+            }
+        }
+        let cover = HomeLayoutMetrics(
+            size: CGSize(width: 382, height: 678),
+            safeAreaInsets: EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 84)
+        )
+        XCTAssertTrue(cover.usesWorkspace)
+        XCTAssertLessThanOrEqual(cover.canvasWidth, 382)
+        XCTAssertNil(cover.inspectorWidth)
+        let insetInner = HomeLayoutMetrics(size: CGSize(width: 890, height: 532))
+        XCTAssertNotNil(insetInner.inspectorWidth)
+        XCTAssertFalse(HomeLayoutMetrics(size: CGSize(width: 440, height: 956)).usesWorkspace)
+    }
+
+    #if DEBUG
+    private func renderLoadedWorkspace(at directory: URL) throws {
+        let model = HomeViewModel(environment: .phase0)
+        let urls = ["Seoul.mp4", "Evening.mp4", "River.mp4", "Garden.mp4"].map {
+            directory.deletingLastPathComponent().appendingPathComponent($0)
+        }
+        model.startFilesFlow(urls: urls)
+        let deadline = Date().addingTimeInterval(90)
+        while (model.fileCardSnapshots.count != urls.count || model.state.isBusy) && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        XCTAssertFalse(model.state.isBusy)
+        XCTAssertEqual(model.fileCardSnapshots.count, urls.count)
+        // The first appearance starts wallet refresh and async thumbnail loading.
+        // Mount once before sampling either scheme so both see the same queue.
+        let warmup = UIHostingController(rootView: HomeView(previewModel: model, showingOutput: false))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 834, height: 1194))
+        window.rootViewController = warmup
+        window.makeKeyAndVisible()
+        RunLoop.current.run(until: Date().addingTimeInterval(12))
+        window.isHidden = true
+        let enlarged = ProcessInfo.processInfo.environment["ENCODER_MAX_TYPE"] == "1"
+        let sizes = [("pad", 834, 1194), ("wide", 1194, 834),
+                     ("inner", 669, 951), ("open", 951, 669),
+                     ("folded", 466, 678), ("short", 890, 532)]
+        for (name, width, height) in sizes {
+            let size = CGSize(width: CGFloat(width), height: CGFloat(height))
+            for output in [false, true] {
+                for scheme in [ColorScheme.light, .dark] {
+                    let suffix = output ? "settings" : "queue"
+                    let mode = scheme == .light ? "light" : "dark"
+                    let view = HomeView(previewModel: model, showingOutput: output)
+                        .environment(\.dynamicTypeSize, enlarged ? .accessibility5 : .large)
+                        .environment(\.colorScheme, scheme)
+                        .frame(width: size.width, height: size.height)
+                        .ignoresSafeArea()
+                    try render(AnyView(view), named: "\(name)-\(suffix)-\(mode)", size: size,
+                               into: directory, style: scheme == .dark ? .dark : .light)
+                }
+            }
+        }
+    }
+    #endif
+
+    func testEmptyQueueAtMaximumTypeExpandsBeyondPhonePanelMinimum() {
+        func height(at size: DynamicTypeSize) -> CGFloat {
+            let panel = LoadedFilesPanelView(
+                files: [], contentScale: 1, panelHeight: 90,
+                onSelect: { _ in }, onPlay: { _ in }, onToggleSelection: { _ in },
+                onDelete: { _ in }, onMove: { _, _ in }, onMoveEnded: {}
+            )
+            .environment(\.locale, Locale(identifier: "ko"))
+            .environment(\.dynamicTypeSize, size)
+            .fixedSize(horizontal: false, vertical: true)
+            return UIHostingController(rootView: panel).sizeThatFits(in: CGSize(width: 330, height: 800)).height
+        }
+
+        XCTAssertGreaterThanOrEqual(height(at: .large), 90)
+        XCTAssertGreaterThan(height(at: .accessibility5), height(at: .large))
+    }
+
     func testRenderHomeAtResizableWindowSizesWhenRequested() throws {
+        if let path = ProcessInfo.processInfo.environment["ENCODER_WORKSPACE_SHOTS"] {
+            let output = URL(fileURLWithPath: path, isDirectory: true)
+            try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["ENCODER_LOADED_PREVIEW"] == "1" {
+                return try renderLoadedWorkspace(at: output)
+            }
+            #endif
+            for (name, width, height) in [("pad", 834, 1194), ("wide", 1194, 834),
+                                         ("cover", 466, 678), ("inner", 626, 890),
+                                         ("open", 890, 626), ("ax", 834, 1194), ("phoneMax", 375, 812)] {
+                let size = CGSize(width: CGFloat(width), height: CGFloat(height))
+                let view = HomeView()
+                    .environment(\.dynamicTypeSize, name == "phoneMax" ? .accessibility5 : (name == "ax" ? .accessibility3 : .large))
+                    .frame(width: size.width, height: size.height)
+                    .ignoresSafeArea()
+                try render(AnyView(view), named: name, size: size, into: output)
+            }
+            return
+        }
         let output = try outputFolder()
         for item in homeSizes {
             try render(AnyView(HomeView()), named: "home-\(item.name)", size: item.points, into: output)
@@ -326,21 +429,26 @@ final class ResizableWindowRenderTests: XCTestCase {
         _ view: AnyView,
         named name: String,
         size: CGSize,
-        into output: URL
+        into output: URL,
+        style: UIUserInterfaceStyle = .unspecified
     ) throws {
         let frame = CGRect(origin: .zero, size: size)
         let window = UIWindow(frame: frame)
+        window.overrideUserInterfaceStyle = style
         let host = UIHostingController(rootView: view)
         host.view.frame = frame
         window.rootViewController = host
         window.makeKeyAndVisible()
         window.layoutIfNeeded()
-        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
-        for _ in 0..<3 where host.presentedViewController != nil {
+        RunLoop.current.run(until: Date().addingTimeInterval(ProcessInfo.processInfo.environment["ENCODER_WORKSPACE_SHOTS"] == nil ? 1.5 : 6))
+        for _ in 0..<3 where style == .unspecified && host.presentedViewController != nil {
             host.dismiss(animated: false)
             RunLoop.current.run(until: Date().addingTimeInterval(0.4))
         }
         window.layoutIfNeeded()
+        if style != .unspecified {
+            XCTAssertEqual(host.presentedViewController != nil, name.contains("-settings-"), name)
+        }
 
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2

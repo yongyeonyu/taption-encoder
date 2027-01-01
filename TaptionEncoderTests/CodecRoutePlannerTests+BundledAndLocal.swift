@@ -650,16 +650,38 @@ extension CodecRoutePlannerTests {
         }
     }
 
-    /// A dropped deinterlaced picture triggers a complete clocked retry, keeping the first picture and removing combing.
+    func testMPEGPictureFlagRequiresCompleteCodingExtension() {
+        let prefix = Data([0, 0, 1, 0xb3, 0x2d, 0x01, 0xe0, 0x14,
+                           0, 0, 1, 0xb5, 0x8f, 0xff, 0xf3, 0x84])
+        XCTAssertFalse(SW_ClockFreeDecode.interlacedPictureHeader(prefix))
+        XCTAssertFalse(SW_ClockFreeDecode.interlacedPictureHeader(prefix + Data([0x80])))
+        XCTAssertTrue(SW_ClockFreeDecode.interlacedPictureHeader(prefix + Data([0])))
+    }
+
+    /// The PS decoder must drain delayed pictures and blend both fields without a playback deadline.
     func testAnInterlacedSourceKeepsEveryDeinterlacedPicture() async throws {
         let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Interlaced MPEG-2", withExtension: "mpg"))
         let fast = try await convertForDecodeComparison(sourceURL: source, clockFree: true)
         defer { try? FileManager.default.removeItem(at: fast.url) }
 
-        XCTAssertFalse(fast.decodedWithoutClock, "interlaced video must use the frame-preserving clocked decode")
-        // 1.5 s at 30000/1001 frames a second.
-        XCTAssertEqual(fast.frameCount, 46)
-        XCTAssertEqual(fast.videoSeconds, 1.534875, accuracy: 0.02)
+        XCTAssertTrue(SW_MPEG2HEVCTranscoder.usesFieldBlend(source))
+        XCTAssertFalse(fast.decodedWithoutClock, "PS does not use VLC stream output")
+        // The elementary stream has 45 picture start codes. VLC auto mode
+        // previously displayed picture zero twice while enabling its filter.
+        XCTAssertEqual(fast.frameCount, 45)
+        // The PS starts with audio at 0.523344 s and video at 0.533367 s.
+        // AVFoundation includes the leading empty edit in the video track duration.
+        let asset = AVURLAsset(url: fast.url)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let video = try XCTUnwrap(tracks.first)
+        let segments = try await video.load(.segments)
+        let pictures = segments.filter { !$0.isEmpty }.map { $0.timeMapping.target }
+        let first = try XCTUnwrap(pictures.first)
+        let lead = 0.533367 - 0.523344
+        let duration = 45 * 1001.0 / 30000
+        XCTAssertEqual(first.start.seconds, lead, accuracy: 0.002)
+        XCTAssertEqual(pictures.reduce(0.0) { $0 + $1.duration.seconds }, duration, accuracy: 0.005)
+        XCTAssertEqual(fast.videoSeconds, lead + duration, accuracy: 0.005)
         XCTAssertGreaterThan(fast.audioSeconds, 1.3)
         let combing = try await combingRatio(fast.url, frameIndex: 22)
         // About 1.2 for the source's own woven fields, about 0.93 once deinterlaced.
@@ -2623,3 +2645,71 @@ extension CodecRoutePlannerTests {
     }
 
 }
+
+#if canImport(TaptionFFmpegDecodeBridge)
+extension CodecRoutePlannerTests {
+    // MPEG-4 Visual and 16 kHz PCM, one second each. The late track has a
+    // half-second empty edit. Check both the offset and the nonempty tail.
+    func testBridgePreservesMovieTrackOffsets() async throws {
+        for name in ["Late Video", "Late Audio"] {
+            let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "mov"))
+            try await checkBridgeTimeline(url, resized: name == "Late Audio")
+        }
+    }
+
+    func testCameraPCMTimelineWithOffsetFootage() async throws {
+        guard let path = ProcessInfo.processInfo.environment["TAPTION_RAW_OFFSET_FIXTURES"] else {
+            throw XCTSkip("Set TAPTION_RAW_OFFSET_FIXTURES to the two offset ProRes RAW MOV samples.")
+        }
+        for name in ["0.mov", "1.mov"] {
+            try await checkBridgeTimeline(
+                URL(fileURLWithPath: path).appendingPathComponent(name), resized: false, cameraRAW: true
+            )
+        }
+    }
+
+    private func checkBridgeTimeline(_ source: URL, resized: Bool, cameraRAW: Bool = false) async throws {
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mov")
+        defer { try? MediaFileIdentity.removeTemporaryFileIfPresent(output) }
+        if cameraRAW {
+            // A direct bridge call misses rejections in the app's route selection.
+            let request = TaptionCodecTranscodeRequest(
+                sourceURL: source, outputURL: output,
+                route: TaptionCodecRoute(sourceCodec: .proResRaw, outputCodec: .hevc),
+                options: TaptionCodecTranscodeOptions(
+                    outputPolicy: TaptionVideoOutputPolicy(videoCodec: .hevc, audioCodec: .pcm, container: .mov),
+                    preserveAudioWhenPossible: true
+                )
+            )
+            _ = try await TaptionCodecTranscodingRegistry.live.transcode(
+                request: request, executionKind: .mixed, progress: { _ in }
+            )
+            let tracks = try await AVURLAsset(url: output).loadTracks(withMediaType: .audio)
+            let track = try XCTUnwrap(tracks.first)
+            let descriptions = try await track.load(.formatDescriptions)
+            XCTAssertEqual(TaptionAudioFormatDescriptionParser.codec(from: descriptions), .pcm)
+        } else {
+            _ = try await SW_FFmpegDecodeBridgeCommandRunner(
+                preserveAudioWhenPossible: true, outputAudioCodec: .pcm,
+                resizeTo: resized ? TaptionPixelSize(width: 80, height: 48) : nil
+            ).run(commandPlan: SW_FFmpegCommandPlan(
+                sourceURL: source, outputURL: output, routeSummary: "Track offset check", arguments: []
+            ))
+        }
+        func range(_ url: URL, _ type: AVMediaType) async throws -> CMTimeRange {
+            let tracks = try await AVURLAsset(url: url).loadTracks(withMediaType: type)
+            let track = try XCTUnwrap(tracks.first)
+            let segments = try await track.load(.segments).filter { !$0.isEmpty }
+            let first = try XCTUnwrap(segments.first).timeMapping.target.start
+            let last = try XCTUnwrap(segments.last).timeMapping.target.end
+            return CMTimeRange(start: first, end: last)
+        }
+        for type in [AVMediaType.video, .audio] {
+            let original = try await range(source, type)
+            let written = try await range(output, type)
+            XCTAssertEqual(written.start.seconds, original.start.seconds, accuracy: 0.003, "\(source.lastPathComponent) \(type)")
+            XCTAssertEqual(written.end.seconds, original.end.seconds, accuracy: 0.003, "\(source.lastPathComponent) \(type)")
+        }
+    }
+}
+#endif
