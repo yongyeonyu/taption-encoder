@@ -10,7 +10,7 @@ packages:
     url: https://github.com/harflabs/SwiftVLC.git
     exactVersion: 0.10.1
   bokki-encoder-kit:
-    path: ../../bokki-encoder-kit
+    path: ../Packages/bokki-encoder-kit
   BOKKIBYOA:
     path: "../../BOKKI BYOA"
   PostHog:

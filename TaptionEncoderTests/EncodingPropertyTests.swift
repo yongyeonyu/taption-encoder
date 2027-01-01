@@ -207,7 +207,7 @@ final class EncodingPropertyTests: XCTestCase {
         let trim = try sourceText("TaptionEncoder/Core/Encoding/SourceTrim.swift")
         XCTAssertTrue(trim.contains("try await LosslessCopy.finishTransfer("))
         XCTAssertTrue(trim.contains("defer { try? FileManager.default.removeItem(at: staging) }"))
-        let transfer = try sourceText("../bokki-encoder-kit/Sources/BokkiEncoderCore/LosslessCopy.swift")
+        let transfer = try sourceText("Packages/bokki-encoder-kit/Sources/BokkiEncoderCore/LosslessCopy.swift")
         XCTAssertTrue(transfer.contains("if reader.status == .reading { reader.cancelReading() }"))
         XCTAssertTrue(transfer.contains("if writer.status == .writing { writer.cancelWriting() }"))
     }

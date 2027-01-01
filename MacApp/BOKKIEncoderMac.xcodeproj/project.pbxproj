@@ -809,7 +809,7 @@
 /* Begin XCLocalSwiftPackageReference section */
 		0F5A31B0497D354402C6C30A /* XCLocalSwiftPackageReference "bokki-encoder-kit" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = "../../bokki-encoder-kit";
+			relativePath = "../Packages/bokki-encoder-kit";
 		};
 		B10A00000000000000000003 /* XCLocalSwiftPackageReference "BOKKI BYOA" */ = {
 			isa = XCLocalSwiftPackageReference;

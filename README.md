@@ -11,10 +11,8 @@ products and their rules are in [`docs/release.md`](docs/release.md) §7.
 
 ## Shared video engine
 
-Both Xcode projects use the sibling [bokki-encoder-kit](../bokki-encoder-kit) checkout, as do
-CAM, Editor and Filter. Put the kit containing `VideoEncoding` and `EncoderOutputPolicy` (core
-01.02.00) next to this checkout on development machines and build runners. The old remote
-1.0.0 package lacks these APIs. See [app integration and verification](docs/encoder-integration.md).
+The iOS and Mac projects use [bokki-encoder-kit](Packages/bokki-encoder-kit) from this repository.
+Editor and Filter also use this package. See [app integration and verification](docs/encoder-integration.md).
 
 ## Quick start
 

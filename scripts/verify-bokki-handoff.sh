@@ -1,8 +1,8 @@
 #!/bin/bash
-# Run after swift test in the sibling kit. No personal media or app sandbox access.
+# Run after swift test in Packages/bokki-encoder-kit. No personal media or app sandbox access.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-modules=${1:-../bokki-encoder-kit/.build/debug}
+modules=${1:-Packages/bokki-encoder-kit/.build/debug}
 work=$(mktemp -d "${TMPDIR:-/tmp}/bokki-handoff.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 cat > "$work/Copy.swift" <<'SWIFT'

@@ -21,7 +21,7 @@ The iOS target pins `BOKKIBYOA` to the private Swift package
 `yongyeonyu/bokki-byoa-swift` at **1.0.1**. Check the resolved revision in
 `TaptionEncoder.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`
 (resolved revision `ce54ac7145f9438af4bbacdb42cc4beaf59ca562`).
-The shared encoder core remains the local `../bokki-encoder-kit` dependency.
+The shared encoder core is included in `Packages/bokki-encoder-kit`.
 Package resolution needs authorized access to the private BYOA repository; never put
 credentials in the project, logs, or documentation.
 
@@ -495,9 +495,7 @@ only has Xcode 26.6 and the project needs the iOS 27 SDK, so hosted CI cannot ev
 hook call one script on purpose: "verified" has exactly one definition, or someone eventually has local
 green and CI red and trusts neither.
 
-The runner needs the same local `../bokki-encoder-kit` checkout as the Xcode projects.
-Provision it alongside the runner's repository checkout before starting the job.
-The checkout action fetches only Encoder. See [shared core requirements and media checks](encoder-integration.md).
+The Encoder checkout includes the shared core for both Xcode projects. See [shared core requirements and media checks](encoder-integration.md).
 Run the package tests separately when changing the core.
 
 **CI works only while that Mac and the runner are online.** When they are not, jobs queue; they do not

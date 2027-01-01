@@ -29,18 +29,20 @@ Chart sends look selections to Filter and does not need a video encoder.
 
 ## Use
 
-A sibling checkout, like `finalier-kit`:
+From an app checked out alongside `BOKKI Encoder`, use the package in the Encoder repository.
 
 ```swift
-.package(path: "../bokki-encoder-kit")
+.package(path: "../BOKKI Encoder/Packages/bokki-encoder-kit")
 // …
 .product(name: "BokkiEncoderCore", package: "bokki-encoder-kit")
 ```
 
 ## Test
 
+From the Encoder repository root on macOS, set `TMPDIR` to a directory on the build volume and run
+
 ```bash
-xcodebuild test -scheme BokkiEncoderKit -destination 'platform=macOS' OTHER_SWIFT_FLAGS="-disable-sandbox"
+swift test --package-path Packages/bokki-encoder-kit --scratch-path "$TMPDIR/bokki-core" --jobs 1
 ```
 
-`swift test` is blocked at the manifest stage on the development Mac (sandbox), so use `xcodebuild`.
+See [the integration checks](../../docs/encoder-integration.md) for media verification.

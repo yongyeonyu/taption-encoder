@@ -1,6 +1,6 @@
 # ENC1215 · BOKKI 영상 연동
 
-`../bokki-encoder-kit`의 `BokkiEncoderCore`가 공통 코드다. Encoder iOS와 Mac, Editor, Filter, CAM은 같은 체크아웃을 참조한다. 01.02.00의 검증된 원격 커밋은 `4a0c7649eee493da2b2a1ceeea5d798f62f6ee72`다. 각 저장소를 별도로 복제하거나 CI에서 빌드할 때도 같은 위치에 이 revision의 소스를 준비한다. 공용 코어 macOS Swift 테스트 16건이 통과했으며 앱별 실기기 출력 검증과 구분한다.
+`Packages/bokki-encoder-kit`에 공용 Swift 패키지 `BokkiEncoderCore`가 포함돼 있다. 01.02.00의 원본 커밋은 `4a0c7649eee493da2b2a1ceeea5d798f62f6ee72`다. Encoder iOS와 Mac은 이 저장소의 패키지를 직접 사용한다. Editor와 Filter는 인접한 `BOKKI Encoder/Packages/bokki-encoder-kit`을 참조하며 CAM은 원격 버전을 고정한다.
 
 | 경로 | 처리 기준 |
 |---|---|
@@ -25,7 +25,7 @@ Encoder는 단일 MOV의 무변환 컷에서 원본 메타데이터를 전달한
 공용 패키지에서 Swift 테스트를 실행하고 생성된 debug 모듈 경로를 아래 스크립트에 넘긴다. macOS의 Swift, ffmpeg(libx264 포함), ffprobe, Python 3와 CAM의 비교 스크립트를 사용한다.
 
 ```bash
-swift test --package-path ../bokki-encoder-kit --scratch-path "$TMPDIR/bokki-core"
+swift test --package-path Packages/bokki-encoder-kit --scratch-path "$TMPDIR/bokki-core"
 ./scripts/verify-bokki-handoff.sh "$TMPDIR/bokki-core/debug"
 ```
 
