@@ -68,6 +68,7 @@ extension HomeViewModel {
         let outputURL = VideoMerger.outputURL(firstClip: URL(fileURLWithPath: names[first] ?? first.lastPathComponent),
                                               directory: directory)
         let startedAt = Date()
+        activeMergeOutput = outputURL
         state = .encoding(mergeProgressSnapshot(fraction: 0, count: urls.count, startedAt: startedAt))
         activeTask?.cancel()
         activeTask = Task { [weak self] in
@@ -76,9 +77,10 @@ extension HomeViewModel {
                     urls: urls,
                     to: outputURL,
                     displayName: { names[$0] ?? $0.lastPathComponent },
-                    progress: { fraction in
+                    progress: { [weak self] fraction in
                         Task { @MainActor [weak self] in
-                            self?.updateMergeProgress(fraction: fraction, count: urls.count, startedAt: startedAt)
+                            self?.updateMergeProgress(outputURL: outputURL, fraction: fraction,
+                                                      count: urls.count, startedAt: startedAt)
                         }
                     }
                 )
@@ -102,18 +104,20 @@ extension HomeViewModel {
         )
     }
 
-    func updateMergeProgress(fraction: Double, count: Int, startedAt: Date) {
-        guard case .encoding(let current) = state, current.backendLabel == "Merge" else { return }
+    func updateMergeProgress(outputURL: URL, fraction: Double, count: Int, startedAt: Date) {
+        guard activeMergeOutput == outputURL, case .encoding(let current) = state,
+              current.backendLabel == "Merge" else { return }
         state = .encoding(mergeProgressSnapshot(fraction: fraction, count: count, startedAt: startedAt))
     }
 
     /// The merged file is converted like any single video, so it costs one Star.
     func finishMerge(outputURL: URL, outputFolderURL: URL, count: Int) {
-        guard case .encoding(let current) = state, current.backendLabel == "Merge" else {
-            try? FileManager.default.removeItem(at: outputURL)
-            VideoMerger.removeEmptyRunDirectory(for: outputURL)
+        guard activeMergeOutput == outputURL, case .encoding(let current) = state,
+              current.backendLabel == "Merge" else {
+            handleMergeFailure(CancellationError(), outputURL: outputURL)
             return
         }
+        activeMergeOutput = nil
         AppLogger.info("Multi-file merge finished", category: .encoding, metadata: ["count": "\(count)"])
         activeTask = nil
         state = .idle
@@ -126,6 +130,8 @@ extension HomeViewModel {
     func handleMergeFailure(_ error: Error, outputURL: URL) {
         try? FileManager.default.removeItem(at: outputURL)
         VideoMerger.removeEmptyRunDirectory(for: outputURL)
+        guard activeMergeOutput == outputURL else { return }
+        activeMergeOutput = nil
         if error is CancellationError || state == .cancelling {
             AppLogger.info("Multi-file merge cancelled", category: .encoding)
             activeTask = nil

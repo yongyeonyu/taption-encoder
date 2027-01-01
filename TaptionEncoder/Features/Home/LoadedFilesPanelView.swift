@@ -47,6 +47,7 @@ struct LoadedFilesPanelView: View {
     var files: [EncodingFileCardSnapshot]
     var contentScale: CGFloat
     /// The most height the panel may take. A shorter queue takes only what its cards need.
+    var availableWidth: CGFloat? = nil
     var panelHeight: CGFloat
     var onSelect: (String) -> Void
     var onPlay: (String) -> Void
@@ -107,6 +108,7 @@ struct LoadedFilesPanelView: View {
                                     EncodingFileCardView(
                                         file: file,
                                         contentScale: contentScale,
+                                        availableWidth: availableWidth,
                                         selectedGroupCount: selectedCount,
                                         isGroupPressAnchor: pressedGroupAnchorID == file.id,
                                         isBundledByGroupPress: groupPressActive
@@ -178,7 +180,8 @@ struct LoadedFilesPanelView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: visibleHeight)
+        .frame(height: files.isEmpty ? nil : visibleHeight)
+        .frame(minHeight: files.isEmpty ? panelHeight : nil)
         .clipped()
     }
 
@@ -234,17 +237,20 @@ struct LoadedFilesPanelView: View {
         }
     }
 
-    /// Text only: an icon here looked tappable, but adding happens with the buttons above.
     private var emptyState: some View {
         VStack(spacing: 12 * contentScale) {
+            if availableWidth != nil {
+                Image(systemName: "film.stack")
+                    .font(.system(size: 38, weight: .light))
+                    .foregroundStyle(HomePalette.mutedText)
+                    .accessibilityHidden(true)
+            }
             Text("Add videos to compress")
-                .font((contentScale < 0.9 ? Font.subheadline : Font.title3).weight(.semibold))
-                .foregroundStyle(TaptionTheme.primaryText)
+                .font(.title2.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(HomePalette.primaryText)
                 .multilineTextAlignment(.center)
-            Text("Tap File, Album or Folder above to add videos. Everything stays on this device.")
-                .font(contentScale < 0.9 ? .caption : .subheadline)
-                .foregroundStyle(TaptionTheme.mutedText)
-                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(12 * contentScale)
@@ -265,7 +271,7 @@ private struct QueueTrimIcon: View {
             Image(systemName: "pencil")
                 .font(.system(size: 12 * contentScale, weight: .bold))
                 .padding(1.5 * contentScale)
-                .background(Circle().fill(TaptionTheme.appBackground))
+                .background(Circle().fill(HomePalette.appBackground))
         }
         .accessibilityHidden(true)
     }
@@ -274,6 +280,7 @@ private struct QueueTrimIcon: View {
 private struct EncodingFileCardView: View {
     var file: EncodingFileCardSnapshot
     var contentScale: CGFloat
+    var availableWidth: CGFloat?
     var selectedGroupCount: Int
     var isGroupPressAnchor: Bool
     var isBundledByGroupPress: Bool
@@ -328,28 +335,36 @@ private struct EncodingFileCardView: View {
             .animation(queueSpringAnimation, value: isBundledByGroupPress)
     }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     private var cardContent: some View {
-        HStack(alignment: .center, spacing: 12 * contentScale) {
+        let expanded = availableWidth.map { $0 < 320 } ?? (typeSize >= .xLarge)
+        let wraps = expanded || typeSize >= .xLarge
+        let layout = expanded
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 10 * contentScale))
+        return layout {
             QueueFileThumbnailView(
                 sourceURL: file.thumbnailSourceURL,
                 canAttemptThumbnail: file.isInteractable,
                 playbackGestureEnabled: thumbnailPlaybackEnabled,
-                contentScale: contentScale,
+                contentScale: (availableWidth ?? 0) >= 500 ? 1.28 : contentScale,
                 usesListLayout: true,
                 onPlay: onPlay
             )
 
             VStack(alignment: .leading, spacing: 5 * contentScale) {
                 Text(file.fileName)
-                    .font(.system(size: 15 * contentScale, weight: .medium))
-                    .foregroundStyle(file.isInteractable ? TaptionTheme.primaryText : TaptionTheme.disabledText)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(file.isInteractable ? HomePalette.primaryText : HomePalette.disabledText)
+                    .lineLimit(wraps ? nil : 1)
+                    .truncationMode(wraps ? .tail : .middle)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let info = file.videoInfo {
                     Text("\(info.duration) · \(info.fileSize)")
-                        .font(.system(size: 12 * contentScale))
-                        .foregroundStyle(TaptionTheme.mutedText)
-                        .lineLimit(1)
+                        .font(.caption)
+                        .foregroundStyle(HomePalette.mutedText)
+                        .lineLimit(wraps ? nil : 1)
                         .minimumScaleFactor(0.8)
                 }
                 if let trimmedDuration = file.trimmedDuration {
@@ -359,59 +374,61 @@ private struct EncodingFileCardView: View {
                             : String(localized: "Trimmed to \(TrimTimeText.string(trimmedDuration, total: trimmedDuration))"),
                         systemImage: "scissors"
                     )
-                        .font(.system(size: 11 * contentScale, weight: .semibold))
-                        .foregroundStyle(TaptionTheme.accent)
-                        .lineLimit(1)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(HomePalette.accent)
+                        .lineLimit(wraps ? nil : 1)
                         .minimumScaleFactor(0.8)
                         .accessibilityIdentifier("queue.trimmed.\(file.fileName)")
                 }
                 if file.statusText != String(localized: "Ready"), file.statusText != String(localized: "Selected"), file.statusText != String(localized: "Queued") {
                     Text(file.statusText)
-                        .font(.system(size: 11 * contentScale, weight: .medium))
+                        .font(.caption2.weight(.medium))
                         .foregroundStyle(statusColor)
-                        .lineLimit(1)
+                        .lineLimit(wraps ? nil : 1)
                 }
                 progressSection
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: onToggleSelection) {
-                Image(systemName: file.isMultiSelected ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 20 * contentScale, weight: .medium))
-                    .foregroundStyle(file.isMultiSelected ? TaptionTheme.accent : TaptionTheme.strongBorder)
-                    .frame(width: 44 * contentScale, height: 44 * contentScale)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(!file.isEnabled && !file.isStarLimited)
-            .accessibilityLabel(file.isMultiSelected ? String(localized: "Deselect \(file.fileName)") : String(localized: "Select \(file.fileName)"))
-            .accessibilityHint("Select videos to move or remove them together.")
-            .accessibilityIdentifier("queue.selection.\(file.fileName)")
-            if file.canTrim || file.trimmedDuration != nil {
-                Button(action: onTrim) {
-                    QueueTrimIcon(contentScale: contentScale)
-                        .foregroundStyle(file.canTrim ? TaptionTheme.accent : TaptionTheme.disabledText)
-                        .frame(width: 44 * contentScale, height: 44 * contentScale)
+            HStack(spacing: 2) {
+                Button(action: onToggleSelection) {
+                    Image(systemName: file.isMultiSelected ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 20 * contentScale, weight: .medium))
+                        .foregroundStyle(file.isMultiSelected ? HomePalette.accent : HomePalette.focusBorder)
+                        .frame(width: max(44, 44 * contentScale), height: max(44, 44 * contentScale))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(!file.canTrim)
-                .accessibilityLabel("Trim \(file.fileName)")
-                .accessibilityHint("Keep only part of the video. Only that part is encoded.")
-                .accessibilityIdentifier("queue.trim.\(file.fileName)")
+                .disabled(!file.isEnabled && !file.isStarLimited)
+                .accessibilityLabel(file.isMultiSelected ? String(localized: "Deselect \(file.fileName)") : String(localized: "Select \(file.fileName)"))
+                .accessibilityHint("Select videos to move or remove them together.")
+                .accessibilityIdentifier("queue.selection.\(file.fileName)")
+                if file.canTrim || file.trimmedDuration != nil {
+                    Button(action: onTrim) {
+                        QueueTrimIcon(contentScale: contentScale)
+                            .foregroundStyle(file.canTrim ? HomePalette.accent : HomePalette.disabledText)
+                            .frame(width: max(44, 44 * contentScale), height: max(44, 44 * contentScale))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!file.canTrim)
+                    .accessibilityLabel("Trim \(file.fileName)")
+                    .accessibilityHint("Keep only part of the video. Only that part is encoded.")
+                    .accessibilityIdentifier("queue.trim.\(file.fileName)")
+                }
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 17 * contentScale))
+                    .foregroundStyle(HomePalette.focusBorder)
+                    .frame(width: 20 * contentScale)
+                    .accessibilityHidden(true)
             }
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 17 * contentScale))
-                .foregroundStyle(TaptionTheme.strongBorder)
-                .frame(width: 20 * contentScale)
-                .accessibilityHidden(true)
         }
         .padding(.vertical, 11 * contentScale)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(TaptionTheme.appBackground)
+        .background(HomePalette.appBackground)
         .overlay(
             Rectangle()
-                .fill(TaptionTheme.border)
-                .frame(height: 1),
+                .fill(HomePalette.border)
+                .frame(height: 0.5),
             alignment: .bottom
         )
         .accessibilityAction(named: String(localized: "Delete \(file.fileName)"), onDelete)
@@ -423,12 +440,12 @@ private struct EncodingFileCardView: View {
             if file.isMultiSelected {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 13 * contentScale, weight: .bold))
-                    .foregroundStyle(TaptionTheme.accent)
+                    .foregroundStyle(HomePalette.accent)
             }
 
             Text(file.fileName)
                 .font(contentScale < 0.9 ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
-                .foregroundStyle(file.isInteractable ? TaptionTheme.primaryText : TaptionTheme.disabledText)
+                .foregroundStyle(file.isInteractable ? HomePalette.primaryText : HomePalette.disabledText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
 
@@ -449,7 +466,7 @@ private struct EncodingFileCardView: View {
         } else if file.isSelected, let detailText = file.detailText {
             Text(detailText)
                 .font(contentScale < 0.9 ? .caption2 : .caption)
-                .foregroundStyle(file.isInteractable ? TaptionTheme.mutedText : TaptionTheme.disabledText)
+                .foregroundStyle(file.isInteractable ? HomePalette.mutedText : HomePalette.disabledText)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
                 .textSelection(.enabled)
@@ -471,40 +488,40 @@ private struct EncodingFileCardView: View {
                     Text(progress.percentText)
                 }
                 .font((contentScale < 0.9 ? Font.caption2 : Font.caption).monospacedDigit())
-                .foregroundStyle(TaptionTheme.mutedText)
+                .foregroundStyle(HomePalette.mutedText)
 
                 ProgressView(value: progress.fractionCompleted)
                     .progressViewStyle(.linear)
-                    .tint(TaptionTheme.accent)
+                    .tint(HomePalette.accent)
 
                 HStack(spacing: 10 * contentScale) {
                     Label(formatTime(progress.elapsedTime), systemImage: "timer")
                     Label(formatRemainingTime(progress.estimatedRemainingTime), systemImage: "hourglass")
                 }
                 .font((contentScale < 0.9 ? Font.caption2 : Font.caption).monospacedDigit())
-                .foregroundStyle(TaptionTheme.mutedText)
+                .foregroundStyle(HomePalette.mutedText)
             }
         }
     }
 
     private var cardBackground: Color {
         if file.isMultiSelected {
-            return TaptionTheme.selectedSurface.opacity(0.95)
+            return HomePalette.selectedSurface.opacity(0.95)
         }
         if file.isSelected {
-            return TaptionTheme.selectedSurface.opacity(file.isInteractable ? 1 : 0.74)
+            return HomePalette.selectedSurface.opacity(file.isInteractable ? 1 : 0.74)
         }
-        return file.isInteractable ? TaptionTheme.elevatedSurface : TaptionTheme.elevatedSurface.opacity(0.55)
+        return file.isInteractable ? HomePalette.elevatedSurface : HomePalette.elevatedSurface.opacity(0.55)
     }
 
     private var cardBorder: Color {
         if file.isMultiSelected {
-            return TaptionTheme.accent.opacity(0.82)
+            return HomePalette.accent.opacity(0.82)
         }
         if file.isSelected {
-            return TaptionTheme.accent
+            return HomePalette.accent
         }
-        return file.isInteractable ? TaptionTheme.focusBorder : Color.white.opacity(0.08)
+        return file.isInteractable ? HomePalette.focusBorder : Color.white.opacity(0.08)
     }
 
     private var statusColor: Color {
@@ -512,13 +529,13 @@ private struct EncodingFileCardView: View {
             return starLimitedStatusColor
         }
         if !file.isInteractable {
-            return TaptionTheme.disabledText
+            return HomePalette.disabledText
         }
-        return file.isSelected || file.isActive ? TaptionTheme.primaryText : TaptionTheme.mutedText
+        return file.isSelected || file.isActive ? HomePalette.primaryText : HomePalette.mutedText
     }
 
     private var starLimitedStatusColor: Color {
-        TaptionTheme.coral
+        HomePalette.primaryText
     }
 
     private var swipeGesture: some Gesture {
@@ -553,7 +570,7 @@ private struct EncodingFileCardView: View {
                 Color.clear
             } else if swipeOffset < 0 {
                 Spacer(minLength: 0)
-                swipeActionLabel(icon: "checkmark.circle.fill", text: String(localized: "Select"), color: TaptionTheme.accent)
+                swipeActionLabel(icon: "checkmark.circle.fill", text: String(localized: "Select"), color: HomePalette.accent)
             }
         }
         .padding(.horizontal, 14 * contentScale)
@@ -569,7 +586,7 @@ private struct EncodingFileCardView: View {
         if swipeOffset > 0 {
             Image(systemName: "trash.fill")
                 .font(.system(size: max(24, 32 * contentScale), weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(HomePalette.appBackground)
                 .frame(width: max(48, 58 * contentScale), height: max(48, 58 * contentScale))
                 .background(deleteColor)
                 .clipShape(Circle())
@@ -595,17 +612,17 @@ private struct EncodingFileCardView: View {
     private var groupStackLayer: some View {
         if isGroupPressAnchor && selectedGroupCount > 1 {
             RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
-                .fill(TaptionTheme.selectedSurface.opacity(0.64))
+                .fill(HomePalette.selectedSurface.opacity(0.64))
                 .overlay(
                     RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
-                        .stroke(TaptionTheme.accent.opacity(0.34), lineWidth: 1)
+                        .stroke(HomePalette.accent.opacity(0.34), lineWidth: 1)
                 )
                 .offset(x: -7 * contentScale, y: -7 * contentScale)
             RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
-                .fill(TaptionTheme.selectedSurface.opacity(0.42))
+                .fill(HomePalette.selectedSurface.opacity(0.42))
                 .overlay(
                     RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
-                        .stroke(TaptionTheme.accent.opacity(0.22), lineWidth: 1)
+                        .stroke(HomePalette.accent.opacity(0.22), lineWidth: 1)
                 )
                 .offset(x: -13 * contentScale, y: -13 * contentScale)
         }
@@ -618,10 +635,10 @@ private struct EncodingFileCardView: View {
             if file.isMultiSelected && selectedGroupCount > 1 {
                 Text("\(selectedGroupCount)")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(TaptionTheme.accentButtonText)
+                    .foregroundStyle(HomePalette.accentButtonText)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(TaptionTheme.accent)
+                    .background(HomePalette.accent)
                     .clipShape(Capsule())
                     .padding(6)
             }
@@ -665,7 +682,7 @@ private struct EncodingFileCardView: View {
     }
 
     private var swipeBackgroundColor: Color {
-        visualSwipeIntent == .delete ? deleteColor : TaptionTheme.accent
+        visualSwipeIntent == .delete ? deleteColor : HomePalette.accent
     }
 
     private var cardScale: CGFloat {
@@ -710,7 +727,7 @@ private struct EncodingFileCardView: View {
     }
 
     private var deleteColor: Color {
-        TaptionTheme.coral
+        HomePalette.primaryText
     }
 
     private var queueSpringAnimation: Animation? {
@@ -768,7 +785,7 @@ private struct EncodingFileCardView: View {
     }
 
     private var defaultValueColor: Color {
-        file.isInteractable ? TaptionTheme.primaryText : TaptionTheme.disabledText
+        file.isInteractable ? HomePalette.primaryText : HomePalette.disabledText
     }
 
     private func formatTime(_ seconds: TimeInterval) -> String {

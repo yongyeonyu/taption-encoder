@@ -30,6 +30,7 @@ struct HomeLayoutMetrics {
         min(size.width, size.height) >= wideLayoutMinimumShortSide
     }
 
+    private let workspaceShortSide: CGFloat
     var canvasWidth: CGFloat
     var canvasHeight: CGFloat
     /// True when the screen is laid out with the iPad arrangement — a real iPad, or a foldable
@@ -53,11 +54,18 @@ struct HomeLayoutMetrics {
 
     init(
         size: CGSize,
+        safeAreaInsets: EdgeInsets = EdgeInsets(),
         reservesFailureLogArea: Bool = false
     ) {
         let usesWideLayout = Self.usesWideLayout(size: size)
         self.usesWideLayout = usesWideLayout
         let availableWidth = max(1, size.width)
+        // Duo reserves a side strip for system status. Classify the window before
+        // those insets, but size every control using only the usable bounds.
+        workspaceShortSide = min(
+            availableWidth + safeAreaInsets.leading + safeAreaInsets.trailing,
+            size.height + safeAreaInsets.top + safeAreaInsets.bottom
+        )
         let availableHeight = max(1, size.height)
         let portraitWidth = min(size.width, size.height)
         usesPadLandscapeColumns = usesWideLayout && availableWidth > availableHeight
@@ -66,10 +74,9 @@ struct HomeLayoutMetrics {
         if usesPadLandscapeColumns {
             canvasWidth = min(availableWidth, 1_180)
             canvasHeight = availableHeight
-        } else if usesWideLayout {
-            let idealAspect: CGFloat = 834 / 1194
-            let portraitCanvasWidth = min(availableWidth, availableHeight * idealAspect)
-            canvasWidth = min(max(portraitCanvasWidth, 600), 820)
+        } else if usesWideLayout || min(availableWidth, availableHeight) >= 450 && availableWidth >= 500 {
+            // A horizontal foldable can lose part of its short side to safe areas.
+            canvasWidth = min(availableWidth, 1_080)
             canvasHeight = availableHeight
         } else {
             canvasWidth = min(max(size.width, 320), 430)
@@ -132,5 +139,20 @@ struct HomeLayoutMetrics {
             let remainingHeight = canvasHeight - fixedComponentHeight
             filePanelHeight = max(usesScrollableLayout ? 180 : 80, remainingHeight)
         }
+    }
+}
+
+extension HomeLayoutMetrics {
+    // Also cover the Duo cover display and resizable windows between phone and tablet widths.
+    var usesWorkspace: Bool { usesWideLayout || workspaceShortSide >= 450 }
+
+    var workspaceWidth: CGFloat { canvasWidth - 2 * horizontalPadding }
+
+    // Typography can grow within a region, but only window geometry moves regions.
+    var usesInlineSources: Bool { usesWorkspace && workspaceWidth >= 530 }
+
+    var inspectorWidth: CGFloat? {
+        let inspector = max(280, min(372, workspaceWidth * 0.34))
+        return workspaceWidth >= 420 + 33 + inspector ? inspector : nil
     }
 }

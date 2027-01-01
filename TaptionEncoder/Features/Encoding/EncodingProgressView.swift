@@ -31,7 +31,7 @@ struct EncodingProgressView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(state.title)
                             .font(contentScale < 0.9 ? .subheadline.weight(.semibold) : .headline)
-                            .foregroundStyle(TaptionTheme.primaryText)
+                            .foregroundStyle(HomePalette.primaryText)
                             .lineLimit(1)
                         detailMessage
                     }
@@ -73,7 +73,7 @@ struct EncodingProgressView: View {
             ScrollView(.vertical, showsIndicators: true) {
                 Text(state.detail)
                     .font(contentScale < 0.9 ? .caption2 : .caption)
-                    .foregroundStyle(TaptionTheme.mutedText)
+                    .foregroundStyle(HomePalette.mutedText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
@@ -81,23 +81,23 @@ struct EncodingProgressView: View {
             .frame(maxWidth: .infinity)
             .frame(maxHeight: usesExpandedFailureLog ? .infinity : max(70, 96 * contentScale), alignment: .top)
             .padding(8)
-            .background(TaptionTheme.elevatedSurface)
+            .background(HomePalette.elevatedSurface)
             .overlay(
                 RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
-                    .stroke(TaptionTheme.border, lineWidth: 1)
+                    .stroke(HomePalette.border, lineWidth: 1)
             )
                 .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         } else if isCompletedState {
             Text(resolvedDetailText)
                 .font(contentScale < 0.9 ? .caption2 : .caption)
-                .foregroundStyle(TaptionTheme.mutedText)
+                .foregroundStyle(HomePalette.mutedText)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         } else {
             Text(resolvedDetailText)
                 .font(contentScale < 0.9 ? .caption : .subheadline)
-                .foregroundStyle(TaptionTheme.mutedText)
+                .foregroundStyle(HomePalette.mutedText)
                 .lineLimit(2)
                 .minimumScaleFactor(0.9)
         }
@@ -145,17 +145,18 @@ struct EncodingProgressView: View {
             } label: {
                 Label(startActionTitle, systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
                     .font(contentScale < 0.9 ? .caption.weight(.semibold) : .body.weight(.semibold))
-                    .foregroundStyle(TaptionTheme.accentButtonText)
+                    .foregroundStyle(HomePalette.accentButtonText)
                     .frame(maxWidth: .infinity)
-                    .frame(height: max(50, controlHeight))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                    .frame(minHeight: max(50, controlHeight))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.center)
             }
             .buttonStyle(.plain)
-            .background(TaptionTheme.accent)
+            .accessibilityIdentifier("encoding.start")
+            .background(HomePalette.accent)
             .overlay(
                 RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
-                    .stroke(TaptionTheme.accent.opacity(0.65), lineWidth: 1)
+                    .stroke(HomePalette.accent.opacity(0.65), lineWidth: 1)
             )
             .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         } else if showsSaveAction {
@@ -164,32 +165,32 @@ struct EncodingProgressView: View {
             } label: {
                 Label(saveActionTitle, systemImage: "square.and.arrow.down")
                     .font(contentScale < 0.9 ? .caption.weight(.semibold) : .body.weight(.semibold))
-                    .foregroundStyle(TaptionTheme.accentButtonText)
+                    .foregroundStyle(HomePalette.accentButtonText)
                     .frame(maxWidth: .infinity)
-                    .frame(height: controlHeight)
+                    .frame(minHeight: max(44, controlHeight))
             }
             .buttonStyle(.plain)
-            .background(TaptionTheme.accent)
+            .background(HomePalette.accent)
             .overlay(
                 RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
-                    .stroke(TaptionTheme.accent.opacity(0.65), lineWidth: 1)
+                    .stroke(HomePalette.accent.opacity(0.65), lineWidth: 1)
             )
             .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         } else if !state.isBusy {
             Button {} label: {
                 Label(startActionTitle, systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
                     .font(contentScale < 0.9 ? .caption.weight(.semibold) : .body.weight(.semibold))
-                    .foregroundStyle(TaptionTheme.disabledText)
+                    .foregroundStyle(HomePalette.disabledText)
                     .frame(maxWidth: .infinity)
-                    .frame(height: max(50, controlHeight))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                    .frame(minHeight: max(50, controlHeight))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.center)
             }
             .buttonStyle(.plain)
-            .background(TaptionTheme.accent.opacity(0.35))
+            .background(HomePalette.elevatedSurface)
             .overlay(
                 RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
-                    .stroke(Color.white.opacity(0.06), lineWidth: 1)
+                    .stroke(HomePalette.focusBorder.opacity(0.25), lineWidth: 1)
             )
             .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
             .disabled(true)
@@ -200,15 +201,15 @@ struct EncodingProgressView: View {
             } label: {
                 Label("Cancel", systemImage: "xmark.circle")
                     .font(contentScale < 0.9 ? .caption.weight(.semibold) : .body.weight(.semibold))
-                    .foregroundStyle(state.canCancel ? TaptionTheme.accent : TaptionTheme.disabledText)
+                    .foregroundStyle(state.canCancel ? HomePalette.accent : HomePalette.disabledText)
                     .frame(maxWidth: .infinity)
-                    .frame(height: controlHeight)
+                    .frame(minHeight: max(44, controlHeight))
             }
             .buttonStyle(.plain)
-            .background(TaptionTheme.elevatedSurface)
+            .background(HomePalette.elevatedSurface)
             .overlay(
                 RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
-                    .stroke(state.canCancel ? TaptionTheme.focusBorder : Color.white.opacity(0.06), lineWidth: 1)
+                    .stroke(state.canCancel ? HomePalette.focusBorder : HomePalette.border, lineWidth: 1)
             )
             .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
             .disabled(!state.canCancel)
@@ -222,15 +223,15 @@ struct EncodingProgressView: View {
         } label: {
             Label(watchAdButtonTitle, systemImage: "star.fill")
                 .font(contentScale < 0.9 ? .caption.weight(.semibold) : .body.weight(.semibold))
-                .foregroundStyle(canWatchAd ? TaptionTheme.accentButtonText : TaptionTheme.disabledText)
+                .foregroundStyle(canWatchAd ? HomePalette.accent : HomePalette.disabledText)
                 .frame(maxWidth: .infinity)
-                .frame(height: controlHeight)
+                .frame(minHeight: max(44, controlHeight))
         }
         .buttonStyle(.plain)
-        .background(canWatchAd ? TaptionTheme.accent : TaptionTheme.elevatedSurface)
+        .background(Color.clear)
         .overlay(
             RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
-                .stroke(canWatchAd ? TaptionTheme.accent.opacity(0.65) : Color.white.opacity(0.06), lineWidth: 1)
+                .stroke(canWatchAd ? HomePalette.focusBorder : HomePalette.border, lineWidth: 1)
         )
         .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         .disabled(!canWatchAd)
@@ -251,47 +252,50 @@ private struct EncodingResourceUsageWidget: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8 * contentScale) {
-            HStack(spacing: 8 * contentScale) {
-                Label("Device CPU", systemImage: "cpu")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.white.opacity(0.82))
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                Label(resourceUsage.memoryPercentText, systemImage: "memorychip")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(TaptionTheme.accent)
-                    .lineLimit(1)
-            }
-
-            if resourceUsage.cpuCores.isEmpty {
-                Text("CPU unavailable")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(TaptionTheme.mutedText)
-            } else {
-                LazyVGrid(columns: coreColumns, alignment: .leading, spacing: 6 * contentScale) {
-                    ForEach(resourceUsage.cpuCores) { core in
-                        EncodingCoreUsageRow(core: core, contentScale: contentScale)
+            DisclosureGroup {
+                if resourceUsage.cpuCores.isEmpty {
+                    Text("CPU unavailable")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(HomePalette.mutedText)
+                } else {
+                    LazyVGrid(columns: coreColumns, alignment: .leading, spacing: 6 * contentScale) {
+                        ForEach(resourceUsage.cpuCores) { core in
+                            EncodingCoreUsageRow(core: core, contentScale: contentScale)
+                        }
                     }
                 }
-            }
 
-            HStack(spacing: 6 * contentScale) {
-                Text("App Memory")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(TaptionTheme.mutedText)
-                Spacer(minLength: 6)
-                Text(resourceUsage.memoryUsageText)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Color.white.opacity(0.82))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
+                HStack(spacing: 6 * contentScale) {
+                    Text("App Memory")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(HomePalette.mutedText)
+                    Spacer(minLength: 6)
+                    Text(resourceUsage.memoryUsageText)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(HomePalette.primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                }
+            } label: {
+                HStack(spacing: 8 * contentScale) {
+                    Label("Device CPU", systemImage: "cpu")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(HomePalette.primaryText)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Label(resourceUsage.memoryPercentText, systemImage: "memorychip")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(HomePalette.accent)
+                        .lineLimit(1)
+                }
             }
+            .tint(HomePalette.accent)
 
             if !resourceUsage.runtimeWarnings.isEmpty {
                 VStack(alignment: .leading, spacing: 6 * contentScale) {
                     Text("Runtime Warnings")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(TaptionTheme.mutedText)
+                        .foregroundStyle(HomePalette.mutedText)
                     ForEach(resourceUsage.runtimeWarnings) { warning in
                         HStack(alignment: .top, spacing: 6 * contentScale) {
                             Image(systemName: iconName(for: warning))
@@ -301,12 +305,12 @@ private struct EncodingResourceUsageWidget: View {
                             VStack(alignment: .leading, spacing: 2 * contentScale) {
                                 Text(warning.title)
                                     .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(TaptionTheme.primaryText)
+                                    .foregroundStyle(HomePalette.primaryText)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.82)
                                 Text(warning.message)
                                     .font(.caption2)
-                                    .foregroundStyle(TaptionTheme.mutedText)
+                                    .foregroundStyle(HomePalette.mutedText)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -317,12 +321,7 @@ private struct EncodingResourceUsageWidget: View {
         }
         .padding(.horizontal, 10 * contentScale)
         .padding(.vertical, 8 * contentScale)
-        .background(TaptionTheme.elevatedSurface)
-        .overlay(
-            RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
-                .stroke(TaptionTheme.accent.opacity(0.18), lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
+        .overlay(alignment: .top) { Rectangle().fill(HomePalette.border).frame(height: 0.5) }
     }
 
     private func iconName(for warning: EncodingRuntimeWarning) -> String {
@@ -341,11 +340,11 @@ private struct EncodingResourceUsageWidget: View {
     private func color(for severity: EncodingRuntimeWarningSeverity) -> Color {
         switch severity {
         case .notice:
-            return TaptionTheme.accent
+            return HomePalette.accent
         case .warning:
-            return TaptionTheme.coral
+            return HomePalette.primaryText
         case .critical:
-            return TaptionTheme.coral
+            return HomePalette.primaryText
         }
     }
 }
@@ -358,7 +357,7 @@ private struct EncodingCoreUsageRow: View {
         HStack(spacing: 5 * contentScale) {
             Text("C\(core.index + 1)")
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(TaptionTheme.mutedText)
+                .foregroundStyle(HomePalette.mutedText)
                 // "C10" and up must not wrap either.
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
@@ -367,9 +366,9 @@ private struct EncodingCoreUsageRow: View {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.white.opacity(0.08))
+                        .fill(HomePalette.border)
                     Capsule()
-                        .fill(TaptionTheme.accent)
+                        .fill(HomePalette.accent)
                         .frame(width: max(3, proxy.size.width * core.fraction))
                 }
             }
@@ -377,7 +376,7 @@ private struct EncodingCoreUsageRow: View {
 
             Text(core.percentText)
                 .font(.caption2.monospacedDigit().weight(.semibold))
-                .foregroundStyle(Color.white.opacity(0.78))
+                .foregroundStyle(HomePalette.primaryText)
                 // "100%" must stay on one line at larger text sizes; the bar gives up the width.
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)

@@ -303,7 +303,6 @@ private struct ThemedHomeRoot: View {
         // Reading the flag makes this body re-run on a purchase, so the tint follows Pro.
         let _ = isProUnlocked
         HomeView()
-            .preferredColorScheme(.dark)
             .tint(TaptionTheme.accent)
     }
 }
@@ -423,6 +422,7 @@ final class EncoderRequestInbox: ObservableObject {
     private var source: HomeSelectedSource?
     private var previous: TaptionOutputSelection?
     private var until = ContinuousClock.now
+    private var expirationTask: Task<Void, Never>?
     private var results: [UUID: String] = [:]
     private var approved: (video: HomeSelectedSource, draft: Draft, expires: ContinuousClock.Instant)?
     private var plans: [UUID: UUID] = [:]
@@ -487,13 +487,15 @@ final class EncoderRequestInbox: ObservableObject {
         source = video
         previous = settings
         until = .now.advanced(by: .seconds(300))
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(300))
+        expirationTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(300)) } catch { return }
             if self?.target == token { self?.close(expired:true) }
         }
     }
 
     func close(expired: Bool = false) {
+        expirationTask?.cancel()
+        expirationTask = nil
         if let draft { results[draft.proposal.command] = expired ? "expired" : "rejected" }
         source = nil
         previous = nil
@@ -521,8 +523,10 @@ final class EncoderRequestInbox: ObservableObject {
     }
 
     func accept(_ request: Draft, for video: HomeSelectedSource, settings: TaptionOutputSelection) -> TaptionOutputSelection? {
+        // A delayed tap from a previous review must not close the new request.
+        guard let draft, draft.proposal == request.proposal else { return nil }
         defer { close() }
-        guard EncoderAgentPolicy.allows(EncoderAgentPolicy.requests), let draft, draft.proposal == request.proposal, target == draft.proposal.target,
+        guard EncoderAgentPolicy.allows(EncoderAgentPolicy.requests), target == draft.proposal.target,
               .now < until, source == video, previous == settings else { return nil }
         if let approved { results[approved.draft.proposal.command] = "stale" }
         approved = (video, draft, until)

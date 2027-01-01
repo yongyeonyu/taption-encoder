@@ -62,6 +62,8 @@ final class HomeDocumentPickerHandoff: ObservableObject {
 }
 
 struct HomeView: View {
+    @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showAgentSettings = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var viewModel: HomeViewModel
@@ -103,8 +105,23 @@ struct HomeView: View {
         _viewModel = StateObject(wrappedValue: HomeViewModel(environment: environment))
     }
 
+    #if DEBUG
+    init(previewModel: HomeViewModel, showingOutput: Bool) {
+        _viewModel = StateObject(wrappedValue: previewModel)
+        _isOutputSettingsPresented = State(initialValue: showingOutput)
+    }
+    #endif
+
+    // A stopped folder batch also uses .completed, but has no saved file size.
+    private var didSaveFile: Bool {
+        guard case .completed(let output) = viewModel.state else { return false }
+        return output.fileSizeBytes != nil
+    }
+
     var body: some View {
         screenBody.analyticsScreen(.home, returnsTo: nil)
+            .environment(\.colorScheme, .dark)
+            .sensoryFeedback(.success, trigger: didSaveFile) { _, saved in saved }
             .alert(item: $agentInbox.cancellation) { request in
                 Alert(title: Text("AI requests cancellation"),
                       message: Text(viewModel.activeEncodingRun?.review.source.displayName ?? ""),
@@ -132,6 +149,7 @@ struct HomeView: View {
             let reservesFailureLogArea = viewModel.state.reservesFailureLogArea
             let metrics = HomeLayoutMetrics(
                 size: geometry.size,
+                safeAreaInsets: geometry.safeAreaInsets,
                 reservesFailureLogArea: reservesFailureLogArea
             )
             let isFullScreenVideoPlaybackActive =
@@ -142,7 +160,7 @@ struct HomeView: View {
                     // Rebuilt when Pro changes so every colour switches theme at once. Only the
                     // drawing is rebuilt: the view model and the queue live on `HomeView`.
                     ZStack {
-                        TaptionTheme.appBackground
+                        HomePalette.appBackground
                             .ignoresSafeArea()
 
                         homeContent(
@@ -151,6 +169,8 @@ struct HomeView: View {
                             showsPlaybackActions: !isFullScreenVideoPlaybackActive
                         )
                     }
+                    .environment(\.colorScheme, systemScheme)
+                    .tint(HomePalette.accent)
                     .id(isProUnlocked)
 
                     if let preview = viewModel.miniPlayerPreview {
@@ -247,6 +267,7 @@ struct HomeView: View {
         }
         .sheet(isPresented: $isOutputSettingsPresented) {
             outputSettingsSheet
+                .environment(\.dynamicTypeSize, typeSize)
         }
         .sheet(isPresented: $showAgentSettings) {
             NavigationStack {
@@ -401,7 +422,7 @@ struct HomeView: View {
                 && activeSystemDocumentPicker == nil && activeImportBrowser == nil && activeMenuSheet == nil
                 && !isPhotoLibraryBrowserPresented && !isPhotosPickerPresented && !isOutputSettingsPresented
                 ? "initial-video-folder" : nil,
-            directoryURL: nil, isInitialRequest: true,
+            directoryURL: nil, isInitialRequest: true, promptScheme: systemScheme,
             onRequest: { viewModel.consumeInitialVideoFolderAccessRequest() },
             onConnect: { viewModel.connectVideoFolder($0) }
         )
@@ -434,27 +455,41 @@ struct HomeView: View {
         )
     }
 
-    @ViewBuilder
+    // Reserve space outside the scrollable content only for the ready action.
+    // Progress, cancellation, save and error details keep their existing flow.
+    private var pinsConversion: Bool {
+        guard typeSize.isAccessibilitySize, case .readyToStart = viewModel.state else { return false }
+        return true
+    }
+
     private func homeContent(
         metrics: HomeLayoutMetrics,
         reservesFailureLogArea: Bool,
         showsPlaybackActions: Bool
     ) -> some View {
         Group {
-            if metrics.usesPadLandscapeColumns {
-                padLandscapeHomeContent(
+            if metrics.usesWorkspace {
+                workspace(
                     metrics: metrics,
                     reservesFailureLogArea: reservesFailureLogArea,
                     showsPlaybackActions: showsPlaybackActions
                 )
-            } else if metrics.usesScrollableLayout {
+            } else if metrics.usesScrollableLayout || typeSize >= .xLarge {
                 ScrollView {
                     singleColumnHomeContent(
                         metrics: metrics,
                         reservesFailureLogArea: reservesFailureLogArea,
                         showsPlaybackActions: showsPlaybackActions
                     )
-                    .frame(minHeight: metrics.canvasHeight - metrics.verticalPadding * 2)
+                    .frame(minHeight: pinsConversion ? nil : metrics.canvasHeight - metrics.verticalPadding * 2)
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if pinsConversion {
+                        encodingControls(metrics: metrics, reservesFailureLogArea: reservesFailureLogArea,
+                                         showsPlaybackActions: showsPlaybackActions)
+                            .padding(.top, 8)
+                            .background(HomePalette.appBackground)
+                    }
                 }
             } else {
                 singleColumnHomeContent(
@@ -467,7 +502,7 @@ struct HomeView: View {
         .padding(.horizontal, metrics.horizontalPadding)
         .padding(.vertical, metrics.verticalPadding)
         .frame(width: metrics.canvasWidth, height: metrics.canvasHeight, alignment: .top)
-        .background(TaptionTheme.appBackground)
+        .background(HomePalette.appBackground)
         .clipped()
     }
 
@@ -486,48 +521,104 @@ struct HomeView: View {
             if !reservesFailureLogArea {
                 Spacer(minLength: 0)
             }
-            encodingControls(
-                metrics: metrics,
-                reservesFailureLogArea: reservesFailureLogArea,
-                showsPlaybackActions: showsPlaybackActions
-            )
+            if !pinsConversion {
+                encodingControls(
+                    metrics: metrics,
+                    reservesFailureLogArea: reservesFailureLogArea,
+                    showsPlaybackActions: showsPlaybackActions
+                )
+            }
             bottomBanner(metrics: metrics)
         }
     }
 
-    private func padLandscapeHomeContent(
+    private func workspace(
         metrics: HomeLayoutMetrics,
         reservesFailureLogArea: Bool,
         showsPlaybackActions: Bool
     ) -> some View {
-        VStack(spacing: metrics.verticalSpacing) {
-            header(metrics: metrics)
-            topBanner(metrics: metrics)
-            sourceControls(metrics: metrics)
-
-            HStack(alignment: .top, spacing: metrics.columnSpacing) {
-                VStack(spacing: metrics.verticalSpacing) {
+        let inspector = metrics.inspectorWidth
+        let pairsOutput = metrics.workspaceWidth >= 540 && !reservesFailureLogArea
+        let spacing: CGFloat = metrics.canvasHeight < 740 ? 8 : 16
+        let contentHeight = max(0, metrics.canvasHeight - metrics.verticalPadding * 2)
+        let controls = encodingControls(
+            metrics: metrics,
+            reservesFailureLogArea: reservesFailureLogArea,
+            showsPlaybackActions: showsPlaybackActions
+        )
+        return ScrollView {
+            VStack(spacing: spacing) {
+                header(metrics: metrics)
+                topBanner(metrics: metrics)
+                if !metrics.usesInlineSources {
+                    sourceControls(metrics: metrics)
+                }
+                if let inspector {
+                    HStack(alignment: .top, spacing: 16) {
+                        VStack(spacing: spacing) {
+                            queueHeading(metrics: metrics)
+                            loadedFilesPanel(metrics: metrics)
+                        }
+                        .frame(maxWidth: .infinity)
+                        Rectangle().fill(HomePalette.border).frame(width: 1)
+                        VStack(alignment: .leading, spacing: 16) {
+                            outputDisclosure(metrics: metrics)
+                            VStack(alignment: .leading, spacing: 10) {
+                                Label(viewModel.selectedVideoCodecText, systemImage: "film")
+                                Label(viewModel.selectedAudioCodecText, systemImage: "waveform")
+                            }
+                            .font(.subheadline)
+                            .foregroundStyle(HomePalette.mutedText)
+                            .padding(.horizontal, 6)
+                            if !pinsConversion {
+                                Divider()
+                                controls
+                            }
+                        }
+                        .frame(width: inspector)
+                    }
+                } else {
                     queueHeading(metrics: metrics)
                     loadedFilesPanel(metrics: metrics)
+                    if !pinsConversion {
+                        Divider()
+                        if pairsOutput {
+                            HStack(spacing: 20) {
+                                outputDisclosure(metrics: metrics)
+                                controls.frame(width: metrics.workspaceWidth * 0.44)
+                            }
+                        } else {
+                            outputDisclosure(metrics: metrics)
+                            controls
+                        }
+                    } else if !pairsOutput {
+                        outputDisclosure(metrics: metrics)
+                    }
                 }
-                .frame(width: metrics.columnWidth)
-                .frame(maxHeight: .infinity, alignment: .top)
-
-                VStack(spacing: metrics.verticalSpacing) {
-                    outputDisclosure(metrics: metrics)
-                    Spacer(minLength: 0)
-                    encodingControls(
-                        metrics: metrics,
-                        reservesFailureLogArea: reservesFailureLogArea,
-                        showsPlaybackActions: showsPlaybackActions
-                    )
-                }
-                .frame(width: metrics.columnWidth)
-                .frame(maxHeight: .infinity, alignment: .top)
+                Spacer(minLength: 0)
+                bottomBanner(metrics: metrics)
             }
-            .frame(maxHeight: .infinity, alignment: .top)
-
-            bottomBanner(metrics: metrics)
+            .frame(minHeight: pinsConversion ? nil : contentHeight, alignment: .top)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if pinsConversion {
+                VStack(spacing: 8) {
+                    Divider()
+                    if let inspector {
+                        controls.frame(width: inspector)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    } else if pairsOutput {
+                        HStack(spacing: 20) {
+                            outputDisclosure(metrics: metrics)
+                            controls.frame(width: metrics.workspaceWidth * 0.44)
+                        }
+                    } else {
+                        controls
+                    }
+                }
+                .background(HomePalette.appBackground)
+            }
         }
     }
 
@@ -553,7 +644,8 @@ struct HomeView: View {
             onFolder: openFolderImportBrowser,
             onPhotos: presentPhotosPicker,
             controlHeight: metrics.controlHeight,
-            buttonFont: metrics.buttonFont
+            wide: metrics.usesWorkspace,
+            inline: metrics.usesInlineSources
         )
     }
 
@@ -570,12 +662,13 @@ struct HomeView: View {
     private func queueHeadingRow(count: Int, metrics: HomeLayoutMetrics) -> some View {
         HStack {
             Text(count == 1 ? String(localized: "1 video") : String(localized: "\(count) videos"))
-                .font(.system(size: 20 * metrics.contentScale, weight: .semibold))
-                .foregroundStyle(TaptionTheme.primaryText)
+                .font(.title2.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+                .foregroundStyle(HomePalette.primaryText)
             Spacer()
             Button("Clear All", action: requestClearAll)
-                .font(.system(size: 14 * metrics.contentScale))
-                .foregroundStyle(TaptionTheme.mutedText)
+                .font(.subheadline)
+                .foregroundStyle(HomePalette.mutedText)
                 .disabled(!viewModel.state.canReset)
                 .accessibilityIdentifier("queue.clearAll")
                 .frame(minWidth: 60, minHeight: 44)
@@ -605,11 +698,15 @@ struct HomeView: View {
     private func loadedFilesPanel(metrics: HomeLayoutMetrics) -> some View {
         // Rebuilt from the batch on every access, so read it once per render.
         let files = viewModel.fileCardSnapshots
+        let inspector = metrics.inspectorWidth
+        let width = metrics.workspaceWidth - (inspector.map { $0 + 33 } ?? 0)
+        let emptyHeight = min(metrics.canvasHeight * 0.29, 320)
         return LoadedFilesPanelView(
             files: files,
             contentScale: metrics.contentScale,
+            availableWidth: metrics.usesWorkspace ? width : nil,
             panelHeight: files.isEmpty
-                ? min(metrics.filePanelHeight, 180 * metrics.contentScale)
+                ? (metrics.usesWorkspace ? emptyHeight : min(metrics.filePanelHeight, 180 * metrics.contentScale))
                 : metrics.filePanelHeight,
             onSelect: { viewModel.selectFileCard(id: $0) },
             onPlay: { viewModel.openPreviewForFileCard(id: $0) },
@@ -1276,20 +1373,17 @@ struct HomeView: View {
             } label: {
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: metrics.headerIconSize, weight: .semibold))
-                    .foregroundStyle(TaptionTheme.primaryText)
+                    .foregroundStyle(HomePalette.primaryText)
                     .frame(width: max(44, 34 * metrics.contentScale), height: max(44, 34 * metrics.contentScale))
             }
             .accessibilityLabel("Menu")
 
-            HStack(spacing: 10 * metrics.contentScale) {
-                Image(systemName: "film.stack")
-                    .font(.system(size: metrics.headerIconSize, weight: .semibold))
-                    .foregroundStyle(TaptionTheme.accent)
-                    .frame(width: 34 * metrics.contentScale, height: 34 * metrics.contentScale)
-
+            Spacer(minLength: 8)
+            if metrics.usesInlineSources {
+                sourceControls(metrics: metrics)
+                    .frame(maxWidth: 620)
+                Spacer(minLength: 8)
             }
-            .frame(maxWidth: .infinity, alignment: .center)
-
             starBadge(metrics: metrics)
         }
         .frame(maxWidth: .infinity, alignment: .center)
@@ -1306,66 +1400,48 @@ struct HomeView: View {
             HStack(spacing: 6 * metrics.contentScale) {
                 Image(systemName: "star.fill")
                     .font(.system(size: max(13, metrics.headerIconSize - 3), weight: .semibold))
-                    .foregroundStyle(TaptionTheme.reward)
+                    .foregroundStyle(HomePalette.accent)
 
                 if isProUnlocked {
                     Image(systemName: "infinity")
                         .font(.system(size: max(15, metrics.headerIconSize - 1), weight: .bold))
-                        .foregroundStyle(TaptionTheme.reward)
+                        .foregroundStyle(HomePalette.accent)
                         .accessibilityIdentifier("home.starBadge.unlimited")
                 } else {
                     Text(viewModel.starBalanceDisplayText)
                         .font(Font.subheadline.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(TaptionTheme.primaryText)
+                        .foregroundStyle(HomePalette.primaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
-
-                    Rectangle()
-                        .fill(TaptionTheme.strongBorder)
-                        .frame(width: 1, height: 20 * metrics.contentScale)
-
-                    Image(systemName: "plus.circle.fill")
-                        .font(.system(size: max(13, metrics.headerIconSize - 3), weight: .semibold))
-                        .foregroundStyle(TaptionTheme.accent)
                 }
             }
-            .padding(.horizontal, 12 * metrics.contentScale)
-            .frame(minHeight: 44)
-            .contentShape(Capsule())
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .frame(height: max(44, 34 * metrics.contentScale))
-        .background(TaptionTheme.elevatedSurface)
-        .clipShape(Capsule())
-        .overlay(Capsule().stroke(TaptionTheme.focusBorder, lineWidth: 1))
         .accessibilityLabel(isProUnlocked ? String(localized: "Unlimited Stars") : String(localized: "Get Stars. Balance \(viewModel.starBalanceDisplayText)"))
         .accessibilityIdentifier("home.starBadge")
     }
 
     private func outputDisclosure(metrics: HomeLayoutMetrics) -> some View {
-        Button {
+        let summary = "\(viewModel.selectedOutput.resolutionPreset.menuTitle) · \(viewModel.outputSizeDisplayText) · \(viewModel.selectedOutput.container.rawValue.uppercased())"
+        return Button {
             isOutputSettingsPresented = true
         } label: {
             HStack(spacing: 14 * metrics.contentScale) {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 25 * metrics.contentScale))
-                VStack(alignment: .leading, spacing: 4 * metrics.contentScale) {
+                VStack(alignment: .leading, spacing: 5) {
                     Text("Output")
-                        .font(.system(size: 12 * metrics.contentScale))
-                        .foregroundStyle(TaptionTheme.mutedText)
-                    Text("\(viewModel.selectedOutput.resolutionPreset.menuTitle) · \(viewModel.outputSizeDisplayText) · \(viewModel.selectedOutput.container.rawValue.uppercased())")
-                        .font(.system(size: 16 * metrics.contentScale, weight: .medium))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    Text("H.265 / HEVC · \(viewModel.selectedOutputFrameSizeText.map { "\($0) · " } ?? "")\(viewModel.selectedOutput.audioCodec.displayName)")
-                        .font(.system(size: 12 * metrics.contentScale))
-                        .foregroundStyle(TaptionTheme.mutedText)
+                        .font(metrics.usesWorkspace ? .headline : .subheadline)
+                        .foregroundStyle(HomePalette.mutedText)
+                    Text(summary)
+                        .font(.body.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
-                    .foregroundStyle(TaptionTheme.mutedText)
+                    .foregroundStyle(HomePalette.mutedText)
             }
-            .foregroundStyle(TaptionTheme.primaryText)
+            .foregroundStyle(HomePalette.primaryText)
             .padding(.vertical, 10 * metrics.contentScale)
             .padding(.horizontal, 6 * metrics.contentScale)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1373,6 +1449,8 @@ struct HomeView: View {
         }
         .buttonStyle(.plain)
         .disabled(!viewModel.canChangeOutputSelection)
+        .accessibilityLabel("Output Settings")
+        .accessibilityValue(Text(summary))
         .accessibilityIdentifier("output.settings")
     }
 
@@ -1430,29 +1508,44 @@ struct HomeView: View {
                                 }
                             }
                         }
+                        if let frameSize = viewModel.selectedOutputFrameSizeText {
+                            Text(frameSize).font(.subheadline.monospacedDigit())
+                        }
                         outputSummary(metrics: metrics)
                         EncoderRequestPanel(model: viewModel)
                         Text("Target size is an estimate. The final file size depends on the video and selected settings.")
                             .font(.footnote)
-                            .foregroundStyle(TaptionTheme.mutedText)
+                            .foregroundStyle(HomePalette.mutedText)
                     }
                     .padding(24)
                     .frame(maxWidth: 640)
                     .frame(maxWidth: .infinity)
                 }
-                .background(TaptionTheme.appBackground)
+                .background(HomePalette.appBackground)
             }
-            .foregroundStyle(TaptionTheme.primaryText)
-            .navigationTitle("Output Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+            .foregroundStyle(HomePalette.primaryText)
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                HStack(spacing: 12) {
+                    Text("Output Settings")
+                        .font(.headline)
+                        .foregroundStyle(HomePalette.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
                     Button("Done") { isOutputSettingsPresented = false }
-                        .tint(TaptionTheme.accent)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(HomePalette.accent)
+                        .frame(minWidth: 44, minHeight: 44)
                 }
+                .padding(.horizontal, 24)
+                .padding(.top, 12)
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
+                .background(HomePalette.appBackground)
             }
         }
-        .preferredColorScheme(.dark)
+        .environment(\.colorScheme, systemScheme)
+        .preferredColorScheme(systemScheme)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
@@ -1513,11 +1606,11 @@ struct HomeView: View {
                         Text(mode.menuTitle)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(
-                                isSelected ? TaptionTheme.accentButtonText : TaptionTheme.primaryText
+                                isSelected ? HomePalette.accentButtonText : HomePalette.primaryText
                             )
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 7)
-                            .background(isSelected ? TaptionTheme.accent : TaptionTheme.elevatedSurface)
+                            .background(isSelected ? HomePalette.accent : HomePalette.elevatedSurface)
                             .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.control, style: .continuous))
                     }
                     .buttonStyle(.plain)
@@ -1528,7 +1621,7 @@ struct HomeView: View {
 
             Text(viewModel.selectedScaleModeDetail)
                 .font(.caption)
-                .foregroundStyle(TaptionTheme.mutedText)
+                .foregroundStyle(HomePalette.mutedText)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -1570,7 +1663,7 @@ struct HomeView: View {
 
                 Text(outputSizeDraftText(fallback: viewModel.selectedOutputTargetSizeText))
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(TaptionTheme.primaryText)
+                    .foregroundStyle(HomePalette.primaryText)
 
                 if let statusMessage = viewModel.outputSizeStatusMessage {
                     HStack(alignment: .top, spacing: 8 * metrics.contentScale) {
@@ -1579,7 +1672,7 @@ struct HomeView: View {
                             .foregroundStyle(
                                 viewModel.outputSizeShowsWarning
                                     ? TaptionTheme.coral
-                                    : TaptionTheme.mutedText
+                                    : HomePalette.mutedText
                             )
                             .frame(width: 14 * metrics.contentScale, alignment: .top)
 
@@ -1588,7 +1681,7 @@ struct HomeView: View {
                             .foregroundStyle(
                                 viewModel.outputSizeShowsWarning
                                     ? TaptionTheme.coral
-                                    : TaptionTheme.mutedText
+                                    : HomePalette.mutedText
                             )
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -1611,7 +1704,7 @@ struct HomeView: View {
                         }
                     }
                 )
-                .tint(TaptionTheme.accent)
+                .tint(HomePalette.accent)
                 .disabled(!viewModel.canUseManualOutputSize)
 
                 HStack {
@@ -1620,12 +1713,12 @@ struct HomeView: View {
                     Text("\(Int(range.upperBound.rounded())) MB")
                 }
                 .font(.caption2)
-                .foregroundStyle(TaptionTheme.mutedText)
+                .foregroundStyle(HomePalette.mutedText)
             }
-            .foregroundStyle(TaptionTheme.primaryText)
+            .foregroundStyle(HomePalette.primaryText)
             .padding(18)
             .frame(width: 280)
-            .background(TaptionTheme.elevatedSurface)
+            .background(HomePalette.elevatedSurface)
             .presentationCompactAdaptation(.popover)
             .onAppear {
                 outputSizeDraftMB = nil
@@ -1645,15 +1738,15 @@ struct HomeView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(
                     viewModel.selectedOutput.sizePreset == preset
-                        ? TaptionTheme.accentButtonText
-                        : TaptionTheme.primaryText
+                        ? HomePalette.accentButtonText
+                        : HomePalette.primaryText
                 )
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 7)
                 .background(
                     viewModel.selectedOutput.sizePreset == preset
-                        ? TaptionTheme.accent
-                        : TaptionTheme.elevatedSurface
+                        ? HomePalette.accent
+                        : HomePalette.elevatedSurface
                 )
                 .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.control, style: .continuous))
         }
@@ -1720,41 +1813,42 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 2 * metrics.contentScale) {
                 Text(title)
                     .font((metrics.contentScale < 0.9 ? Font.caption2 : Font.caption).weight(.semibold))
-                    .foregroundStyle(TaptionTheme.mutedText)
-                    .lineLimit(1)
+                    .foregroundStyle(HomePalette.mutedText)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                     .minimumScaleFactor(0.8)
 
                 HStack(spacing: 4 * metrics.contentScale) {
                     Text(value)
                         .font((metrics.contentScale < 0.9 ? Font.caption : metrics.buttonFont).weight(.semibold))
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                         .minimumScaleFactor(0.72)
 
                     if let trailingStatusSystemImage {
                         Image(systemName: trailingStatusSystemImage)
                             .font(.system(size: 10 * metrics.contentScale, weight: .bold))
-                            .foregroundStyle(trailingStatusColor ?? TaptionTheme.mutedText)
+                            .foregroundStyle(trailingStatusColor ?? HomePalette.mutedText)
                     }
 
                     if let secondaryValue {
                         Text(secondaryValue)
                             .font(Font.caption2.weight(.semibold))
-                            .foregroundStyle(secondaryValueColor ?? TaptionTheme.mutedText)
-                            .lineLimit(1)
+                            .foregroundStyle(secondaryValueColor ?? HomePalette.mutedText)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                             .minimumScaleFactor(0.7)
                     }
                 }
             }
             Spacer(minLength: 0)
         }
-        .foregroundStyle(isEnabled ? TaptionTheme.primaryText : TaptionTheme.disabledText)
+        .foregroundStyle(isEnabled ? HomePalette.primaryText : HomePalette.disabledText)
         .padding(.horizontal, 10 * metrics.contentScale)
         .frame(maxWidth: .infinity)
         .frame(minHeight: max(metrics.controlHeight, 52 * metrics.contentScale))
-        .background(TaptionTheme.elevatedSurface)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(HomePalette.elevatedSurface)
         .overlay(
             RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
-                .stroke(isEnabled ? TaptionTheme.focusBorder : Color.white.opacity(0.06), lineWidth: 1)
+                .stroke(isEnabled ? HomePalette.focusBorder : HomePalette.border, lineWidth: 1)
         )
         .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
         .opacity(isEnabled ? 1 : 0.48)

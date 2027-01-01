@@ -273,3 +273,27 @@ enum TaptionDeviceClass: Equatable {
         }
     }
 }
+
+/// The conversion workspace follows the system appearance. The player and
+/// store retain their separate cinema and purchase themes.
+enum HomePalette {
+    private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(uiColor: UIColor { traits in
+            let rgb = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat(rgb >> 16) / 255,
+                           green: CGFloat((rgb >> 8) & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        })
+    }
+
+    static let appBackground = adaptive(0xFAF9F6, 0x17191C)
+    static let elevatedSurface = adaptive(0xEEEDE9, 0x272A2E)
+    static let selectedSurface = adaptive(0xE4EBF4, 0x273649)
+    static let primaryText = adaptive(0x25282D, 0xF4F3EF)
+    static let mutedText = adaptive(0x61656C, 0xB9BEC6)
+    static let disabledText = adaptive(0x696D74, 0xACB1B9)
+    static let border = adaptive(0xD6D5D1, 0x44474B)
+    static let focusBorder = adaptive(0x797F88, 0x929AA5)
+    static let accent = adaptive(0x2B4C7E, 0xABCAF5)
+    static let accentButtonText = adaptive(0xFFFFFF, 0x12233A)
+}

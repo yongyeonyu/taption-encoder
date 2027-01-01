@@ -117,9 +117,10 @@ struct QueueVideoPreviewView: View {
 
 extension View {
     func videoFolderAccessRequest(id: String?, directoryURL: URL?, isInitialRequest: Bool = false,
+                                  promptScheme: ColorScheme = .dark,
                                   onRequest: @escaping () -> Bool, onConnect: @escaping (URL) -> String?) -> some View {
         modifier(VideoFolderAccessRequestModifier(requestID: id, directoryURL: directoryURL,
-            isInitialRequest: isInitialRequest, onRequest: onRequest, onConnect: onConnect))
+            isInitialRequest: isInitialRequest, promptScheme: promptScheme, onRequest: onRequest, onConnect: onConnect))
     }
 }
 
@@ -127,46 +128,78 @@ private struct VideoFolderAccessRequestModifier: ViewModifier {
     var requestID: String?
     var directoryURL: URL?
     var isInitialRequest: Bool
+    var promptScheme: ColorScheme
     var onRequest: () -> Bool
     var onConnect: (URL) -> String?
-    @State private var prompt: Prompt?
+    @State private var showsRequest = false
+    @State private var connectAfterDismiss = false
     @State private var showsPicker = false
-
-    private enum Prompt {
-        case request
-        case failure(String)
-    }
+    @State private var failure: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var title: String {
-        if case .failure = prompt { return String(localized: "Folder access") }
-        return isInitialRequest ? String(localized: "Allow folder access") : String(localized: "Connect this folder?")
+        isInitialRequest ? String(localized: "Allow folder access") : String(localized: "Connect this folder?")
     }
 
     func body(content: Content) -> some View {
         content
             .task(id: requestID) {
+                connectAfterDismiss = false
+                failure = nil
                 showsPicker = false
-                prompt = requestID != nil && onRequest() ? .request : nil
+                showsRequest = requestID != nil && onRequest()
             }
-            .alert(title, isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }),
-                   presenting: prompt) { value in
-                switch value {
-                case .request:
-                    Button("Connect folder") { showsPicker = true }
-                    Button("Not now", role: .cancel) {}
-                case .failure:
-                    Button("OK", role: .cancel) {}
+            .sheet(isPresented: $showsRequest, onDismiss: {
+                guard connectAfterDismiss else { return }
+                connectAfterDismiss = false
+                showsPicker = requestID != nil
+            }) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text(title)
+                            .font(.title2.bold())
+                            .accessibilityAddTraits(.isHeader)
+                        Text("Tap Browse at the bottom to choose On My iPhone, iCloud Drive, or another location. Open a parent folder containing your videos, then tap Open at the top right to allow access to that folder and all its subfolders. BOKKI remembers your permission. Add other locations in Menu → Folder Access.")
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(24)
                 }
-            } message: { value in
-                switch value {
-                case .request:
-                    Text("Tap Browse at the bottom to choose On My iPhone, iCloud Drive, or another location. Open a parent folder containing your videos, then tap Open at the top right to allow access to that folder and all its subfolders. BOKKI remembers your permission. Add other locations in Menu → Folder Access.")
-                case .failure(let message): Text(message)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    VStack(spacing: 8) {
+                        Button {
+                            connectAfterDismiss = true
+                            showsRequest = false
+                        } label: {
+                            Text("Connect folder")
+                                .foregroundStyle(HomePalette.accentButtonText)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        Button("Not now", role: .cancel) { showsRequest = false }
+                            .frame(minHeight: 44)
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 12)
+                    .background(HomePalette.appBackground)
                 }
+                .background(HomePalette.appBackground)
+                .foregroundStyle(HomePalette.primaryText)
+                .tint(HomePalette.accent)
+                .environment(\.colorScheme, promptScheme)
+                .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+            }
+            .alert("Folder access", isPresented: Binding(
+                get: { failure != nil },
+                set: { if !$0 { failure = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(failure ?? "")
             }
             .sheet(isPresented: $showsPicker) {
                 QueuePreviewFolderAccessPresenter(directoryURL: directoryURL, isPresented: $showsPicker) { url in
-                    if let url, let error = onConnect(url) { prompt = .failure(error) }
+                    if let url, let error = onConnect(url) { failure = error }
                 }
             }
     }

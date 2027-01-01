@@ -14,7 +14,7 @@ struct OutputSummaryView: View {
         HStack(alignment: .firstTextBaseline, spacing: 8 * contentScale) {
             Image(systemName: "film")
                 .font(contentScale < 0.9 ? .subheadline.weight(.semibold) : .headline)
-                .foregroundStyle(TaptionTheme.success)
+                .foregroundStyle(HomePalette.accent)
 
             HStack(alignment: .firstTextBaseline, spacing: 8 * contentScale) {
                 codecLine(videoCodecText)
@@ -24,10 +24,10 @@ struct OutputSummaryView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10 * contentScale)
-        .background(TaptionTheme.elevatedSurface)
+        .background(HomePalette.elevatedSurface)
         .overlay(
             RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous)
-                .stroke(TaptionTheme.border, lineWidth: 1)
+                .stroke(HomePalette.border, lineWidth: 1)
         )
         .clipShape(RoundedRectangle(cornerRadius: TaptionRadius.card, style: .continuous))
     }
@@ -35,7 +35,7 @@ struct OutputSummaryView: View {
     private func codecLine(_ text: String) -> some View {
         Text(text)
             .font(.caption2.weight(.semibold))
-            .foregroundStyle(TaptionTheme.primaryText)
+            .foregroundStyle(HomePalette.primaryText)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
     }

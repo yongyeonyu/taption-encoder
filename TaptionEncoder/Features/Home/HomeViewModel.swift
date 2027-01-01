@@ -119,6 +119,8 @@ final class HomeViewModel: ObservableObject {
     let previewFolderBookmarks: PreviewFolderBookmarkStore
     var hasRequestedInitialFolderAccess = false
     var activeTask: Task<Void, Never>?
+    // Each merge writes to a unique directory, even when the same selection is retried.
+    var activeMergeOutput: URL?
     /// While a merged file is being converted: the merged temp file and the first clip's folder, where the
     /// result is saved instead of next to the temp file.
     var mergedSource: (mergedURL: URL, outputFolderURL: URL)?
@@ -492,6 +494,10 @@ final class HomeViewModel: ObservableObject {
         invalidateEncodingStart()
         preparationOperationID = nil
         let pendingStatesToReset = resetPendingStates()
+        activeMergeOutput = nil
+        for pending in pendingStatesToReset {
+            EncoderRequestInbox.shared.report(.cancelled, plan: pending.planID)
+        }
         dismissPreview()
         activeTask?.cancel()
         activeTask = nil
@@ -566,6 +572,7 @@ final class HomeViewModel: ObservableObject {
                 self.finishCancelledEncodingRun(review: run.review)
                 return
             }
+            self.activeMergeOutput = nil
             self.activeTask = nil
             self.state = .cancelled
         }
@@ -608,6 +615,7 @@ final class HomeViewModel: ObservableObject {
         dismissPreview()
         invalidateEncodingStart()
         preparationOperationID = nil
+        activeMergeOutput = nil
         activeTask?.cancel()
         activeTask = nil
         stopResourceMonitoring()
