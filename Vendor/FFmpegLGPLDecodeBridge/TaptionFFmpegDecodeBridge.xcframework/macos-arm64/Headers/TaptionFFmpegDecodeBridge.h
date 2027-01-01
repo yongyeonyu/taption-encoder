@@ -38,6 +38,17 @@ typedef struct TaptionFFmpegDecodeBridgeProbeResult {
     char pixelFormatName[64];
 } TaptionFFmpegDecodeBridgeProbeResult;
 
+// Container metadata only. Does not create a decoder or require a supported codec.
+typedef struct TaptionFFmpegVideoHeader {
+    int32_t width, height;
+    int32_t sarNumerator, sarDenominator;
+    int32_t colorPrimaries, colorTransfer, colorMatrix, bitDepth;
+    int32_t clockwiseDegrees;
+    double videoEndSeconds;
+} TaptionFFmpegVideoHeader;
+
+int32_t taption_ffmpeg_read_video_header(const char *sourcePath, TaptionFFmpegVideoHeader *header);
+
 typedef struct TaptionFFmpegDecodeBridgeFrame {
     int32_t frameIndex;
     int32_t width;

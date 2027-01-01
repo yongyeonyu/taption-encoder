@@ -2,6 +2,9 @@
 
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/display.h>
+#include <libavutil/parseutils.h>
+#include <math.h>
 #include <libavutil/mem.h>
 #include <libavutil/pixdesc.h>
 #include <libavutil/rational.h>
@@ -12,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 typedef struct TaptionFFmpegDecodeBridgeContext {
     AVFormatContext *formatContext;
@@ -89,23 +93,13 @@ static void taption_ffmpeg_set_av_error(
     snprintf(errorBuffer, (size_t)errorBufferCapacity, "%s: %s", prefix, details);
 }
 
-static const AVInputFormat *taption_ffmpeg_forced_input_format(const char *sourcePath) {
-    if (sourcePath == NULL) {
-        return NULL;
-    }
-    const char *extension = strrchr(sourcePath, '.');
-    if (extension != NULL && strcmp(extension, ".vc1") == 0) {
-        return av_find_input_format("vc1");
-    }
-    return NULL;
+static int taption_ffmpeg_is_raw_vc1(const char *sourcePath) {
+    const char *extension = sourcePath != NULL ? strrchr(sourcePath, '.') : NULL;
+    return extension != NULL && strcasecmp(extension, ".vc1") == 0;
 }
 
-static int taption_ffmpeg_source_path_has_extension(const char *sourcePath, const char *extension) {
-    if (sourcePath == NULL || extension == NULL) {
-        return 0;
-    }
-    const char *pathExtension = strrchr(sourcePath, '.');
-    return pathExtension != NULL && strcmp(pathExtension, extension) == 0;
+static const AVInputFormat *taption_ffmpeg_forced_input_format(const char *sourcePath) {
+    return taption_ffmpeg_is_raw_vc1(sourcePath) ? av_find_input_format("vc1") : NULL;
 }
 
 static int taption_ffmpeg_is_start_code(const uint8_t *buffer, size_t offset, size_t size, uint8_t code) {
@@ -122,7 +116,7 @@ static int taption_ffmpeg_install_raw_vc1_extradata(
     char *errorBuffer,
     int32_t errorBufferCapacity
 ) {
-    if (codecContext == NULL || !taption_ffmpeg_source_path_has_extension(sourcePath, ".vc1")) {
+    if (codecContext == NULL || !taption_ffmpeg_is_raw_vc1(sourcePath)) {
         return 0;
     }
 
@@ -186,6 +180,20 @@ static double taption_ffmpeg_seconds_from_timestamp(int64_t timestamp, AVRationa
         return -1.0;
     }
     return (double)timestamp * av_q2d(timeBase);
+}
+
+// Program streams use a mux clock, often starting well after zero.
+// Subtract the same container origin on both decoders, retaining A/V lead.
+static double taption_frame_seconds(const AVFormatContext *format, const AVStream *stream,
+                                    const AVFrame *frame) {
+    int64_t stamp = frame->best_effort_timestamp;
+    double value = taption_ffmpeg_seconds_from_timestamp(stamp, stream->time_base);
+    if (stamp != AV_NOPTS_VALUE && format->start_time != AV_NOPTS_VALUE &&
+        strcmp(format->iformat->name, "mpeg") == 0) {
+        value -= (double)format->start_time / AV_TIME_BASE;
+        if (value < 0.0) value = 0.0;
+    }
+    return value;
 }
 
 static void taption_ffmpeg_update_result(
@@ -376,6 +384,12 @@ static int32_t taption_ffmpeg_deliver_decoded_bgra_frame(
         taption_ffmpeg_set_error(errorBuffer, errorBufferCapacity, "Decoded FFmpeg frame exceeds the BGRA size limit.");
         return TaptionFFmpegDecodeBridgeStatusScaleFailed;
     }
+    // A metadata probe needs the decoded picture's aspect ratio but never consumes its pixels.
+    if (outputContext == NULL || outputContext->callback == NULL) {
+        context->decodedFrameCount += 1;
+        taption_ffmpeg_update_result(context, stream);
+        return TaptionFFmpegDecodeBridgeStatusOK;
+    }
     const int requiredStride = width * 4;
     const int requiredSize = requiredStride * height;
 
@@ -419,15 +433,12 @@ static int32_t taption_ffmpeg_deliver_decoded_bgra_frame(
         destinationData,
         destinationLineSize
     );
-    if (scaledHeight <= 0) {
+    if (scaledHeight != height) {
         taption_ffmpeg_set_error(errorBuffer, errorBufferCapacity, "FFmpeg failed to scale decoded frame to BGRA.");
         return TaptionFFmpegDecodeBridgeStatusScaleFailed;
     }
 
-    double ptsSeconds = taption_ffmpeg_seconds_from_timestamp(
-        context->decodedFrame->best_effort_timestamp,
-        stream->time_base
-    );
+    double ptsSeconds = taption_frame_seconds(context->formatContext, stream, context->decodedFrame);
     if (ptsSeconds < 0.0) {
         double fps = context->result.averageFrameRate > 0.0 ? context->result.averageFrameRate : 30.0;
         ptsSeconds = (double)context->decodedFrameCount / fps;
@@ -441,12 +452,9 @@ static int32_t taption_ffmpeg_deliver_decoded_bgra_frame(
     callbackFrame.ptsSeconds = ptsSeconds;
     callbackFrame.bgraBytes = context->bgraBuffer;
 
-    if (outputContext != NULL && outputContext->callback != NULL) {
-        int32_t callbackStatus = outputContext->callback(&callbackFrame, outputContext->opaque);
-        if (callbackStatus != 0) {
-            taption_ffmpeg_set_error(errorBuffer, errorBufferCapacity, "The FFmpeg decode bridge frame callback failed.");
-            return TaptionFFmpegDecodeBridgeStatusCallbackFailed;
-        }
+    if (outputContext->callback(&callbackFrame, outputContext->opaque) != 0) {
+        taption_ffmpeg_set_error(errorBuffer, errorBufferCapacity, "The FFmpeg decode bridge frame callback failed.");
+        return TaptionFFmpegDecodeBridgeStatusCallbackFailed;
     }
 
     context->decodedFrameCount += 1;
@@ -479,10 +487,7 @@ static int32_t taption_ffmpeg_deliver_decoded_nv12_frame(
         return TaptionFFmpegDecodeBridgeStatusScaleFailed;
     }
 
-    double ptsSeconds = taption_ffmpeg_seconds_from_timestamp(
-        context->decodedFrame->best_effort_timestamp,
-        stream->time_base
-    );
+    double ptsSeconds = taption_frame_seconds(context->formatContext, stream, context->decodedFrame);
     if (ptsSeconds < 0.0) {
         double fps = context->result.averageFrameRate > 0.0 ? context->result.averageFrameRate : 30.0;
         ptsSeconds = (double)context->decodedFrameCount / fps;
@@ -547,6 +552,30 @@ static int32_t taption_ffmpeg_deliver_decoded_nv12_frame(
     return TaptionFFmpegDecodeBridgeStatusOK;
 }
 
+// MPEG-2 program streams: blend adjacent field lines once per decoded picture.
+// Read the next (untouched) row, including when FFmpeg uses negative strides.
+// Never modify reference pictures retained by the decoder for later B/P frames.
+static int taption_blend_mpeg2_fields(AVFrame *frame) {
+    if (!(frame->flags & AV_FRAME_FLAG_INTERLACED)) return 0;
+    if (frame->format != AV_PIX_FMT_YUV420P && frame->format != AV_PIX_FMT_YUV422P)
+        return AVERROR(ENOSYS);
+    int status = av_frame_make_writable(frame);
+    if (status < 0) return status;
+    for (int plane = 0; plane < 3; ++plane) {
+        int width = plane ? (frame->width + 1) / 2 : frame->width;
+        int height = plane && frame->format == AV_PIX_FMT_YUV420P
+            ? (frame->height + 1) / 2 : frame->height;
+        uint8_t *row = frame->data[plane];
+        for (int y = 1; y < height; ++y) {
+            const uint8_t *next = row + frame->linesize[plane];
+            for (int x = 0; x < width; ++x)
+                row[x] = (uint8_t)((row[x] + next[x] + 1) >> 1);
+            row += frame->linesize[plane];
+        }
+    }
+    return 0;
+}
+
 static int32_t taption_ffmpeg_receive_frames(
     TaptionFFmpegDecodeBridgeContext *context,
     const AVStream *stream,
@@ -566,6 +595,12 @@ static int32_t taption_ffmpeg_receive_frames(
             return TaptionFFmpegDecodeBridgeStatusDecodeFailed;
         }
 
+        if (context->codecContext->codec_id == AV_CODEC_ID_MPEG2VIDEO &&
+            (status = taption_blend_mpeg2_fields(context->decodedFrame)) < 0) {
+            taption_ffmpeg_set_av_error(errorBuffer, errorBufferCapacity, "Cannot blend MPEG-2 fields", status);
+            av_frame_unref(context->decodedFrame);
+            return TaptionFFmpegDecodeBridgeStatusDecodeFailed;
+        }
         int32_t delivered = delivery(
             context,
             stream,
@@ -592,7 +627,7 @@ static int32_t taption_ffmpeg_decode_bridge_decode_video(
     char *errorBuffer,
     int32_t errorBufferCapacity
 ) {
-    TaptionFFmpegDecodeBridgeContext context;
+    TaptionFFmpegDecodeBridgeContext context = {0};
     int32_t status = taption_ffmpeg_open_context(
         sourcePath,
         &context,
@@ -606,8 +641,9 @@ static int32_t taption_ffmpeg_decode_bridge_decode_video(
 
     AVStream *stream = context.formatContext->streams[context.videoStreamIndex];
 
+    int readStatus = 0;
     while ((maximumFrameCount <= 0 || context.decodedFrameCount < maximumFrameCount)
-           && av_read_frame(context.formatContext, context.packet) >= 0) {
+           && (readStatus = av_read_frame(context.formatContext, context.packet)) >= 0) {
         if (context.packet->stream_index == context.videoStreamIndex) {
             int sendStatus = avcodec_send_packet(context.codecContext, context.packet);
             av_packet_unref(context.packet);
@@ -635,17 +671,20 @@ static int32_t taption_ffmpeg_decode_bridge_decode_video(
         }
     }
 
-    int flushStatus = avcodec_send_packet(context.codecContext, NULL);
-    if (flushStatus >= 0) {
-        status = taption_ffmpeg_receive_frames(
-            &context,
-            stream,
-            maximumFrameCount,
-            delivery,
-            outputContext,
-            errorBuffer,
-            errorBufferCapacity
-        );
+    // A limited decode stops immediately. Draining a reordered codec can emit a picture past the limit.
+    if (readStatus < 0 && readStatus != AVERROR_EOF) {
+        taption_ffmpeg_set_av_error(errorBuffer, errorBufferCapacity, "Failed to read video packets", readStatus);
+        status = TaptionFFmpegDecodeBridgeStatusDecodeFailed;
+    } else if (readStatus == AVERROR_EOF) {
+        int flushStatus = avcodec_send_packet(context.codecContext, NULL);
+        if (flushStatus < 0) {
+            taption_ffmpeg_set_av_error(errorBuffer, errorBufferCapacity, "Failed to drain video decoder", flushStatus);
+            status = TaptionFFmpegDecodeBridgeStatusDecodeFailed;
+        } else {
+            status = taption_ffmpeg_receive_frames(
+                &context, stream, maximumFrameCount, delivery, outputContext, errorBuffer, errorBufferCapacity
+            );
+        }
     }
 
     if (result != NULL) {
@@ -709,6 +748,59 @@ int32_t taption_ffmpeg_decode_bridge_decode_video_to_nv12(
         errorBuffer,
         errorBufferCapacity
     );
+}
+
+int32_t taption_ffmpeg_read_video_header(const char *sourcePath, TaptionFFmpegVideoHeader *header) {
+    if (!sourcePath || !header) return TaptionFFmpegDecodeBridgeStatusInvalidArgument;
+    *header = (TaptionFFmpegVideoHeader){0};
+    AVFormatContext *format = NULL;
+    if (avformat_open_input(&format, sourcePath, taption_ffmpeg_forced_input_format(sourcePath), NULL) < 0)
+        return TaptionFFmpegDecodeBridgeStatusOpenInputFailed;
+
+    // avformat_find_stream_info can decode frames. Read only the demuxer's header.
+    AVStream *video = NULL;
+    int hasSubtitles = 0;
+    for (unsigned i = 0; i < format->nb_streams; ++i) {
+        AVStream *stream = format->streams[i];
+        if (stream->codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE) hasSubtitles = 1;
+        if (stream->codecpar->codec_type != AVMEDIA_TYPE_VIDEO ||
+            (stream->disposition & AV_DISPOSITION_ATTACHED_PIC)) continue;
+        // Do not mix the metadata of one angle with pictures selected from another.
+        if (video) { video = NULL; break; }
+        video = stream;
+    }
+    int32_t status = TaptionFFmpegDecodeBridgeStatusVideoStreamMissing;
+    if (video && video->codecpar->width > 0 && video->codecpar->height > 0) {
+        const AVCodecParameters *par = video->codecpar;
+        header->width = par->width;
+        header->height = par->height;
+        AVRational sar = av_guess_sample_aspect_ratio(format, video, NULL);
+        header->sarNumerator = sar.num;
+        header->sarDenominator = sar.den;
+        header->colorPrimaries = par->color_primaries;
+        header->colorTransfer = par->color_trc;
+        header->colorMatrix = par->color_space;
+        const AVPixFmtDescriptor *pixel = av_pix_fmt_desc_get(par->format);
+        header->bitDepth = pixel ? pixel->comp[0].depth : par->bits_per_raw_sample;
+        const AVPacketSideData *side = av_packet_side_data_get(
+            par->coded_side_data, par->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
+        if (side && side->size >= 9 * sizeof(int32_t)) {
+            const int32_t *m = (const int32_t *)side->data;
+            double turns = -av_display_rotation_get(m) / 90.0;
+            if ((double)m[0] * m[4] > (double)m[1] * m[3] &&
+                isfinite(turns) && fabs(turns - round(turns)) < 0.001)
+                header->clockwiseDegrees = ((int)round(turns) + 4) % 4 * 90;
+        }
+        // Matroska muxers store the track end (including start offset) in DURATION.
+        const AVDictionaryEntry *tag = av_dict_get(video->metadata, "DURATION", NULL, 0);
+        int64_t end;
+        if (hasSubtitles && tag && strstr(format->iformat->name, "matroska") &&
+            av_parse_time(&end, tag->value, 1) == 0 && end > 0)
+            header->videoEndSeconds = end / (double)AV_TIME_BASE;
+        status = TaptionFFmpegDecodeBridgeStatusOK;
+    }
+    avformat_close_input(&format);
+    return status;
 }
 
 int32_t taption_ffmpeg_decode_bridge_probe_video(
@@ -801,7 +893,7 @@ static int32_t taption_ffmpeg_open_audio_context(
     context->audioStreamIndex = -1;
     av_log_set_level(AV_LOG_ERROR);
 
-    int status = avformat_open_input(&context->formatContext, sourcePath, NULL, NULL);
+    int status = avformat_open_input(&context->formatContext, sourcePath, taption_ffmpeg_forced_input_format(sourcePath), NULL);
     if (status < 0) {
         taption_ffmpeg_set_av_error(errorBuffer, errorBufferCapacity, "Failed to open FFmpeg audio input", status);
         return TaptionFFmpegDecodeBridgeStatusOpenInputFailed;
@@ -821,8 +913,13 @@ static int32_t taption_ffmpeg_open_audio_context(
         0
     );
     if (status < 0) {
-        taption_ffmpeg_set_error(errorBuffer, errorBufferCapacity, "No decodable audio stream was found.");
-        return TaptionFFmpegDecodeBridgeStatusAudioStreamMissing;
+        // The caller treats AudioStreamMissing as permission to produce a silent file.
+        if (status == AVERROR_STREAM_NOT_FOUND) {
+            taption_ffmpeg_set_error(errorBuffer, errorBufferCapacity, "No audio stream was found.");
+            return TaptionFFmpegDecodeBridgeStatusAudioStreamMissing;
+        }
+        taption_ffmpeg_set_av_error(errorBuffer, errorBufferCapacity, "Cannot decode the audio stream", status);
+        return TaptionFFmpegDecodeBridgeStatusDecoderMissing;
     }
     context->audioStreamIndex = status;
 
@@ -962,10 +1059,7 @@ static int32_t taption_ffmpeg_receive_audio_frames(
             return TaptionFFmpegDecodeBridgeStatusAudioSampleFormatUnsupported;
         }
 
-        double ptsSeconds = taption_ffmpeg_seconds_from_timestamp(
-            context->decodedFrame->best_effort_timestamp,
-            stream->time_base
-        );
+        double ptsSeconds = taption_frame_seconds(context->formatContext, stream, context->decodedFrame);
         if (ptsSeconds < 0.0) {
             ptsSeconds = (double)context->decodedSampleCount / (double)context->codecContext->sample_rate;
         }
@@ -999,7 +1093,7 @@ int32_t taption_ffmpeg_decode_bridge_decode_audio_s16(
     char *errorBuffer,
     int32_t errorBufferCapacity
 ) {
-    TaptionFFmpegDecodeBridgeAudioContext context;
+    TaptionFFmpegDecodeBridgeAudioContext context = {0};
     int32_t status = taption_ffmpeg_open_audio_context(sourcePath, &context, errorBuffer, errorBufferCapacity);
     if (status != TaptionFFmpegDecodeBridgeStatusOK) {
         taption_ffmpeg_close_audio_context(&context);
@@ -1007,7 +1101,8 @@ int32_t taption_ffmpeg_decode_bridge_decode_audio_s16(
     }
 
     AVStream *stream = context.formatContext->streams[context.audioStreamIndex];
-    while (av_read_frame(context.formatContext, context.packet) >= 0) {
+    int readStatus;
+    while ((readStatus = av_read_frame(context.formatContext, context.packet)) >= 0) {
         if (context.packet->stream_index == context.audioStreamIndex) {
             int sendStatus = avcodec_send_packet(context.codecContext, context.packet);
             av_packet_unref(context.packet);
@@ -1033,16 +1128,19 @@ int32_t taption_ffmpeg_decode_bridge_decode_audio_s16(
         }
     }
 
-    int flushStatus = avcodec_send_packet(context.codecContext, NULL);
-    if (flushStatus >= 0) {
-        status = taption_ffmpeg_receive_audio_frames(
-            &context,
-            stream,
-            callback,
-            opaque,
-            errorBuffer,
-            errorBufferCapacity
-        );
+    if (readStatus != AVERROR_EOF) {
+        taption_ffmpeg_set_av_error(errorBuffer, errorBufferCapacity, "Failed to read audio packets", readStatus);
+        status = TaptionFFmpegDecodeBridgeStatusDecodeFailed;
+    } else {
+        int flushStatus = avcodec_send_packet(context.codecContext, NULL);
+        if (flushStatus < 0) {
+            taption_ffmpeg_set_av_error(errorBuffer, errorBufferCapacity, "Failed to drain audio decoder", flushStatus);
+            status = TaptionFFmpegDecodeBridgeStatusDecodeFailed;
+        } else {
+            status = taption_ffmpeg_receive_audio_frames(
+                &context, stream, callback, opaque, errorBuffer, errorBufferCapacity
+            );
+        }
     }
 
     if (result != NULL) {
@@ -1067,7 +1165,7 @@ int32_t taption_ffmpeg_decode_bridge_probe_audio_s16(
     char *errorBuffer,
     int32_t errorBufferCapacity
 ) {
-    TaptionFFmpegDecodeBridgeAudioContext context;
+    TaptionFFmpegDecodeBridgeAudioContext context = {0};
     int32_t status = taption_ffmpeg_open_audio_context(sourcePath, &context, errorBuffer, errorBufferCapacity);
     if (status != TaptionFFmpegDecodeBridgeStatusOK) {
         taption_ffmpeg_close_audio_context(&context);

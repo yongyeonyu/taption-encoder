@@ -1,0 +1,1 @@
+module EncoderKvazaar { header "kvazaar.h" export * }

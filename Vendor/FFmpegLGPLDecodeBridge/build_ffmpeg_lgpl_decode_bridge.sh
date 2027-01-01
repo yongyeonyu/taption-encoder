@@ -33,9 +33,9 @@ COMMON_CONFIGURE_FLAGS=(
   --enable-swresample
   --enable-swscale
   --enable-protocol=file
-  --enable-demuxer=vc1,avi,mov,dv,asf,rm
-  --enable-parser=vc1,mpeg4video
-  --enable-decoder=vc1,vc1image,y41p,rawvideo,prores_raw,dvvideo,mjpeg,mpeg4,msmpeg4v3,msrle,smc,r10k,r210,rv10,rv20,snow,utvideo,wmv2,pcm_s16le,mp3,aac,ac3,wmav2
+  --enable-demuxer=vc1,avi,mov,dv,asf,rm,mpegps,mpegvideo,matroska
+  --enable-parser=mpegvideo,mpegaudio,vc1,mpeg4video
+  --enable-decoder=mpeg2video,mp2,vc1,vc1image,y41p,rawvideo,prores_raw,dvvideo,mjpeg,mpeg4,msmpeg4v3,msrle,smc,r10k,r210,rv10,rv20,snow,utvideo,wmv2,pcm_s16le,mp3,aac,ac3,wmav2
 )
 
 require_file() {
@@ -98,7 +98,7 @@ build_slice() {
     --extra-cflags="-arch $arch $min_flag=$min_version -isysroot $sdk_path" \
     --extra-ldflags="-arch $arch $min_flag=$min_version -isysroot $sdk_path" \
     "${COMMON_CONFIGURE_FLAGS[@]}"
-  make -j"$(sysctl -n hw.logicalcpu)"
+  make -j"${JOBS:-$(sysctl -n hw.logicalcpu)}"
   make install
   popd >/dev/null
 
