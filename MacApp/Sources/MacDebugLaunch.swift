@@ -337,6 +337,13 @@ enum MacSettingsChecks {
                 let target = ["id":request.id]
                 try check(try call("tools/call","request_cancel",["id":UUID().uuidString]).contains("No matching"),"Wrong cancellation ID")
                 try check(try call("tools/call","request_cancel",target).contains("cancel_pending"),"Cancel needs review")
+                let beforeDismissal = try call("tools/call", "get_changes", ["after":"0"])
+                agent.enabled = false
+                agent.enabled = true
+                try check(try call("tools/call", "get_progress", target).contains("running"), "Disabling clears cancellation")
+                try check(try call("tools/call", "get_changes", ["after":"0"]) != beforeDismissal,
+                          "Clearing cancellation must advance the change cursor")
+                try check(try call("tools/call","request_cancel",target).contains("cancel_pending"),"New cancellation review")
                 agent.resolveCancellation(request.id,approve:false)
                 try check(try call("tools/call","get_progress",target).contains("running"),"Continue encoding")
             }

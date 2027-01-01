@@ -11,7 +11,7 @@ final class EncoderAgent {
         didSet {
             if !enabled { cancellation = nil }
             if !enabled, let p = pending {
-                results[p.id] = "rejected"
+                setResult("rejected", for: p.id)
                 pending = nil
             }
         }
@@ -26,9 +26,25 @@ final class EncoderAgent {
         let unlimited: Bool
         let expires: ContinuousClock.Instant
     }
-    private(set) var pending: Request?
+    @ObservationIgnored private var expiryTask: Task<Void, Never>?
+    private(set) var pending: Request? {
+        didSet {
+            expiryTask?.cancel()
+            expiryTask = nil
+            guard let deadline = pending?.expires else { return }
+            expiryTask = Task { [weak self] in
+                do { try await Task.sleep(until: deadline, clock: .continuous) }
+                catch { return }
+                self?.expire()
+            }
+        }
+    }
     private let conversation = UUID()
-    private(set) var cancellation: String?
+    private(set) var cancellation: String? {
+        didSet {
+            if cancellation != oldValue { recordChange() }
+        }
+    }
     private var running: String?
     private var percentages: [String:Int] = [:]
     func updateProgress(_ fraction: Double, video: UUID) {
@@ -36,16 +52,18 @@ final class EncoderAgent {
         let value = Int(min(99,max(0, fraction * 100)))
         guard value > percentages[id,default:0] else { return }
         percentages[id] = value
-        changes.append(Int64(Date().timeIntervalSince1970 * 1000))
+        recordChange()
     }
 
     private var changes: [Int64] = []
-    private var results: [String: String] = [:] {
-        didSet {
-            if results != oldValue && !results.isEmpty {
-                changes.append(Int64(Date().timeIntervalSince1970 * 1000))
-            }
-        }
+    private var results: [String: String] = [:]
+    private func recordChange() {
+        changes.append(Int64(Date().timeIntervalSince1970 * 1000))
+    }
+    private func setResult(_ status: String, for id: String) {
+        guard results[id] != status else { return }
+        results[id] = status
+        recordChange()
     }
     private var seen: [String: (settings: MacOutputSettings, video: UUID)] = [:]
     @ObservationIgnored private weak var model: MacEncoderModel?
@@ -90,6 +108,7 @@ final class EncoderAgent {
         seen.removeAll()
         running = nil
         percentages.removeAll()
+        changes.removeAll()
     }
 
     private typealias Object = [String: Any]
@@ -185,8 +204,7 @@ final class EncoderAgent {
             if let old = seen[key] {
                 return old.settings == proposal && old.video == target ? text(key) : text("Duplicate ID with different settings", failed:true)
             }
-            expire()
-            guard !model.isImporting, !model.isConverting, model.waitingCount > 0, pending == nil,
+            guard !model.isImporting, !model.isConverting, pending == nil,
                   results.count < 100 else { return text("Not ready. Check the local queue or pending request.",failed:true) }
             guard let video = model.items.first(where: { $0.id == target && $0.state == .waiting }) else {
                 return text("Video unavailable",failed:true)
@@ -197,11 +215,7 @@ final class EncoderAgent {
             pending = Request(command:command, proposal:proposal, previous:model.settings,
                               selection:[video], destination:model.outputFolderURL,
                               unlimited:LifetimeUnlock.isActive, expires:.now.advanced(by:.seconds(300)))
-            results[key] = "pending"
-            Task { [weak self] in
-                try? await Task.sleep(for:.seconds(301))
-                self?.expire()
-            }
+            setResult("pending", for: key)
             return text(key)
         case "get_changes" where args.count == 1:
             expire()
@@ -219,10 +233,7 @@ final class EncoderAgent {
             expire()
             guard EncoderAgentPolicy.allows(EncoderAgentPolicy.cancellation), enabled, let id = args["id"]?.uppercased(), running == id, results[id] == "running",
                   model?.isConverting == true else { return text("No matching active conversion",failed:true) }
-            if cancellation != id {
-                cancellation = id
-                changes.append(Int64(Date().timeIntervalSince1970 * 1000))
-            }
+            if cancellation != id { cancellation = id }
             return text("cancel_pending")
         case "get_progress" where args.count == 1:
             expire()
@@ -240,7 +251,7 @@ final class EncoderAgent {
     func expire() {
         if let deadline, deadline <= Date() { disconnect() }
         if let p = pending, p.expires <= .now {
-            results[p.id] = "expired"
+            setResult("expired", for: p.id)
             pending = nil
         }
     }
@@ -273,7 +284,6 @@ final class EncoderAgent {
         expire()
         guard enabled, cancellation == id, running == id, results[id] == "running" else { return }
         cancellation = nil
-        changes.append(Int64(Date().timeIntervalSince1970 * 1000))
         if approve && EncoderAgentPolicy.allows(EncoderAgentPolicy.cancellation) { model?.cancel() }
     }
 
@@ -281,27 +291,27 @@ final class EncoderAgent {
         expire()
         guard enabled, pending?.command == p.command, let model else { return }
         pending = nil
-        guard approve, EncoderAgentPolicy.allows(EncoderAgentPolicy.requests) else { results[p.id] = "rejected"; return }
+        guard approve, EncoderAgentPolicy.allows(EncoderAgentPolicy.requests) else { setResult("rejected", for: p.id); return }
         guard !model.isImporting, !model.isConverting, model.settings == p.previous,
               model.outputFolderURL == p.destination, p.unlimited == LifetimeUnlock.isActive,
               let video = p.selection.first, video.id == p.command.target, model.items.contains(video) else {
-            results[p.id] = "stale"
+            setResult("stale", for: p.id)
             model.message = String(localized:"Queue or settings changed. Request approval again.")
             return
         }
         model.startConverting(target:p.command.target, proposal:p.proposal)
         guard model.isConverting else {
-            results[p.id] = "failed"
+            setResult("failed", for: p.id)
             return
         }
         running = p.id
-        results[p.id] = "running"
+        setResult("running", for: p.id)
         model.agentCompletion = { [weak self] status in
             guard let self, self.results[p.id] == "running" else { return }
             self.running = nil
             self.cancellation = nil
             if status == "applied" { self.percentages[p.id] = 100 }
-            self.results[p.id] = status
+            self.setResult(status, for: p.id)
         }
     }
 }

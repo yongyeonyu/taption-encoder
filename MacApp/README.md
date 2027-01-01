@@ -64,4 +64,10 @@ lockf -k /tmp/bokki-build.lock nice -n 15 xcodebuild -project MacApp/BOKKIEncode
   PRODUCT_BUNDLE_IDENTIFIER=com.bokki.encoder.settingscheck \
   'OTHER_SWIFT_FLAGS=$(inherited) -DBOKKI_MAC_APP -disable-sandbox' build
 nice -n 15 bash MacApp/Tests/check-settings.sh "$D/dd/Build/Products/Debug/BOKKI Encoder.app" "$D"
+nice -n 15 python3 MacApp/Tests/check-media-output.py "$D/dd/Build/Products/Debug/BOKKI Encoder.app" "$D"
 ```
+
+The media check requires FFmpeg and ffprobe. It compares decoded portrait pictures,
+the duration of a silent video with longer subtitles and an AMR to AAC conversion.
+The portrait fixture contains colour tags on synthetic pixels. Use actual HDR footage
+to judge colour fidelity.

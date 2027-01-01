@@ -348,11 +348,12 @@ struct MenuBarPopoverView: View {
                 Button("Cancel") { model.cancel() }
                     .buttonStyle(MacSecondaryButtonStyle())
             } else {
-                Button(model.waitingCount > 1 ? String(localized: "Convert \(model.waitingCount)") : String(localized: "Convert")) {
+                let waitingCount = model.waitingCount
+                Button(waitingCount > 1 ? String(localized: "Convert \(waitingCount)") : String(localized: "Convert")) {
                     model.startConverting()
                 }
                 .buttonStyle(MacPrimaryButtonStyle())
-                .disabled(model.waitingCount == 0 || model.isImporting)
+                .disabled(waitingCount == 0 || model.isImporting)
                 .keyboardShortcut(.defaultAction)
             }
         }
