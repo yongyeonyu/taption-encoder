@@ -39,6 +39,11 @@ enum EncoderMovieMetadata {
 }
 
 enum HW_AppleHEVCCodecAlgorithm {
+    static func shouldRetryProResInSoftware(_ codec: TaptionVideoCodec, error: NSError) -> Bool {
+        codec == .proRes && error.domain == AVFoundationErrorDomain
+            && error.code == AVError.Code.operationNotSupportedForAsset.rawValue
+    }
+
     struct Selection {
         var mode: TaptionEncoderMode
         var backend: TaptionEncodingBackend
@@ -131,6 +136,9 @@ enum HW_AppleHEVCCodecAlgorithm {
                 try? FileManager.default.removeItem(at: request.outputURL)
             }
         }
+        let policy = request.options.outputPolicy
+        let needsLosslessAudio = request.options.preserveAudioWhenPossible &&
+            policy.container == .mov && [.pcm, .alac].contains(policy.audioCodec)
         // The export session below cannot be told a bitrate, so it is only the fallback now. This path writes the
         // bitrate the plan asked for, which is what makes a resolution or file-size choice actually matter.
         do {
@@ -143,6 +151,26 @@ enum HW_AppleHEVCCodecAlgorithm {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
+            // Some runtimes reject AMR in 3GP before AVAssetReader can open
+            // the tracks. An export preset uses the same reader. Only retry
+            // when the software inspector can identify both expected tracks.
+            let failure = error as NSError
+            if request.route.sourceCodec == .h264, request.route.outputCodec == .hevc,
+               request.options.preserveAudioWhenPossible, policy.audioCodec == .aac,
+               TaptionVideoContainer.inferred(from: request.sourceURL) == .threeGP,
+               failure.domain == AVFoundationErrorDomain,
+               failure.code == AVError.unknown.rawValue,
+               let underlying = failure.userInfo[NSUnderlyingErrorKey] as? NSError,
+               underlying.domain == NSOSStatusErrorDomain, underlying.code == -9405,
+               let source = try? await SW_VLCMediaInspector().inspectVideo(at: request.sourceURL),
+               source.videoTrack?.codec == .h264, source.audioTracks.count == 1,
+               source.audioTracks.first?.codec == .amr {
+                try Task.checkCancellation()
+                return try await SW_AV1HEVCTranscoder.transcodeToHEVC(
+                    request: request, sourceCodecLabel: "H.264 / AMR", progress: progress
+                )
+            }
+            if needsLosslessAudio { throw error }
             AppLogger.warning(
                 "Apple native sized writer path failed; using export fallback",
                 category: .encoding,
@@ -152,6 +180,21 @@ enum HW_AppleHEVCCodecAlgorithm {
                 ]
             )
             try? FileManager.default.removeItem(at: request.outputURL)
+        }
+        // A preset cannot express a PCM or ALAC requirement. Never silently substitute AAC.
+        if needsLosslessAudio {
+            // RAW is ineligible for the sized writer. Waiting for export to fail
+            // would never reach the bridge's camera PCM path past this guard.
+            if request.route.sourceCodec == .proResRaw, policy.audioCodec == .pcm {
+                try Task.checkCancellation()
+                return try await SW_FFmpegDecodeBridgeFallbackTranscoder.transcode(
+                    request: request, progress: progress
+                )
+            }
+            let tracks = try await AVURLAsset(url: request.sourceURL).loadTracks(withMediaType: .audio)
+            guard tracks.isEmpty else {
+                throw TaptionVideoCoreError.exportFailed("Cannot preserve the selected MOV audio format with these video settings.")
+            }
         }
         let startedAt = Date()
         let trace = TaptionEncodingPerformanceTrace(
@@ -275,6 +318,16 @@ enum HW_AppleHEVCCodecAlgorithm {
             trace.finish("cancelled")
             throw CancellationError()
         } catch {
+            // Some devices accept the export preset but reject ProRes during export.
+            if shouldRetryProResInSoftware(request.route.sourceCodec, error: error as NSError) {
+                try Task.checkCancellation()
+                trace.finish("unsupported_prores_retrying_software")
+                return try await SW_AV1HEVCTranscoder.transcodeToHEVC(
+                    request: request,
+                    sourceCodecLabel: "ProRes",
+                    progress: progress
+                )
+            }
             if request.route.sourceCodec == .proResRaw {
                 trace.mark(
                     "apple_export_failed_using_bundled_decode_bridge",
@@ -612,13 +665,13 @@ enum HW_AppleHEVCCodecAlgorithm {
     /// writer can write HDR and 10-bit as HEVC Main 10 with the source's own tags, but only while the picture is not
     /// resized, so that decision needs the source and the composition and is made in
     /// `transcodeWithSizedWriterIfEligible`. What remains here is what is knowable from the request alone. What is
-    /// left to `AVAssetExportSession` is an audio codec other than AAC on the output, a resize combined with HDR or
+    /// left to `AVAssetExportSession` for AAC is a resize combined with HDR or
     /// 10-bit, a 10-bit output requested from an 8-bit source, and containers beyond MP4/MOV.
     static func requestsSizedWriterEncode(_ request: TaptionCodecTranscodeRequest) -> Bool {
         let policy = request.options.outputPolicy
         return explicitBitrateSourceCodecs.contains(request.route.sourceCodec)
             && [.mp4, .mov].contains(policy.container)
-            && policy.audioCodec == .aac
+            && (policy.audioCodec == .aac || (policy.container == .mov && [.pcm, .alac].contains(policy.audioCodec)))
             && policy.profile != .main10
     }
 
@@ -710,9 +763,7 @@ enum HW_AppleHEVCCodecAlgorithm {
             return nil
         }
 
-        // Audio is either copied untouched (the source already carries AAC) or decoded to PCM and encoded to AAC.
-        // A non-AAC source used to send the whole file back to the export session, which then ignored the bitrate
-        // the plan had worked out — the same defect the video path was fixed for.
+        // Copy matching audio samples or encode the selected format from decoded PCM.
         let audioPlan = try await sizedWriterAudioPlan(for: request, asset: asset)
         guard let audioPlan else {
             return nil
@@ -776,36 +827,7 @@ enum HW_AppleHEVCCodecAlgorithm {
         }
         reader.add(videoOutput)
 
-        let audioOutput: AVAssetReaderOutput?
-        switch audioPlan {
-        case .noAudio:
-            audioOutput = nil
-        case let .passthrough(track, _):
-            let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
-            output.alwaysCopiesSampleData = false
-            audioOutput = output
-        case let .reencode(track, sampleRate, channelCount):
-            let output = AVAssetReaderTrackOutput(
-                track: track,
-                outputSettings: [
-                    AVFormatIDKey: kAudioFormatLinearPCM,
-                    AVLinearPCMBitDepthKey: 16,
-                    AVLinearPCMIsFloatKey: false,
-                    AVLinearPCMIsBigEndianKey: false,
-                    AVLinearPCMIsNonInterleaved: false,
-                    AVNumberOfChannelsKey: channelCount,
-                    AVSampleRateKey: sampleRate
-                ]
-            )
-            output.alwaysCopiesSampleData = false
-            audioOutput = output
-        }
-        if let audioOutput {
-            guard reader.canAdd(audioOutput) else {
-                throw TaptionVideoCoreError.exportFailed("Sized-encode audio reader output could not be added.")
-            }
-            reader.add(audioOutput)
-        }
+        let audioOutput = try attachAudioOutput(audioPlan, reader: reader)
 
         let writer = try AVAssetWriter(
             outputURL: request.outputURL,
@@ -852,33 +874,7 @@ enum HW_AppleHEVCCodecAlgorithm {
         }
         writer.add(videoInput)
 
-        let audioInput: AVAssetWriterInput?
-        switch audioPlan {
-        case .noAudio:
-            audioInput = nil
-        case let .passthrough(_, formatHint):
-            audioInput = AVAssetWriterInput(
-                mediaType: .audio,
-                outputSettings: nil,
-                sourceFormatHint: formatHint
-            )
-        case let .reencode(_, sampleRate, channelCount):
-            audioInput = AVAssetWriterInput(
-                mediaType: .audio,
-                outputSettings: TaptionAACWriterSettings.outputSettings(
-                    sourceSampleRate: sampleRate,
-                    channelCount: channelCount,
-                    requestedBitrate: min(max(channelCount * 96_000, 96_000), 512_000)
-                )
-            )
-        }
-        if let audioInput {
-            audioInput.expectsMediaDataInRealTime = false
-            guard writer.canAdd(audioInput) else {
-                throw TaptionVideoCoreError.exportFailed("Sized-encode audio input could not be added.")
-            }
-            writer.add(audioInput)
-        }
+        let audioInput = try attachAudioInput(audioPlan, writer: writer)
 
         // Reading starts before the writer commits to the file. A 10-bit reader can refuse a source the 8-bit one
         // accepted, and that should hand the job back to the export session instead of failing the encode.
@@ -933,6 +929,9 @@ enum HW_AppleHEVCCodecAlgorithm {
             guard counts.0 > 0 else {
                 throw TaptionVideoCoreError.exportFailed("Sized-encode reader produced no video frames.")
             }
+            if audioInput != nil && counts.1 == 0 {
+                throw TaptionVideoCoreError.exportFailed("No audio samples were written.")
+            }
 
             writer.endSession(atSourceTime: sessionEnd)
             await writer.finishWriting()
@@ -982,10 +981,10 @@ enum HW_AppleHEVCCodecAlgorithm {
     /// exists to fix.
     enum SizedWriterAudioPlan {
         case noAudio
-        /// The source already carries AAC, so its samples can be copied without being touched.
+        /// The source already carries the requested codec, so its samples can be copied without being touched.
         case passthrough(track: AVAssetTrack, formatHint: CMFormatDescription)
-        /// Anything else is decoded to PCM and encoded to AAC, which is the codec the plan asked for.
-        case reencode(track: AVAssetTrack, sampleRate: Double, channelCount: Int)
+        /// Decode to PCM before writing the requested format.
+        case reencode(track: AVAssetTrack, settings: [String: Any])
     }
 
     /// Resolves the audio plan, or `nil` when the writer cannot produce the requested audio faithfully.
@@ -1007,24 +1006,39 @@ enum HW_AppleHEVCCodecAlgorithm {
         guard let formatHint = descriptions.first else {
             return nil
         }
-        if TaptionAudioFormatDescriptionParser.codec(from: descriptions) == .aac {
+        let policy = request.options.outputPolicy
+        let codec = policy.audioCodec
+        guard codec == .aac || (policy.container == .mov && [.pcm, .alac].contains(codec)) else { return nil }
+        if TaptionAudioFormatDescriptionParser.codec(from: descriptions) == codec {
             return .passthrough(track: track, formatHint: formatHint)
         }
         let info = TaptionAudioFormatDescriptionParser.trackInfo(
             from: descriptions,
             estimatedBitrate: nil
         )
-        guard let channelCount = info.channelCount,
-              let sampleRate = info.sampleRate,
-              channelCount > 0,
-              sampleRate >= 8_000 else {
+        let resolved = TaptionSourcePreservingAudioOptionsResolver.resolvedOptions(
+            for: info, requestedOptions: .preservingSource(outputCodec: codec, outputContainer: policy.container)
+        )
+        guard let channelCount = info.channelCount, let sampleRate = resolved.sampleRate else {
             return nil
         }
-        return .reencode(
-            track: track,
-            sampleRate: sampleRate,
-            channelCount: channelCount
-        )
+        if codec == .pcm || codec == .alac {
+            guard sampleRate.isFinite, sampleRate > 0, (1...2).contains(channelCount) else { return nil }
+            let audio = SW_AV1NativeAudioEncodingConfiguration(
+                sourceTrack: info, outputCodec: codec, sampleRate: sampleRate,
+                channelCount: channelCount, targetBitrate: 0
+            )
+            return .reencode(track: track, settings: audio.writerOutputSettings)
+        }
+        var layoutSize = 0
+        let layout = CMAudioFormatDescriptionGetChannelLayout(formatHint, sizeOut: &layoutSize)
+        let tag = layoutSize >= MemoryLayout<AudioChannelLayoutTag>.size ? layout?.pointee.mChannelLayoutTag : nil
+        let bitmap = layoutSize >= MemoryLayout<AudioChannelLayoutTag>.size + MemoryLayout<AudioChannelBitmap>.size
+            ? layout?.pointee.mChannelBitmap.rawValue : nil
+        guard let settings = TaptionAACWriterSettings.sizedOutputSettings(
+            sourceSampleRate: sampleRate, channelCount: channelCount, sourceLayout: tag, channelBitmap: bitmap
+        ) else { return nil }
+        return .reencode(track: track, settings: settings)
     }
 
     private static func appendReaderWriterVideoSamples(
@@ -1074,10 +1088,11 @@ enum HW_AppleHEVCCodecAlgorithm {
         return frameCount
     }
 
-    private static func appendReaderWriterAudioSamples(
+    static func appendReaderWriterAudioSamples(
         output: AVAssetReaderOutput?,
         input: AVAssetWriterInput?,
-        writer: AVAssetWriter
+        writer: AVAssetWriter,
+        retryIntervalNanoseconds: UInt64 = 250_000
     ) async throws -> Int {
         guard let output, let input else { return 0 }
         var sampleBufferCount = 0
@@ -1088,7 +1103,7 @@ enum HW_AppleHEVCCodecAlgorithm {
                 if writer.status == .failed || writer.status == .cancelled {
                     throw writer.error ?? TaptionVideoCoreError.exportFailed("Apple native fast-path audio writer stopped.")
                 }
-                try await Task.sleep(nanoseconds: 250_000)
+                try await Task.sleep(nanoseconds: retryIntervalNanoseconds)
             }
             guard input.append(sampleBuffer) else {
                 throw writer.error ?? TaptionVideoCoreError.exportFailed("Apple native fast-path audio append failed.")
@@ -1127,18 +1142,97 @@ enum HW_AppleHEVCCodecAlgorithm {
             || transferFunction == (kCVImageBufferTransferFunction_ITU_R_2100_HLG as String)
     }
 
-    private static func transcodeAppleNativeStillImageVideo(
+    private static func attachAudioOutput(
+        _ audioPlan: SizedWriterAudioPlan, reader: AVAssetReader
+    ) throws -> AVAssetReaderOutput? {
+        let audioOutput: AVAssetReaderOutput?
+        switch audioPlan {
+        case .noAudio:
+            audioOutput = nil
+        case let .passthrough(track, _):
+            let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+            output.alwaysCopiesSampleData = false
+            audioOutput = output
+        case let .reencode(track, _):
+            // Preserve the source rate and channel order. AVAssetWriter handles AAC conversion.
+            let output = AVAssetReaderTrackOutput(
+                track: track,
+                outputSettings: [
+                    AVFormatIDKey: kAudioFormatLinearPCM,
+                    AVLinearPCMBitDepthKey: 16,
+                    AVLinearPCMIsFloatKey: false,
+                    AVLinearPCMIsBigEndianKey: false,
+                    AVLinearPCMIsNonInterleaved: false
+                ]
+            )
+            output.alwaysCopiesSampleData = false
+            audioOutput = output
+        }
+        if let audioOutput {
+            guard reader.canAdd(audioOutput) else {
+                throw TaptionVideoCoreError.exportFailed("Sized-encode audio reader output could not be added.")
+            }
+            reader.add(audioOutput)
+        }
+
+        return audioOutput
+    }
+
+    private static func attachAudioInput(
+        _ audioPlan: SizedWriterAudioPlan, writer: AVAssetWriter
+    ) throws -> AVAssetWriterInput? {
+        let audioInput: AVAssetWriterInput?
+        switch audioPlan {
+        case .noAudio:
+            audioInput = nil
+        case let .passthrough(_, formatHint):
+            audioInput = AVAssetWriterInput(
+                mediaType: .audio,
+                outputSettings: nil,
+                sourceFormatHint: formatHint
+            )
+        case let .reencode(_, settings):
+            guard writer.canApply(outputSettings: settings, forMediaType: .audio) else {
+                throw TaptionVideoCoreError.exportFailed("Sized-encode audio settings are unsupported.")
+            }
+            audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: settings)
+        }
+        if let audioInput {
+            audioInput.expectsMediaDataInRealTime = false
+            guard writer.canAdd(audioInput) else {
+                throw TaptionVideoCoreError.exportFailed("Sized-encode audio input could not be added.")
+            }
+            writer.add(audioInput)
+        }
+
+        return audioInput
+    }
+
+    static func transcodeAppleNativeStillImageVideo(
         request: TaptionCodecTranscodeRequest,
+        avi: AVIOpenDMLHeader.PNGCursor? = nil,
+        audioSource: (asset: AVURLAsset, plan: SizedWriterAudioPlan)? = nil,
         progress: @escaping (TaptionEncodingProgress) -> Void
     ) async throws -> TaptionCodecTranscodeOutput {
         let startedAt = Date()
-        let asset = AVURLAsset(url: request.sourceURL)
-        let tracks = try await asset.loadTracks(withMediaType: .video)
-        guard let videoTrack = tracks.first else {
-            throw TaptionVideoCoreError.exportFailed("The Apple native still-image video has no video track.")
+        // Reader outputs must use tracks belonging to this exact asset instance.
+        let asset = audioSource?.asset ?? AVURLAsset(url: request.sourceURL)
+        let audioPlan = audioSource?.plan ?? .noAudio
+        let videoTrack: AVAssetTrack?
+        let naturalSize: CGSize
+        let preferredTransform: CGAffineTransform
+        if let avi {
+            videoTrack = nil
+            naturalSize = avi.size
+            preferredTransform = .identity
+        } else {
+            guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+                throw TaptionVideoCoreError.exportFailed("The Apple native still-image video has no video track.")
+            }
+            videoTrack = track
+            naturalSize = try await track.load(.naturalSize)
+            preferredTransform = try await track.load(.preferredTransform)
         }
-        let naturalSize = try await videoTrack.load(.naturalSize)
-        let preferredTransform = try await videoTrack.load(.preferredTransform)
         guard naturalSize.width > 0,
               naturalSize.height > 0 else {
             throw TaptionVideoCoreError.exportFailed("The Apple native still-image video has invalid dimensions.")
@@ -1150,10 +1244,10 @@ enum HW_AppleHEVCCodecAlgorithm {
         )
         try? FileManager.default.removeItem(at: request.outputURL)
 
-        let usesCompressedStillImageSamples = request.route.sourceCodec == .jpegXL
+        let usesCompressedStillImageSamples = [.jpegXL, .pngVideo].contains(request.route.sourceCodec)
         let reader: AVAssetReader?
         let readerOutput: AVAssetReaderTrackOutput?
-        if !usesCompressedStillImageSamples {
+        if !usesCompressedStillImageSamples, let videoTrack {
             do {
                 reader = try AVAssetReader(asset: asset)
             } catch {
@@ -1174,10 +1268,15 @@ enum HW_AppleHEVCCodecAlgorithm {
             }
             reader?.add(trackOutput)
         } else {
-            reader = nil
+            if case .noAudio = audioPlan {
+                reader = nil
+            } else {
+                reader = try AVAssetReader(asset: asset)
+            }
             readerOutput = nil
         }
 
+        let audioOutput = try reader.flatMap { try attachAudioOutput(audioPlan, reader: $0) }
         let writer: AVAssetWriter
         do {
             writer = try AVAssetWriter(
@@ -1222,6 +1321,7 @@ enum HW_AppleHEVCCodecAlgorithm {
             throw TaptionVideoCoreError.exportFailed("The H.265 writer could not accept Apple native decoded frames.")
         }
         writer.add(writerInput)
+        let audioInput = try attachAudioInput(audioPlan, writer: writer)
         writer.shouldOptimizeForNetworkUse = optimizationProfile != .performance
 
         // One frame per loop pass: unthrottled, this reported hundreds of times a second.
@@ -1243,12 +1343,18 @@ enum HW_AppleHEVCCodecAlgorithm {
         }
 
         do {
-            let duration = try await asset.load(.duration).seconds
+            async let audioCount = appendReaderWriterAudioSamples(output: audioOutput, input: audioInput, writer: writer)
+            let duration: Double
+            if let avi { duration = avi.duration } else { duration = try await asset.load(.duration).seconds }
             var frameCount = 0
             if usesCompressedStillImageSamples {
-                guard try await videoTrack.load(.canProvideSampleCursors),
-                      let cursor = videoTrack.makeSampleCursorAtFirstSampleInDecodeOrder() else {
-                    throw TaptionVideoCoreError.exportFailed("The JPEG XL track cannot provide sample locations.")
+                var png = avi
+                if let videoTrack, try await videoTrack.load(.canProvideSampleCursors) == false {
+                    throw TaptionVideoCoreError.exportFailed("The track does not support image sample cursors.")
+                }
+                let cursor = videoTrack?.makeSampleCursorAtFirstSampleInDecodeOrder()
+                guard png != nil || cursor != nil else {
+                    throw TaptionVideoCoreError.exportFailed("The compressed image track cannot provide sample locations.")
                 }
                 while true {
                     try Task.checkCancellation()
@@ -1260,26 +1366,31 @@ enum HW_AppleHEVCCodecAlgorithm {
                     guard let pixelBufferPool = writerAdaptor.pixelBufferPool else {
                         throw TaptionVideoCoreError.exportFailed("The H.265 writer pixel buffer pool is unavailable.")
                     }
-                    let sampleRange = cursor.currentSampleStorageRange
-                    guard sampleRange.offset >= 0,
-                          sampleRange.length > 0 else {
-                        throw TaptionVideoCoreError.exportFailed("The JPEG XL sample is not stored contiguously.")
+                    let data: Data
+                    let presentationTime: CMTime
+                    if let cursor {
+                        let range = cursor.currentSampleStorageRange
+                        guard range.offset >= 0, range.length > 0 else {
+                            throw TaptionVideoCoreError.exportFailed("The compressed image sample is not stored contiguously.")
+                        }
+                        data = try readCompressedStillImageData(
+                            at: cursor.currentChunkStorageURL ?? request.sourceURL,
+                            offset: UInt64(range.offset), length: Int(range.length)
+                        )
+                        presentationTime = cursor.presentationTimeStamp
+                    } else if let sample = try png?.next() {
+                        (data, presentationTime) = sample
+                    } else {
+                        break
                     }
-                    let sampleURL = cursor.currentChunkStorageURL ?? request.sourceURL
-                    let data = try readCompressedStillImageData(
-                        at: sampleURL,
-                        offset: UInt64(sampleRange.offset),
-                        length: Int(sampleRange.length)
-                    )
                     let pixelBuffer = try decodeCompressedStillImageData(
                         data,
                         pixelBufferPool: pixelBufferPool,
                         width: width,
                         height: height
                     )
-                    let presentationTime = cursor.presentationTimeStamp
                     guard writerAdaptor.append(pixelBuffer, withPresentationTime: presentationTime) else {
-                        throw writer.error ?? TaptionVideoCoreError.exportFailed("A decoded JPEG XL frame could not be appended.")
+                        throw writer.error ?? TaptionVideoCoreError.exportFailed("A decoded image frame could not be appended.")
                     }
                     frameCount += 1
                     submitStillImageProgress(
@@ -1289,7 +1400,7 @@ enum HW_AppleHEVCCodecAlgorithm {
                         startedAt: startedAt,
                         progressEmitter: progressEmitter
                     )
-                    guard cursor.stepInDecodeOrder(byCount: 1) == 1 else {
+                    if let cursor, cursor.stepInDecodeOrder(byCount: 1) != 1 {
                         break
                     }
                 }
@@ -1324,6 +1435,11 @@ enum HW_AppleHEVCCodecAlgorithm {
                     )
                 }
             }
+            writerInput.markAsFinished()
+            let writtenAudio = try await audioCount
+            if audioInput != nil && writtenAudio == 0 {
+                throw TaptionVideoCoreError.exportFailed("No audio samples were written.")
+            }
             if let reader,
                reader.status != .completed {
                 throw reader.error ?? TaptionVideoCoreError.exportFailed("Apple native still-image decoding did not complete.")
@@ -1332,7 +1448,6 @@ enum HW_AppleHEVCCodecAlgorithm {
                 throw TaptionVideoCoreError.exportFailed("Apple native still-image decoding produced no frames.")
             }
 
-            writerInput.markAsFinished()
             await writer.finishWriting()
             guard writer.status == .completed else {
                 throw writer.error ?? TaptionVideoCoreError.exportFailed("H.265 still-image video writing did not complete.")
@@ -1359,7 +1474,7 @@ enum HW_AppleHEVCCodecAlgorithm {
             usedMode: .software,
             usedBackend: .appleAVAssetExport,
             outputVideoCodec: .hevc,
-            outputAudioTrackCount: 0
+            outputAudioTrackCount: audioInput == nil ? 0 : 1
         )
     }
 

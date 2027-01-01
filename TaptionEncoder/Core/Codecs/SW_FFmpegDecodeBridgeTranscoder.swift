@@ -124,7 +124,7 @@ enum SW_FFmpegDecodeBridgeWriterMetadata {
         guard let durationSeconds = durations.max() else {
             return nil
         }
-        return CMTime(seconds: durationSeconds, preferredTimescale: 600)
+        return CMTime(seconds: durationSeconds, preferredTimescale: 600_000)
     }
 }
 
@@ -405,7 +405,7 @@ private final class SW_FFmpegNV12FrameOutputContext: @unchecked Sendable {
         guard !writerContext.shouldAbort else {
             return -3
         }
-        writerContext.appendDecodedPixelBuffer(pixelBuffer)
+        writerContext.appendDecodedPixelBuffer(pixelBuffer, sourcePTS: frame.pointee.ptsSeconds)
         return 0
     }
 
@@ -422,6 +422,94 @@ private final class SW_FFmpegNV12FrameOutputContext: @unchecked Sendable {
 }
 
 private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
+    // A second sequential demux of a high-bitrate RAW file just for sound
+    // is expensive. Read camera PCM and stereo AAC by track, including edits.
+    private final class CameraAudio: @unchecked Sendable {
+        private let writer: AVAssetWriter
+        let reader: AVAssetReader
+        let output: AVAssetReaderTrackOutput
+        let input: AVAssetWriterInput
+        let end: Double
+
+        init?(url: URL, codec: TaptionAudioCodec, writer: AVAssetWriter) async throws {
+            self.writer = writer
+            let asset = AVURLAsset(url: url)
+            let tracks = try await asset.loadTracks(withMediaType: .audio)
+            guard let track = tracks.first,
+                  let format = try await track.load(.formatDescriptions).first,
+                  let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee else { return nil }
+            let channels = Int(asbd.mChannelsPerFrame)
+            let cameraAAC = asbd.mFormatID == kAudioFormatMPEG4AAC && codec == .aac
+                && tracks.count == 1 && (1...2).contains(channels)
+            guard cameraAAC || (asbd.mFormatID == kAudioFormatLinearPCM && asbd.mBitsPerChannel == 24) else {
+                return nil
+            }
+            guard tracks.count == 1, (1...4).contains(channels), channels != 3 else {
+                throw SW_FFmpegDecodeBridgeRunnerError.writerStartFailed("Unsupported camera PCM track layout.")
+            }
+            end = try await track.load(.timeRange).end.seconds
+            reader = try AVAssetReader(asset: asset)
+            // Keep compatible AAC packets and their original trim attachments
+            // together. A PCM round trip can apply a second encoder delay to a
+            // camera edit and shift the audible signal even when PTS match.
+            // Only PCM -> AAC needs the reader to materialize empty edits.
+            let pcmSettings: [String: Any]? = codec == .aac && !cameraAAC ? [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVLinearPCMBitDepthKey: 24,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false,
+                AVLinearPCMIsNonInterleaved: false
+            ] : nil
+            output = AVAssetReaderTrackOutput(track: track, outputSettings: pcmSettings)
+            output.alwaysCopiesSampleData = false
+            guard reader.canAdd(output) else {
+                throw SW_FFmpegDecodeBridgeRunnerError.writerStartFailed("Cannot read camera audio.")
+            }
+            reader.add(output)
+            if cameraAAC || (codec == .pcm && writer.outputFileType == .mov) {
+                input = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: format)
+            } else {
+                guard codec == .aac else {
+                    throw SW_FFmpegDecodeBridgeRunnerError.writerStartFailed("Unsupported camera audio output.")
+                }
+                var layoutSize = 0
+                let layout = CMAudioFormatDescriptionGetChannelLayout(format, sizeOut: &layoutSize)
+                // Preserve the existing four discrete camera feeds when unlabelled.
+                // Never reinterpret a labelled center/surround layout as quad.
+                let tag = layout?.pointee.mChannelLayoutTag ?? kAudioChannelLayoutTag_Quadraphonic
+                guard var settings = TaptionAACWriterSettings.sizedOutputSettings(
+                    sourceSampleRate: asbd.mSampleRate, channelCount: channels, sourceLayout: tag
+                ) else {
+                    throw SW_FFmpegDecodeBridgeRunnerError.writerStartFailed("Unsupported camera AAC layout. Use MOV with PCM.")
+                }
+                settings[AVEncoderBitRateKey] = channels * 80_000
+                guard writer.canApply(outputSettings: settings, forMediaType: .audio) else {
+                    throw SW_FFmpegDecodeBridgeRunnerError.writerStartFailed("Cannot encode camera audio as AAC.")
+                }
+                input = AVAssetWriterInput(mediaType: .audio, outputSettings: settings, sourceFormatHint: format)
+            }
+            guard writer.canAdd(input) else {
+                throw SW_FFmpegDecodeBridgeRunnerError.writerStartFailed("Cannot add camera audio track.")
+            }
+            writer.add(input)
+        }
+
+        func copy() async throws {
+            guard reader.startReading() else {
+                throw reader.error ?? SW_FFmpegDecodeBridgeRunnerError.writerStartFailed("Cannot start camera audio.")
+            }
+            defer { if reader.status == .reading { reader.cancelReading() } }
+            let count = try await HW_AppleHEVCCodecAlgorithm.appendReaderWriterAudioSamples(
+                output: output, input: input, writer: writer,
+                // Offline RAW frames can take hundreds of milliseconds. Avoid polling at 4 kHz.
+                retryIntervalNanoseconds: 10_000_000
+            )
+            guard reader.status == .completed, count > 0 else {
+                throw reader.error ?? SW_FFmpegDecodeBridgeRunnerError.writerFinishFailed("Incomplete camera audio.")
+            }
+        }
+    }
+
     private struct DecodedVideoResult: Sendable {
         var frameCount: Int
         var width: Int
@@ -538,9 +626,7 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
             withIntermediateDirectories: true
         )
         try Task.checkCancellation()
-        if FileManager.default.fileExists(atPath: commandPlan.outputURL.path) {
-            try FileManager.default.removeItem(at: commandPlan.outputURL)
-        }
+        try MediaFileIdentity.removeTemporaryFileIfPresent(commandPlan.outputURL)
 
         // The bridge decodes at the source's own shape and the writer places the picture in the output frame.
         // Sizing the decode buffer to the source is what makes a resolution change possible at all: the decoder
@@ -589,42 +675,83 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
         if writer.outputFileType == .mov {
             writer.metadata = await EncoderMovieMetadata.handoff(from: commandPlan.sourceURL)
         }
-        let videoInput = VideoEncoding.offlineInput(
-            settings: writerVideoOutputSettings(
-                targetSize: targetSize,
-                targetBitrate: targetBitrate,
-                frameRate: frameRate,
-                optimizationProfile: optimizationProfile,
-                color: color,
-                // A resized frame is already the exact output frame, so the source's sample aspect ratio must
-                // not stretch it a second time. Only a straight copy keeps the original ratio.
-                pixelAspectRatioHorizontalSpacing: resizesFrame ? 1 : Int(probe.sampleAspectRatioNumerator),
-                pixelAspectRatioVerticalSpacing: resizesFrame ? 1 : Int(probe.sampleAspectRatioDenominator)
-            ),
-            transform: .identity,
-            timescale: frameDuration.timescale
-        )
-        videoInput.performsMultiPassEncodingIfSupported = false
-
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
-            assetWriterInput: videoInput,
-            sourcePixelBufferAttributes: pixelBufferAttributes(
-                size: targetSize,
-                pixelFormat: usesDirectNV12
-                    ? kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-                    : kCVPixelFormatType_32BGRA
+        var compressedFormat: CMVideoFormatDescription?
+        let adaptor: AVAssetWriterInputPixelBufferAdaptor?
+        var compressedSample: ((CVPixelBuffer, CMTime) throws -> CMSampleBuffer)?
+        #if os(iOS)
+        if usesDirectNV12, stringFromCStringBuffer(probe.codecName) == "prores_raw",
+           SoftwareHEVC.needsFallback(width: probe.width, height: probe.height) {
+            let bitrate = targetBitrate ?? Int(min(200_000_000, Double(probe.width) * Double(probe.height) * frameRate * 0.25))
+            let encoder = try SoftwareHEVC(
+                width: Int(probe.width), height: Int(probe.height), duration: frameDuration,
+                bitrate: min(max(bitrate, 700_000), 200_000_000), color: color,
+                sarWidth: Int(probe.sampleAspectRatioNumerator), sarHeight: Int(probe.sampleAspectRatioDenominator)
             )
-        )
+            compressedSample = encoder.encode
+            compressedFormat = encoder.format
+        }
+        #endif
+        let videoInput: AVAssetWriterInput
+        if let compressedFormat {
+            videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: compressedFormat)
+            videoInput.mediaTimeScale = frameDuration.timescale
+            // The bridge returns sensor-order pixels. Keep the camera's display
+            // matrix without rotating and copying every full-size RAW frame.
+            let sourceAsset = AVURLAsset(url: commandPlan.sourceURL)
+            if let track = try? await sourceAsset.loadTracks(withMediaType: .video).first,
+               let transform = try? await track.load(.preferredTransform) {
+                videoInput.transform = transform
+            }
+            adaptor = nil
+            AppLogger.info("Using software HEVC for full-size ProRes RAW", category: .encoding)
+        } else {
+            videoInput = VideoEncoding.offlineInput(
+                settings: writerVideoOutputSettings(
+                    targetSize: targetSize,
+                    targetBitrate: targetBitrate,
+                    frameRate: frameRate,
+                    optimizationProfile: optimizationProfile,
+                    color: color,
+                    // A resized frame is already the exact output frame, so the source's sample aspect ratio must
+                    // not stretch it a second time. Only a straight copy keeps the original ratio.
+                    pixelAspectRatioHorizontalSpacing: resizesFrame ? 1 : Int(probe.sampleAspectRatioNumerator),
+                    pixelAspectRatioVerticalSpacing: resizesFrame ? 1 : Int(probe.sampleAspectRatioDenominator)
+                ),
+                transform: .identity,
+                timescale: frameDuration.timescale
+            )
+            videoInput.performsMultiPassEncodingIfSupported = false
+
+            adaptor = AVAssetWriterInputPixelBufferAdaptor(
+                assetWriterInput: videoInput,
+                sourcePixelBufferAttributes: pixelBufferAttributes(
+                    size: targetSize,
+                    pixelFormat: usesDirectNV12
+                        ? kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+                        : kCVPixelFormatType_32BGRA
+                )
+            )
+        }
         guard writer.canAdd(videoInput) else {
             throw SW_FFmpegDecodeBridgeRunnerError.writerStartFailed("The HEVC video input could not be added.")
         }
         writer.add(videoInput)
         writer.shouldOptimizeForNetworkUse = false
 
+        let cameraAudio: CameraAudio?
+        if preserveAudioWhenPossible, stringFromCStringBuffer(probe.codecName) == "prores_raw" {
+            cameraAudio = try await CameraAudio(url: commandPlan.sourceURL, codec: outputAudioCodec, writer: writer)
+        } else {
+            cameraAudio = nil
+        }
         let audioProbe = try probeAudioIfPresent(
             sourceURL: commandPlan.sourceURL,
-            preserveAudioWhenPossible: preserveAudioWhenPossible
+            preserveAudioWhenPossible: preserveAudioWhenPossible && cameraAudio == nil
         )
+        // MOV edit lists place both tracks on the movie timeline. The PCM reader
+        // already uses it, so neither FFmpeg stream may independently reset to zero.
+        let preserveTrackStart = (cameraAudio != nil || audioProbe != nil)
+            && (cameraAudio != nil || [.mov, .mp4, .mpegProgramStream].contains(TaptionVideoContainer.inferred(from: commandPlan.sourceURL)))
         let audioContext: SW_AV1AudioWriterContext?
         if let audioProbe {
             let audioConfiguration = makeAudioConfiguration(
@@ -647,6 +774,7 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
                 writer: writer,
                 audioInput: audioInput,
                 configuration: audioConfiguration,
+                preserveTrackStart: preserveTrackStart,
                 maximumPendingSampleBufferCount: optimizationProfile.softwareAudioPipelineDepth,
                 backpressureSleepMicroseconds: optimizationProfile.writerBackpressureSleepMicroseconds
             )
@@ -673,6 +801,8 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
             writer: writer,
             videoInput: videoInput,
             adaptor: adaptor,
+            compressedSample: compressedSample,
+            preserveTrackStart: preserveTrackStart,
             targetSize: targetSize,
             // A resize is placed here rather than by an FFmpeg filter, because this path decodes through the
             // bundled C bridge and never runs the planned command line. Without a resize the decoded frame is
@@ -685,7 +815,7 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
             limitsToExpectedFrameCount: limitsToExpectedFrameCount,
             allowsLegacyFrameHoldToPreserveDuration: false,
             decimationRatio: framePlan.decimationRatio,
-            maximumPendingFrameCount: optimizationProfile.softwareFramePipelineDepth,
+            maximumPendingFrameCount: compressedSample == nil ? optimizationProfile.softwareFramePipelineDepth : 1,
             backpressureSleepMicroseconds: optimizationProfile.writerBackpressureSleepMicroseconds,
             progressHandler: progressHandler
         )
@@ -703,6 +833,17 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
             context.clearDecodePool()
         }
 
+        // Finish the video input before waiting for a longer audio tail.
+        // An audio failure also has to unblock the synchronous C decoder.
+        async let audioCopy: Void = {
+            guard let cameraAudio else { return }
+            do {
+                try await cameraAudio.copy()
+            } catch {
+                context.requestCancellation()
+                throw error
+            }
+        }()
         let decodeResult = try await decodeMedia(
             sourceURL: commandPlan.sourceURL,
             maximumFrameCount: maximumFrameCount,
@@ -714,6 +855,7 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
         try Task.checkCancellation()
 
         try context.finishVideoInput()
+        try await audioCopy
         if framePlan.decimationRatio == 1, decodeResult.frameCount != context.currentFrameCount {
             throw SW_FFmpegDecodeBridgeRunnerError.writerFinishFailed(
                 "Incomplete video (\(context.currentFrameCount)/\(decodeResult.frameCount) frames)."
@@ -721,10 +863,11 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
         }
         try audioContext?.finishAudioInput()
         if let sessionEndTime = SW_FFmpegDecodeBridgeWriterMetadata.sessionEndTime(
-            videoDurationSeconds: Double(context.currentFrameCount) * frameDuration.seconds,
+            videoDurationSeconds: context.writtenVideoEndSeconds,
             // FFmpeg reports an AVI's sound as long as its picture, and ending the session there cut off the rest.
-            audioDurationSeconds: audioProbe.flatMap {
+            audioDurationSeconds: cameraAudio?.end ?? audioProbe.flatMap {
                 AVIOpenDMLHeader.durationIncludingAudio($0.durationSeconds, sourceURL: commandPlan.sourceURL)
+                    .map { $0 + (audioContext?.audioStartSeconds ?? 0) }
             }
         ) {
             writer.endSession(atSourceTime: sessionEndTime)
@@ -745,7 +888,7 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
             codecName: decodeResult.codecName,
             pixelFormatName: decodeResult.pixelFormatName,
             outputPixelFormatName: usesDirectNV12 ? "nv12" : "bgra",
-            outputAudioTrackCount: audioContext?.didWriteAnySamples == true ? 1 : 0,
+            outputAudioTrackCount: cameraAudio != nil || audioContext?.didWriteAnySamples == true ? 1 : 0,
             outputURL: commandPlan.outputURL
         )
     }
@@ -871,6 +1014,10 @@ private enum SW_FFmpegDecodeBridgeHEVCTranscoder {
             )
         }
         guard status == 0 else {
+            // The acquire callback also stops when a previous asynchronous append failed.
+            // Preserve that writer error instead of reporting a secondary buffer failure.
+            try Task.checkCancellation()
+            if let writerError = context.snapshotError() { throw writerError }
             throw SW_FFmpegDecodeBridgeRunnerError.decodeFailed(
                 status: status,
                 message: String(cString: errorBuffer)
@@ -1169,7 +1316,7 @@ private nonisolated func ffmpegDecodeBridgeFrameCallback(
         to: pixelBuffer
     ) else { return -2 }
 
-    context.appendDecodedPixelBuffer(pixelBuffer)
+    context.appendDecodedPixelBuffer(pixelBuffer, sourcePTS: frame.pointee.ptsSeconds)
     return 0
 }
 

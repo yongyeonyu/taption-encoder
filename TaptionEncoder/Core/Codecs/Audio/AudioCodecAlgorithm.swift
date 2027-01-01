@@ -1,4 +1,5 @@
 import AVFoundation
+import AudioToolbox
 import Foundation
 
 struct TaptionAudioCodecAlgorithmDescriptor: Equatable {
@@ -138,6 +139,51 @@ enum TaptionAACWriterSettings {
     static func sampleRate(for sourceRate: Double) -> Double {
         guard sourceRate.isFinite, sourceRate > 0 else { return 48_000 }
         return sampleRates.first { $0 >= sourceRate } ?? 48_000
+    }
+
+    /// Do not infer speaker positions from the count: quad and 4.0, for example, use different speakers.
+    static func sizedOutputSettings(
+        sourceSampleRate: Double, channelCount: Int, sourceLayout: AudioChannelLayoutTag?,
+        channelBitmap: UInt32? = nil
+    ) -> [String: Any]? {
+        guard sourceSampleRate.isFinite, sourceSampleRate >= 8_000, (1...8).contains(channelCount) else { return nil }
+        if channelCount <= 2 {
+            return outputSettings(sourceSampleRate: sourceSampleRate, channelCount: channelCount,
+                                  requestedBitrate: channelCount * 96_000)
+        }
+        guard let sourceLayout else { return nil }
+        // QuickTime PCM can describe 5.1 with the first six Core Audio bits
+        // (L, R, C, LFE, Ls, Rs). Only that exact bitmap has this mapping.
+        let tag = sourceLayout == kAudioChannelLayoutTag_UseChannelBitmap && channelBitmap == 0x3f
+            ? kAudioChannelLayoutTag_MPEG_5_1_A : sourceLayout
+        guard Int(tag & 0xffff) == channelCount else { return nil }
+        var layout = AudioChannelLayout()
+        switch tag {
+        case kAudioChannelLayoutTag_MPEG_3_0_A, kAudioChannelLayoutTag_AAC_3_0:
+            layout.mChannelLayoutTag = kAudioChannelLayoutTag_AAC_3_0
+        case kAudioChannelLayoutTag_AAC_Quadraphonic:
+            layout.mChannelLayoutTag = kAudioChannelLayoutTag_AAC_Quadraphonic
+        case kAudioChannelLayoutTag_MPEG_4_0_A, kAudioChannelLayoutTag_AAC_4_0:
+            // AVAssetWriter accepts this but emits quad with silent C/Cs on Mac.
+            return nil
+        case kAudioChannelLayoutTag_MPEG_5_0_A, kAudioChannelLayoutTag_AAC_5_0:
+            layout.mChannelLayoutTag = kAudioChannelLayoutTag_AAC_5_0
+        case kAudioChannelLayoutTag_MPEG_5_1_A, kAudioChannelLayoutTag_AAC_5_1:
+            layout.mChannelLayoutTag = kAudioChannelLayoutTag_AAC_5_1
+        case kAudioChannelLayoutTag_MPEG_6_1_A, kAudioChannelLayoutTag_AAC_6_1:
+            layout.mChannelLayoutTag = kAudioChannelLayoutTag_AAC_6_1
+        case kAudioChannelLayoutTag_MPEG_7_1_C, kAudioChannelLayoutTag_AAC_7_1_B:
+            layout.mChannelLayoutTag = kAudioChannelLayoutTag_AAC_7_1_B
+        default:
+            return nil
+        }
+        // Let the encoder choose a supported multichannel bitrate. The mono/stereo probe has no layout.
+        return [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: sampleRate(for: sourceSampleRate),
+            AVNumberOfChannelsKey: channelCount,
+            AVChannelLayoutKey: withUnsafeBytes(of: &layout) { Data($0) }
+        ]
     }
 
     static func outputSettings(sourceSampleRate: Double, channelCount: Int, requestedBitrate: Int) -> [String: Any] {

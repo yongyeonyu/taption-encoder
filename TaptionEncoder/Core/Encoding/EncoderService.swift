@@ -483,9 +483,7 @@ final class AVFoundationHEVCEncoderService: EncoderServicing {
             at: temporaryOutputURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        if FileManager.default.fileExists(atPath: temporaryOutputURL.path) {
-            try FileManager.default.removeItem(at: temporaryOutputURL)
-        }
+        try MediaFileIdentity.removeTemporaryFileIfPresent(temporaryOutputURL)
 
         let executionKind = plan.codecExecutionKind ?? .software
         try TaptionSourcePreservingExecutionAudit.validate(plan: plan)
@@ -518,7 +516,7 @@ final class AVFoundationHEVCEncoderService: EncoderServicing {
                     usedLosslessCopy: true
                 )
             } catch is CancellationError {
-                try? FileManager.default.removeItem(at: temporaryOutputURL)
+                try? MediaFileIdentity.removeTemporaryFileIfPresent(temporaryOutputURL)
                 throw CancellationError()
             } catch {
                 AppLogger.warning(
@@ -529,7 +527,7 @@ final class AVFoundationHEVCEncoderService: EncoderServicing {
                         "error": error.localizedDescription
                     ]
                 )
-                try? FileManager.default.removeItem(at: temporaryOutputURL)
+                try? MediaFileIdentity.removeTemporaryFileIfPresent(temporaryOutputURL)
             }
         }
 
@@ -538,7 +536,9 @@ final class AVFoundationHEVCEncoderService: EncoderServicing {
             outputURL: temporaryOutputURL,
             route: route,
             options: TaptionCodecTranscodeOptions(
-                outputPolicy: plan.outputPolicy,
+                outputPolicy: route.sourceCodec == .pngVideo && route.outputCodec == .hevc
+                    ? SW_PNGVideoHEVCTranscoder.requestPolicy(for: plan)
+                    : plan.outputPolicy,
                 preserveSourceVisualQuality: true,
                 preserveAudioWhenPossible: plan.audioPlan != nil
             )
@@ -636,7 +636,7 @@ final class AVFoundationHEVCEncoderService: EncoderServicing {
                 category: .encoding,
                 metadata: ["plan": plan.id.uuidString]
             )
-            try? FileManager.default.removeItem(at: temporaryOutputURL)
+            try? MediaFileIdentity.removeTemporaryFileIfPresent(temporaryOutputURL)
             throw CancellationError()
         } catch {
             AppLogger.error(
@@ -648,7 +648,7 @@ final class AVFoundationHEVCEncoderService: EncoderServicing {
                     "error": error.localizedDescription
                 ]
             )
-            try? FileManager.default.removeItem(at: temporaryOutputURL)
+            try? MediaFileIdentity.removeTemporaryFileIfPresent(temporaryOutputURL)
             throw error
         }
     }

@@ -130,12 +130,37 @@ enum SW_MPEG2HEVCTranscoder: TaptionStaticCodecTranscodingAlgorithm {
         progress: @escaping (TaptionEncodingProgress) -> Void
     ) async throws -> TaptionCodecTranscodeOutput {
         try SW_AV1HEVCTranscoder.validate(request: request, sourceCodec: .mpeg2)
+        #if canImport(TaptionFFmpegDecodeBridge)
+        // VLC's playback clock can discard late pictures before our callbacks, even
+        // when the video output is set to keep them. Decode PS packets through EOF.
+        if usesFieldBlend(request.sourceURL) {
+            do {
+                return try await SW_FFmpegDecodeBridgeFallbackTranscoder.transcode(
+                    request: request, progress: progress
+                )
+            } catch SW_FFmpegDecodeBridgeRunnerError.probeFailed {
+                // Unsupported PS variants (e.g. an unavailable sound decoder) still
+                // have the original VLC route. Do not retry a partial writer failure.
+                try Task.checkCancellation()
+            }
+        }
+        #endif
         return try await SW_AV1HEVCTranscoder.transcodeToHEVC(
             request: request,
             sourceCodecLabel: "MPEG-2",
             progress: progress
         )
     }
+
+    static func usesFieldBlend(_ url: URL) -> Bool {
+        guard ["mpg", "mpeg", "mpe"].contains(url.pathExtension.lowercased()),
+              let file = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? file.close() }
+        guard let header = try? file.read(upToCount: 128 * 1024),
+              header.starts(with: [0, 0, 1, 0xba]) else { return false }
+        return SW_ClockFreeDecode.interlacedPictureHeader(header)
+    }
+
 }
 
 enum SW_MPEG1HEVCTranscoder: TaptionStaticCodecTranscodingAlgorithm {
@@ -1093,11 +1118,62 @@ enum SW_PNGVideoHEVCTranscoder: TaptionStaticCodecTranscodingAlgorithm {
         displayName: "PNG Video to H.265 Software"
     )
 
+    /// The planner fills in source values for output verification. At the PNG cursor boundary
+    /// only a change to those values requires rendering. Keep bitrate and optimization requests.
+    static func requestPolicy(for plan: TaptionEncodingPlan) -> TaptionVideoOutputPolicy {
+        var policy = plan.outputPolicy
+        guard policy.qualityPolicy == .preserveSourceVisuals,
+              let source = plan.sourcePreservationRequirements,
+              let url = plan.sourceURL, [.mov, .avi].contains(TaptionVideoContainer.inferred(from: url)),
+              policy.advancedOptions.resizeTo == source.displaySize,
+              policy.advancedOptions.frameRate == source.frameRate,
+              policy.advancedOptions.rotationDegrees == source.rotationDegrees,
+              policy.advancedOptions.color == source.color else {
+            return policy
+        }
+        policy.advancedOptions.resizeTo = nil
+        policy.advancedOptions.frameRate = nil
+        policy.advancedOptions.rotationDegrees = nil
+        policy.advancedOptions.color = nil
+        return policy
+    }
+
+    private static func optionsAllowAudio(
+        _ plan: HW_AppleHEVCCodecAlgorithm.SizedWriterAudioPlan,
+        policy: TaptionVideoOutputPolicy
+    ) -> Bool {
+        if case .noAudio = plan { return true }
+        return policy.audioCodec == .aac
+    }
+
     static func transcode(
         request: TaptionCodecTranscodeRequest,
         progress: @escaping (TaptionEncodingProgress) -> Void
     ) async throws -> TaptionCodecTranscodeOutput {
         try SW_AV1HEVCTranscoder.validate(request: request, sourceCodec: .pngVideo)
+        // MOV stores a complete PNG in each sample. Read these in decode order with their
+        // original timestamps instead of letting VLC synthesize a 25 Hz playback timeline.
+        let options = request.options.outputPolicy.advancedOptions
+        let container = TaptionVideoContainer.inferred(from: request.sourceURL)
+        if options.resizeTo == nil, options.frameRate == nil, options.rotationDegrees == nil,
+           options.color == nil {
+            if container == .avi, let cursor = AVIOpenDMLHeader.pngCursor(for: request.sourceURL) {
+                return try await HW_AppleHEVCCodecAlgorithm.transcodeAppleNativeStillImageVideo(
+                    request: request, avi: cursor, progress: progress
+                )
+            }
+            if container == .mov {
+                let asset = AVURLAsset(url: request.sourceURL)
+                if let track = try await asset.loadTracks(withMediaType: .video).first,
+                   try await track.load(.canProvideSampleCursors),
+                   let audio = try await HW_AppleHEVCCodecAlgorithm.sizedWriterAudioPlan(for: request, asset: asset),
+                   optionsAllowAudio(audio, policy: request.options.outputPolicy) {
+                    return try await HW_AppleHEVCCodecAlgorithm.transcodeAppleNativeStillImageVideo(
+                        request: request, audioSource: (asset, audio), progress: progress
+                    )
+                }
+            }
+        }
         return try await SW_AV1HEVCTranscoder.transcodeToHEVC(
             request: request,
             sourceCodecLabel: "PNG Video",

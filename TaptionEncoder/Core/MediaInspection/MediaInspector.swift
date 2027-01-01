@@ -32,6 +32,10 @@ struct AVFoundationMediaInspector: MediaInspecting {
         // Applied last: both AVFoundation and the software inspector read the short count from a split AVI.
         var asset = try await inspectContainer(at: url)
         asset.duration = AVIOpenDMLHeader.correctedDuration(asset.duration, sourceURL: url)
+        if asset.container == .avi, asset.videoTrack?.codec == .pngVideo,
+           let cursor = AVIOpenDMLHeader.pngCursor(for: url) {
+            asset.duration = cursor.duration
+        }
         if !asset.audioTracks.isEmpty {
             asset.duration = AVIOpenDMLHeader.durationIncludingAudio(asset.duration, sourceURL: url)
         }
@@ -523,7 +527,65 @@ enum AVIOpenDMLHeader {
         return nil
     }
 
+    // Single-stream RIFF AVI can have many empty timing slots per actual PNG.
+    // Iterate the movi chunks lazily. Never synthesize a frame for an empty slot.
+    struct PNGCursor {
+        fileprivate let bytes: Data
+        fileprivate var offset: Int
+        fileprivate let end: Int
+        fileprivate let secondsPerSlot: Double
+        fileprivate var slot = 0
+        let size: CGSize
+        let duration: Double
+
+        mutating func next() throws -> (Data, CMTime)? {
+            while offset < end {
+                try Task.checkCancellation()
+                guard end - offset >= 8, let length = uint32(bytes, at: offset + 4),
+                      length + (length & 1) <= end - offset - 8 else {
+                    throw TaptionVideoCoreError.exportFailed("Truncated PNG video chunk.")
+                }
+                let id = fourCC(bytes, at: offset)
+                let start = offset + 8
+                offset = start + length + (length & 1)
+                if id == "JUNK" { continue }
+                guard id == "00dc" || id == "00db" else {
+                    throw TaptionVideoCoreError.exportFailed("Unexpected PNG video stream.")
+                }
+                let time = Double(slot) * secondsPerSlot
+                slot += 1
+                guard length > 0 else { continue }
+                guard length <= 128 * 1_024 * 1_024, time < duration else {
+                    throw TaptionVideoCoreError.exportFailed("Invalid PNG video sample.")
+                }
+                return (bytes.subdata(in: start..<(start + length)), CMTime(seconds: time, preferredTimescale: 600_000))
+            }
+            return nil
+        }
+    }
+
+    static func pngCursor(for url: URL) -> PNGCursor? {
+        guard let info = header(of: url), info.isComplete, !info.hasAudioStream,
+              let size = info.pngSize, let count = info.pngSlots, count > 0,
+              let interval = info.secondsPerFrame, interval > 0,
+              Double(count) * interval <= longestBelievableSeconds,
+              let bytes = try? Data(contentsOf: url, options: .alwaysMapped),
+              let riffLength = uint32(bytes, at: 4), riffLength + 8 == bytes.count else { return nil }
+        var offset = info.headerEndOffset
+        for _ in 0..<16 {
+            guard let length = uint32(bytes, at: offset + 4), length <= bytes.count - offset - 8 else { return nil }
+            if fourCC(bytes, at: offset) == "LIST", length > 4, fourCC(bytes, at: offset + 8) == "movi" {
+                return PNGCursor(bytes: bytes, offset: offset + 12, end: offset + 8 + length,
+                                 secondsPerSlot: interval, size: size, duration: Double(count) * interval)
+            }
+            offset += 8 + length + (length & 1)
+        }
+        return nil
+    }
+
     private struct Header {
+        var pngSize: CGSize?
+        var pngSlots: Int?
         var totalFrames: Int?
         var secondsPerFrame: Double?
         var hasVideoStream = false
@@ -556,6 +618,10 @@ enum AVIOpenDMLHeader {
                     return
                 }
                 parse(body.dropFirst(4), depth: depth + 1, into: &header)
+            } else if id == "avih", uint32(body, at: 24) == 1,
+                      let width = uint32(body, at: 32), let height = uint32(body, at: 36),
+                      (1...16384).contains(width), (1...16384).contains(height) {
+                header.pngSize = CGSize(width: width, height: height)
             } else if id == "strh", fourCC(body, at: 0) == "auds" {
                 header.hasAudioStream = true
                 header.pendingAudioSeconds = nil
@@ -569,6 +635,9 @@ enum AVIOpenDMLHeader {
                     header.audioStreams.append((seconds, bytesPerSecond))
                 }
             } else if id == "strh", fourCC(body, at: 0) == "vids" {
+                if fourCC(body, at: 4)?.lowercased() == "png ", uint32(body, at: 28) == 0 {
+                    header.pngSlots = uint32(body, at: 32)
+                }
                 header.hasVideoStream = true
                 header.pendingAudioSeconds = nil
                 if header.secondsPerFrame == nil,
@@ -748,15 +817,20 @@ struct SW_VLCMediaInspector: MediaInspecting {
         let height = max(parsedHeight ?? headerSize?.height ?? 0, 2)
         let fallbackSize = TaptionPixelSize(width: width, height: height)
         let bridgeGeometry = SW_FFmpegDecodeBridgeVideoGeometryProbe.inspect(sourceURL: url)
-        return TaptionVideoTrackInfo(
+        let rotation = bridgeGeometry?.clockwiseDegrees ?? 0
+        let size = bridgeGeometry?.displaySize ?? fallbackSize
+        var info = TaptionVideoTrackInfo(
             codec: codec,
             naturalSize: bridgeGeometry?.codedSize ?? fallbackSize,
-            displaySize: bridgeGeometry?.displaySize ?? fallbackSize,
+            displaySize: rotation == 90 || rotation == 270
+                ? TaptionPixelSize(width: size.height, height: size.width) : size,
             nominalFrameRate: frameRate(from: track.frameRate) ?? headerInfo?.frameRate,
             estimatedBitrate: track.bitrate > 0 ? track.bitrate : nil,
-            color: TaptionColorDescription(),
-            rotationDegrees: 0
+            color: bridgeGeometry?.color ?? TaptionColorDescription(),
+            rotationDegrees: rotation
         )
+        info.videoEndSeconds = bridgeGeometry?.videoEndSeconds
+        return info
     }
 
     private struct TheoraHeaderInfo {

@@ -445,6 +445,16 @@ struct TaptionVideoOutputPolicy: Codable, Equatable {
     }
 }
 
+extension TaptionVideoAsset {
+    /// A subtitle may outlive silent video. An audio track, when present, must still be preserved.
+    var silentVideoEnd: Double? {
+        guard audioTracks.isEmpty, container == .mkv || container == .webm,
+              let end = videoTrack?.videoEndSeconds, end.isFinite, end > 0,
+              let duration, duration.isFinite, end < duration else { return nil }
+        return end
+    }
+}
+
 struct TaptionSourcePreservationRequirements: Codable, Equatable {
     var displaySize: TaptionPixelSize?
     var frameRate: TaptionRationalFrameRate?
@@ -495,7 +505,7 @@ struct TaptionSourcePreservationRequirements: Codable, Equatable {
             targetBitrate: asset.videoTrack?.estimatedBitrate,
             color: asset.videoTrack?.color,
             rotationDegrees: asset.videoTrack?.rotationDegrees,
-            duration: asset.duration,
+            duration: asset.silentVideoEnd ?? asset.duration,
             expectsAudio: !asset.audioTracks.isEmpty,
             audioSampleRate: audioPlan?.options.sampleRate ?? asset.audioTracks.first?.sampleRate,
             audioChannelCount: audioPlan?.options.channelCount ?? asset.audioTracks.first?.channelCount
@@ -819,6 +829,13 @@ enum TaptionSourcePreservingExecutionAudit {
                 )
                 try throwIfNeeded(report)
                 return report
+            }
+
+            let requestedAudio = plan.outputPolicy.audioCodec
+            metadata["expectedAudioCodec"] = requestedAudio.rawValue
+            metadata["actualAudioCodec"] = firstAudioTrack.codec.rawValue
+            if firstAudioTrack.codec != requestedAudio {
+                warnings.append("audio codec expected \(requestedAudio.rawValue) but got \(firstAudioTrack.codec.rawValue)")
             }
 
             if let expectedSampleRate = requirements.audioSampleRate,

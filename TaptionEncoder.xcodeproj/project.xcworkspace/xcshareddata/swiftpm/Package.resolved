@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/yongyeonyu/bokki-byoa-swift.git",
       "state" : {
-        "revision" : "7e39d4d2a1ab7150f10613b46e47fa7ef4755a0b",
-        "version" : "1.0.0"
+        "revision" : "ce54ac7145f9438af4bbacdb42cc4beaf59ca562",
+        "version" : "1.0.1"
       }
     },
     {

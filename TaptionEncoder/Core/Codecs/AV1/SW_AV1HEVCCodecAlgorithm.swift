@@ -13,6 +13,7 @@ struct SW_AV1HEVCTranscodeConfiguration {
     /// The size the decoder is asked to fill. It always keeps the source's shape, so the placement decision is ours
     /// and not libvlc's; `nil` means "the decoder output already is the target frame".
     let decodeSize: CGSize?
+    let clockwiseRotation: Int
     let scaleMode: TaptionVideoScaleMode
     let targetBitrate: Int
     let frameDuration: CMTime
@@ -28,6 +29,7 @@ struct SW_AV1HEVCTranscodeConfiguration {
     let sourceCodec: TaptionVideoCodec
     let sourceHasAudio: Bool
     let duration: CMTime
+    let silentVideoEnd: Double?
     let outputURL: URL
     let outputFileType: AVFileType
     let optimizationProfile: TaptionEncodingOptimizationProfile
@@ -35,7 +37,7 @@ struct SW_AV1HEVCTranscodeConfiguration {
 
     /// True when the decoded picture has to be placed in the target frame instead of being written as it is.
     var needsFrameComposition: Bool {
-        decodeSize != nil
+        decodeSize != nil || clockwiseRotation != 0
     }
 
     static func make(
@@ -90,6 +92,7 @@ struct SW_AV1HEVCTranscodeConfiguration {
         return SW_AV1HEVCTranscodeConfiguration(
             targetSize: targetSize,
             decodeSize: decodeSize,
+            clockwiseRotation: asset.container == .mkv || asset.container == .webm ? videoTrack.rotationDegrees : 0,
             scaleMode: scaleMode,
             targetBitrate: targetBitrate,
             frameDuration: SW_FrameTiming.frameDuration(framesPerSecond: fps),
@@ -103,6 +106,7 @@ struct SW_AV1HEVCTranscodeConfiguration {
             sourceCodec: videoTrack.codec,
             sourceHasAudio: !asset.audioTracks.isEmpty,
             duration: duration,
+            silentVideoEnd: asset.silentVideoEnd,
             outputURL: outputURL,
             outputFileType: avFileType(for: options.outputPolicy.container),
             optimizationProfile: options.outputPolicy.advancedOptions.optimizationProfile ?? .balanced,
@@ -920,6 +924,7 @@ extension SW_AV1HEVCTranscoder {
             adaptor: adaptor,
             targetSize: configuration.targetSize,
             decodeSize: configuration.decodeSize,
+            clockwiseRotation: configuration.clockwiseRotation,
             scaleMode: configuration.scaleMode,
             frameDuration: configuration.frameDuration,
             expectedFrameCount: configuration.expectedFrameCount,
@@ -969,7 +974,9 @@ extension SW_AV1HEVCTranscoder {
                 audio: audioContext,
                 sourceFrameDurationSeconds: configuration.sourceFrameDurationSeconds,
                 referenceFirstPicture: firstPicture,
-                deinterlaces: moduleLog.deinterlaced,
+                deinterlaces: SW_ClockFreeDecode.needsDeinterlacing(
+                    configuration.sourceCodec, detected: moduleLog.deinterlaced
+                ),
                 sourceCodec: configuration.sourceCodec
             )
             guard preparedFeed != nil else {
@@ -1029,6 +1036,9 @@ extension SW_AV1HEVCTranscoder {
                 )
             }
         } else {
+            if configuration.sourceCodec == .mpeg2, SW_ClockFreeDecode.startsInterlaced(sourceURL) {
+                _ = libvlc_video_set_deinterlace(player, 1, "blend")
+            }
             libvlc_video_set_callbacks(
                 player,
                 av1SoftwareVLCLockCallback,
@@ -1272,7 +1282,7 @@ extension SW_AV1HEVCTranscoder {
         }
 
         if usesClockFreeDecode, let clockFreeFeed {
-            clockFreeFeed.flushLastMPEG2Picture()
+            clockFreeFeed.flushLastMPEGPicture()
             // Stopped early at the frame limit, the end of the file was never asked for.
             let reachedTheEndOfTheFile = !stopRequested
             switch clockFreeFeed.videoPacketizer {
@@ -1303,7 +1313,10 @@ extension SW_AV1HEVCTranscoder {
                 // Single-rate deinterlacing reports the missing first picture at EOF.
                 // Carry only real pictures into the paced retry, never held timeline slots.
                 if configuration.sourceCodec == .mpeg2, configuration.preservesFrameRate {
-                    minimumPictures = clockFreeFeed.decodedPictureCount + 1
+                    // A filter startup loss can also be the extra display of the first
+                    // picture. Never demand a synthetic frame beyond the source estimate.
+                    let decoded = clockFreeFeed.decodedPictureCount
+                    minimumPictures = decoded + (configuration.expectedFrameCount > decoded ? 1 : 0)
                 }
                 throw SW_ClockFreeDecode.failure("The stream output dropped a deinterlaced picture.")
             }
@@ -1423,7 +1436,7 @@ extension SW_AV1HEVCTranscoder {
 
         let sourceSeconds = SW_FrameTiming.sourceVideoSeconds(
             containerSeconds: configuration.duration.seconds,
-            videoTrackSeconds: videoTrackSeconds,
+            videoTrackSeconds: videoTrackSeconds ?? configuration.silentVideoEnd,
             sourceHasAudio: configuration.sourceHasAudio,
             latestNewPictureEndSeconds: latestNewPictureSeconds + configuration.sourceFrameDurationSeconds
         )

@@ -640,6 +640,8 @@ struct TaptionVideoTrackInfo: Codable, Equatable {
     var nominalFrameRate: TaptionRationalFrameRate?
     var estimatedBitrate: Int?
     var color: TaptionColorDescription
+    /// Optional Matroska track end. Never use a tag to stop the decoder.
+    var videoEndSeconds: Double?
     var rotationDegrees: Int
 
     init(

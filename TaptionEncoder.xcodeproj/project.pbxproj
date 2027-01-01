@@ -101,6 +101,7 @@
 		6A2B3C4D5E6F701000000002 /* GoogleUserMessagingPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = 6A2B3C4D5E6F701000000103 /* GoogleUserMessagingPlatform */; };
 		7A0B0C0D0E0F701000000001 /* PostHog in Frameworks */ = {isa = PBXBuildFile; productRef = 7A0B0C0D0E0F701000000102 /* PostHog */; };
 		6E3CA325DB23DCB818FBC523 /* TaptionFFmpegDecodeBridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 652BF832F12A6006EB816516 /* TaptionFFmpegDecodeBridge.xcframework */; };
+		AE1228000000000000000000 /* EncoderKvazaar.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = AE1228000000000000000001 /* EncoderKvazaar.xcframework */; };
 		790301C6FECA6D4835BC1E70 /* EncodingLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25F139C19A60E48CE49E88B2 /* EncodingLiveActivityAttributes.swift */; };
 		7A2B3C4D5E6F701000000001 /* CodecAlgorithm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B3C4D5E6F701000000101 /* CodecAlgorithm.swift */; };
 		7A2B3C4D5E6F701000000002 /* HW_AV1HEVCCodecAlgorithm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B3C4D5E6F701000000102 /* HW_AV1HEVCCodecAlgorithm.swift */; };
@@ -125,6 +126,7 @@
 		7A2B3C4D5E6F701000000019 /* HW_DeviceCodecReportStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B3C4D5E6F701000000119 /* HW_DeviceCodecReportStore.swift */; };
 		7A2B3C4D5E6F701000000020 /* SW_FFmpegCommandExecutor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B3C4D5E6F701000000120 /* SW_FFmpegCommandExecutor.swift */; };
 		9EF859E1B60D0EC8DD28AF98 /* SW_FFmpegDecodeBridgeTranscoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E97FF467249615F3E9D9522 /* SW_FFmpegDecodeBridgeTranscoder.swift */; };
+		AE1228000000000000000002 /* SoftwareHEVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE1228000000000000000003 /* SoftwareHEVC.swift */; };
 		7A2B3C4D5E6F701000000021 /* HW_AppleHEVCCodecAlgorithm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B3C4D5E6F701000000121 /* HW_AppleHEVCCodecAlgorithm.swift */; };
 		87A2441498D54AD39173042A /* EncodingLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25F139C19A60E48CE49E88B2 /* EncodingLiveActivityAttributes.swift */; };
 		8A2B3C4D5E6F701000000001 /* CodecRoutePlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2B3C4D5E6F701000000101 /* CodecRoutePlannerTests.swift */; };
@@ -152,6 +154,16 @@
 		6A1F3C9D24B84E0F9A7C5D11 /* MPEG4 long sound.avi in Resources */ = {isa = PBXBuildFile; fileRef = 6A1F3C9D24B84E0F9A7C5D12 /* MPEG4 long sound.avi */; };
 		C47D19E5A0B3462F8D1E7A91 /* Theora Vorbis last page.ogv in Resources */ = {isa = PBXBuildFile; fileRef = C47D19E5A0B3462F8D1E7A92 /* Theora Vorbis last page.ogv */; };
 		D58E2AF6B1C4473F9E2F8B01 /* Interlaced MPEG-2.mpg in Resources */ = {isa = PBXBuildFile; fileRef = D58E2AF6B1C4473F9E2F8B02 /* Interlaced MPEG-2.mpg */; };
+		AB8E2AF6B1C4473F9E2F8201 /* Numbered PNG.avi in Resources */ = {isa = PBXBuildFile; fileRef = AB8E2AF6B1C4473F9E2F8202 /* Numbered PNG.avi */; };
+		AB8E2AF6B1C4473F9E2F8301 /* Numbered PNG AAC.mov in Resources */ = {isa = PBXBuildFile; fileRef = AB8E2AF6B1C4473F9E2F8302 /* Numbered PNG AAC.mov */; };
+		AB8E2AF6B1C4473F9E2F8401 /* Late Video.mov in Resources */ = {isa = PBXBuildFile; fileRef = AB8E2AF6B1C4473F9E2F8402 /* Late Video.mov */; };
+		AB8E2AF6B1C4473F9E2F8501 /* Late Audio.mov in Resources */ = {isa = PBXBuildFile; fileRef = AB8E2AF6B1C4473F9E2F8502 /* Late Audio.mov */; };
+		AB8E2AF6B1C4473F9E2F8901 /* Narrowband.3gp in Resources */ = {isa = PBXBuildFile; fileRef = AB8E2AF6B1C4473F9E2F8902 /* Narrowband.3gp */; };
+		AB8E2AF6B1C4473F9E2F8601 /* Audio Source.mov in Resources */ = {isa = PBXBuildFile; fileRef = AB8E2AF6B1C4473F9E2F8602 /* Audio Source.mov */; };
+		AB8E2AF6B1C4473F9E2F8701 /* Rotation Tags.mkv in Resources */ = {isa = PBXBuildFile; fileRef = AB8E2AF6B1C4473F9E2F8702 /* Rotation Tags.mkv */; };
+		AB8E2AF6B1C4473F9E2F8801 /* Long Subtitles.mkv in Resources */ = {isa = PBXBuildFile; fileRef = AB8E2AF6B1C4473F9E2F8802 /* Long Subtitles.mkv */; };
+		AB8E2AF6B1C4473F9E2F8001 /* Numbered MPEG1.avi in Resources */ = {isa = PBXBuildFile; fileRef = AB8E2AF6B1C4473F9E2F8002 /* Numbered MPEG1.avi */; };
+		AB8E2AF6B1C4473F9E2F8101 /* Numbered PNG.mov in Resources */ = {isa = PBXBuildFile; fileRef = AB8E2AF6B1C4473F9E2F8102 /* Numbered PNG.mov */; };
 		E7A52CBD8BD1268A8A0B6461 /* VC-1 Raw.vc1 in Resources */ = {isa = PBXBuildFile; fileRef = 5451DA230C981A72D8E8E1BF /* VC-1 Raw.vc1 */; };
 		F302F927F6EAD26A3B0879EA /* EncodingLiveActivityCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61752A4CFD225BC9A187B244 /* EncodingLiveActivityCoordinator.swift */; };
 		0D5070D4DA954A6F1E62BCA4 /* MediaFileIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81BAB11B4189B4B5FD6A4BC4 /* MediaFileIdentity.swift */; };
@@ -307,6 +319,7 @@
 		5451DA230C981A72D8E8E1BF /* VC-1 Raw.vc1 */ = {isa = PBXFileReference; includeInIndex = 1; name = "VC-1 Raw.vc1"; path = "TaptionEncoderTests/Fixtures/VC-1 Raw.vc1"; sourceTree = "<group>"; };
 		61752A4CFD225BC9A187B244 /* EncodingLiveActivityCoordinator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EncodingLiveActivityCoordinator.swift; sourceTree = "<group>"; };
 		652BF832F12A6006EB816516 /* TaptionFFmpegDecodeBridge.xcframework */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = wrapper.xcframework; name = TaptionFFmpegDecodeBridge.xcframework; path = Vendor/FFmpegLGPLDecodeBridge/TaptionFFmpegDecodeBridge.xcframework; sourceTree = "<group>"; };
+		AE1228000000000000000001 /* EncoderKvazaar.xcframework */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = wrapper.xcframework; name = EncoderKvazaar.xcframework; path = Vendor/EncoderKvazaar/EncoderKvazaar.xcframework; sourceTree = "<group>"; };
 		6F29AE51B747E6175D860B6F /* EncodingLiveActivityWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EncodingLiveActivityWidget.swift; sourceTree = "<group>"; };
 		7A2B3C4D5E6F701000000101 /* CodecAlgorithm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodecAlgorithm.swift; sourceTree = "<group>"; };
 		7A2B3C4D5E6F701000000102 /* HW_AV1HEVCCodecAlgorithm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HW_AV1HEVCCodecAlgorithm.swift; sourceTree = "<group>"; };
@@ -331,6 +344,7 @@
 		7A2B3C4D5E6F701000000119 /* HW_DeviceCodecReportStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HW_DeviceCodecReportStore.swift; sourceTree = "<group>"; };
 		7A2B3C4D5E6F701000000120 /* SW_FFmpegCommandExecutor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SW_FFmpegCommandExecutor.swift; sourceTree = "<group>"; };
 		9E97FF467249615F3E9D9522 /* SW_FFmpegDecodeBridgeTranscoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SW_FFmpegDecodeBridgeTranscoder.swift"; sourceTree = "<group>"; };
+		AE1228000000000000000003 /* SoftwareHEVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SoftwareHEVC.swift"; sourceTree = "<group>"; };
 		7A2B3C4D5E6F701000000121 /* HW_AppleHEVCCodecAlgorithm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HW_AppleHEVCCodecAlgorithm.swift; sourceTree = "<group>"; };
 		8A2B3C4D5E6F701000000100 /* TaptionEncoderTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TaptionEncoderTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		8A2B3C4D5E6F701000000101 /* CodecRoutePlannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodecRoutePlannerTests.swift; sourceTree = "<group>"; };
@@ -359,6 +373,16 @@
 		6A1F3C9D24B84E0F9A7C5D12 /* MPEG4 long sound.avi */ = {isa = PBXFileReference; includeInIndex = 1; name = "MPEG4 long sound.avi"; path = "TaptionEncoderTests/Fixtures/MPEG4 long sound.avi"; sourceTree = "<group>"; };
 		C47D19E5A0B3462F8D1E7A92 /* Theora Vorbis last page.ogv */ = {isa = PBXFileReference; includeInIndex = 1; name = "Theora Vorbis last page.ogv"; path = "TaptionEncoderTests/Fixtures/Theora Vorbis last page.ogv"; sourceTree = "<group>"; };
 		D58E2AF6B1C4473F9E2F8B02 /* Interlaced MPEG-2.mpg */ = {isa = PBXFileReference; includeInIndex = 1; name = "Interlaced MPEG-2.mpg"; path = "TaptionEncoderTests/Fixtures/Interlaced MPEG-2.mpg"; sourceTree = "<group>"; };
+		AB8E2AF6B1C4473F9E2F8202 /* Numbered PNG.avi */ = {isa = PBXFileReference; includeInIndex = 1; name = "Numbered PNG.avi"; path = "TaptionEncoderTests/Fixtures/Numbered PNG.avi"; sourceTree = "<group>"; };
+		AB8E2AF6B1C4473F9E2F8302 /* Numbered PNG AAC.mov */ = {isa = PBXFileReference; includeInIndex = 1; name = "Numbered PNG AAC.mov"; path = "TaptionEncoderTests/Fixtures/Numbered PNG AAC.mov"; sourceTree = "<group>"; };
+		AB8E2AF6B1C4473F9E2F8402 /* Late Video.mov */ = {isa = PBXFileReference; includeInIndex = 1; name = "Late Video.mov"; path = "TaptionEncoderTests/Fixtures/Late Video.mov"; sourceTree = "<group>"; };
+		AB8E2AF6B1C4473F9E2F8502 /* Late Audio.mov */ = {isa = PBXFileReference; includeInIndex = 1; name = "Late Audio.mov"; path = "TaptionEncoderTests/Fixtures/Late Audio.mov"; sourceTree = "<group>"; };
+		AB8E2AF6B1C4473F9E2F8902 /* Narrowband.3gp */ = {isa = PBXFileReference; includeInIndex = 1; name = "Narrowband.3gp"; path = "TaptionEncoderTests/Fixtures/Narrowband.3gp"; sourceTree = "<group>"; };
+		AB8E2AF6B1C4473F9E2F8602 /* Audio Source.mov */ = {isa = PBXFileReference; includeInIndex = 1; name = "Audio Source.mov"; path = "TaptionEncoderTests/Fixtures/Audio Source.mov"; sourceTree = "<group>"; };
+		AB8E2AF6B1C4473F9E2F8702 /* Rotation Tags.mkv */ = {isa = PBXFileReference; includeInIndex = 1; name = "Rotation Tags.mkv"; path = "TaptionEncoderTests/Fixtures/Rotation Tags.mkv"; sourceTree = "<group>"; };
+		AB8E2AF6B1C4473F9E2F8802 /* Long Subtitles.mkv */ = {isa = PBXFileReference; includeInIndex = 1; name = "Long Subtitles.mkv"; path = "TaptionEncoderTests/Fixtures/Long Subtitles.mkv"; sourceTree = "<group>"; };
+		AB8E2AF6B1C4473F9E2F8002 /* Numbered MPEG1.avi */ = {isa = PBXFileReference; includeInIndex = 1; name = "Numbered MPEG1.avi"; path = "TaptionEncoderTests/Fixtures/Numbered MPEG1.avi"; sourceTree = "<group>"; };
+		AB8E2AF6B1C4473F9E2F8102 /* Numbered PNG.mov */ = {isa = PBXFileReference; includeInIndex = 1; name = "Numbered PNG.mov"; path = "TaptionEncoderTests/Fixtures/Numbered PNG.mov"; sourceTree = "<group>"; };
 		F82EE42DD1A26E2E406B25B9 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		81BAB11B4189B4B5FD6A4BC4 /* MediaFileIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoder/Core/Storage/MediaFileIdentity.swift; sourceTree = SOURCE_ROOT; };
 		F2E401C604539610176CAD8D /* SecurityScopedAccessStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaptionEncoder/Core/SourceOpening/SecurityScopedAccessStore.swift; sourceTree = SOURCE_ROOT; };
@@ -393,6 +417,7 @@
 				7A0B0C0D0E0F701000000001 /* PostHog in Frameworks */,
 				6A2B3C4D5E6F701000000002 /* GoogleUserMessagingPlatform in Frameworks */,
 				6E3CA325DB23DCB818FBC523 /* TaptionFFmpegDecodeBridge.xcframework in Frameworks */,
+				AE1228000000000000000000 /* EncoderKvazaar.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -763,6 +788,16 @@
 				6A1F3C9D24B84E0F9A7C5D12 /* MPEG4 long sound.avi */,
 				C47D19E5A0B3462F8D1E7A92 /* Theora Vorbis last page.ogv */,
 				D58E2AF6B1C4473F9E2F8B02 /* Interlaced MPEG-2.mpg */,
+				AB8E2AF6B1C4473F9E2F8202 /* Numbered PNG.avi */,
+				AB8E2AF6B1C4473F9E2F8302 /* Numbered PNG AAC.mov */,
+				AB8E2AF6B1C4473F9E2F8402 /* Late Video.mov */,
+				AB8E2AF6B1C4473F9E2F8502 /* Late Audio.mov */,
+				AB8E2AF6B1C4473F9E2F8902 /* Narrowband.3gp */,
+				AB8E2AF6B1C4473F9E2F8602 /* Audio Source.mov */,
+				AB8E2AF6B1C4473F9E2F8702 /* Rotation Tags.mkv */,
+				AB8E2AF6B1C4473F9E2F8802 /* Long Subtitles.mkv */,
+				AB8E2AF6B1C4473F9E2F8002 /* Numbered MPEG1.avi */,
+				AB8E2AF6B1C4473F9E2F8102 /* Numbered PNG.mov */,
 			);
 			name = Fixtures;
 			sourceTree = SOURCE_ROOT;
@@ -771,6 +806,7 @@
 			isa = PBXGroup;
 			children = (
 				652BF832F12A6006EB816516 /* TaptionFFmpegDecodeBridge.xcframework */,
+				AE1228000000000000000001 /* EncoderKvazaar.xcframework */,
 			);
 			name = FFmpegLGPLDecodeBridge;
 			sourceTree = SOURCE_ROOT;
@@ -793,6 +829,7 @@
 				7A2B3C4D5E6F701000000118 /* SW_FFmpegCodecCommandPlanner.swift */,
 				7A2B3C4D5E6F701000000120 /* SW_FFmpegCommandExecutor.swift */,
 				9E97FF467249615F3E9D9522 /* SW_FFmpegDecodeBridgeTranscoder.swift */,
+				AE1228000000000000000003 /* SoftwareHEVC.swift */,
 				7A2B3C4D5E6F701000000302 /* Audio */,
 				7A2B3C4D5E6F701000000301 /* AV1 */,
 			);
@@ -1049,6 +1086,16 @@
 				6A1F3C9D24B84E0F9A7C5D11 /* MPEG4 long sound.avi in Resources */,
 				C47D19E5A0B3462F8D1E7A91 /* Theora Vorbis last page.ogv in Resources */,
 				D58E2AF6B1C4473F9E2F8B01 /* Interlaced MPEG-2.mpg in Resources */,
+				AB8E2AF6B1C4473F9E2F8201 /* Numbered PNG.avi in Resources */,
+				AB8E2AF6B1C4473F9E2F8301 /* Numbered PNG AAC.mov in Resources */,
+				AB8E2AF6B1C4473F9E2F8401 /* Late Video.mov in Resources */,
+				AB8E2AF6B1C4473F9E2F8501 /* Late Audio.mov in Resources */,
+				AB8E2AF6B1C4473F9E2F8901 /* Narrowband.3gp in Resources */,
+				AB8E2AF6B1C4473F9E2F8601 /* Audio Source.mov in Resources */,
+				AB8E2AF6B1C4473F9E2F8701 /* Rotation Tags.mkv in Resources */,
+				AB8E2AF6B1C4473F9E2F8801 /* Long Subtitles.mkv in Resources */,
+				AB8E2AF6B1C4473F9E2F8001 /* Numbered MPEG1.avi in Resources */,
+				AB8E2AF6B1C4473F9E2F8101 /* Numbered PNG.mov in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1188,6 +1235,7 @@
 				7A2B3C4D5E6F701000000018 /* SW_FFmpegCodecCommandPlanner.swift in Sources */,
 				7A2B3C4D5E6F701000000020 /* SW_FFmpegCommandExecutor.swift in Sources */,
 				9EF859E1B60D0EC8DD28AF98 /* SW_FFmpegDecodeBridgeTranscoder.swift in Sources */,
+				AE1228000000000000000002 /* SoftwareHEVC.swift in Sources */,
 				87A2441498D54AD39173042A /* EncodingLiveActivityAttributes.swift in Sources */,
 				F302F927F6EAD26A3B0879EA /* EncodingLiveActivityCoordinator.swift in Sources */,
 			);
@@ -1704,7 +1752,7 @@
 			repositoryURL = "https://github.com/yongyeonyu/bokki-byoa-swift.git";
 			requirement = {
 				kind = exactVersion;
-				version = "1.0.0";
+				version = "1.0.1";
 			};
 		};
 		5A2B3C4D5E6F701000000101 /* XCRemoteSwiftPackageReference "SwiftVLC" */ = {

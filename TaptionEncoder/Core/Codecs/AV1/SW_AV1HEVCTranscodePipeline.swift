@@ -39,9 +39,8 @@ extension AVAssetWriter {
         if status == .writing {
             cancelWriting()
         }
-        guard FileManager.default.fileExists(atPath: outputURL.path) else { return }
         do {
-            try FileManager.default.removeItem(at: outputURL)
+            try MediaFileIdentity.removeTemporaryFileIfPresent(outputURL)
         } catch {
             AppLogger.warning(
                 "A half-written conversion output could not be removed",
@@ -63,6 +62,7 @@ private final class SW_SendableSampleBufferBox: @unchecked Sendable {
 final class SW_AV1AudioWriterContext: @unchecked Sendable {
     private let writer: AVAssetWriter
     private let audioInput: AVAssetWriterInput
+    private let isAMR: Bool
     let sampleRate: Int
     let channelCount: Int
     private let bytesPerFrame: Int
@@ -79,6 +79,12 @@ final class SW_AV1AudioWriterContext: @unchecked Sendable {
     nonisolated(unsafe) private var backpressureWaitCountStorage = 0
     nonisolated(unsafe) private var backpressureWaitMicrosecondsStorage: Int64 = 0
     nonisolated(unsafe) private var firstPTSMicrosecondsStorage: Int64?
+    private let preserveTrackStart: Bool
+    nonisolated var audioStartSeconds: Double {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return preserveTrackStart ? Double(firstPTSMicrosecondsStorage ?? 0) / 1_000_000 : 0
+    }
     nonisolated(unsafe) private var soundStartSettledStorage = false
     nonisolated(unsafe) private var heldSoundStorage: [(bytes: [UInt8], sampleCount: UInt32, pts: Int64)] = []
     nonisolated(unsafe) private var heldSampleCountStorage = 0
@@ -98,11 +104,14 @@ final class SW_AV1AudioWriterContext: @unchecked Sendable {
         writer: AVAssetWriter,
         audioInput: AVAssetWriterInput,
         configuration: SW_AV1NativeAudioEncodingConfiguration,
+        preserveTrackStart: Bool = false,
         maximumPendingSampleBufferCount: Int = 1,
         backpressureSleepMicroseconds: UInt32 = 2_000
     ) throws {
         self.writer = writer
         self.audioInput = audioInput
+        self.isAMR = configuration.sourceTrack.codec == .amr
+        self.preserveTrackStart = preserveTrackStart
         self.sampleRate = max(Int(configuration.sampleRate.rounded()), 8_000)
         self.channelCount = max(configuration.channelCount, 1)
         self.bytesPerFrame = self.channelCount * MemoryLayout<Int16>.size
@@ -194,6 +203,7 @@ final class SW_AV1AudioWriterContext: @unchecked Sendable {
             let fallbackMicroseconds = (scheduledSampleCountStorage * 1_000_000)
                 / Int64(max(sampleRate, 1))
             let normalizedMicroseconds = max(ptsMicroseconds - baseline, fallbackMicroseconds)
+                + (preserveTrackStart ? baseline : 0)
             scheduledSampleCountStorage += Int64(sampleCount)
             pendingSampleBufferCountStorage += 1
             didDrainStorage = false
@@ -276,7 +286,8 @@ final class SW_AV1AudioWriterContext: @unchecked Sendable {
             let silence = SW_StreamStart.silenceBeforeSound(
                 firstSoundMicroseconds: firstSound,
                 playbackOriginMicroseconds: origin,
-                sampleRate: sampleRate
+                sampleRate: sampleRate,
+                isAMR: isAMR
             )
             stateLock.lock()
             startLeadMicrosecondsStorage = firstSound &- origin
@@ -543,6 +554,27 @@ private final class SW_SendablePixelBufferBox: @unchecked Sendable {
 /// about 3.6 s an hour. An NTSC rate is kept as its exact 1001/(N×1000) ratio; any other rate uses a 90 kHz tick,
 /// which divides every common integer rate exactly.
 enum SW_FrameTiming {
+    /// Uncapped RAW can have variable intervals even when its nominal rate
+    /// is integral. Keep the camera clock and normalize only its origin.
+    struct CameraTimeline {
+        private var first: CMTime?
+        private(set) var last: CMTime?
+
+        mutating func next(seconds: Double, start: CMTime, duration: CMTime) -> CMTime {
+            let stamp = seconds.isFinite && seconds >= 0
+                ? CMTime(seconds: seconds, preferredTimescale: duration.timescale) : .invalid
+            guard let first, let last else {
+                self.first = stamp.isNumeric ? stamp : .zero
+                self.last = start
+                return start
+            }
+            let candidate = CMTimeAdd(start, CMTimeSubtract(stamp, first))
+            let next = candidate.isNumeric && candidate > last ? candidate : CMTimeAdd(last, duration)
+            self.last = next
+            return next
+        }
+    }
+
     /// Match rounded metadata (23.976, 29.97, 59.94) without conflating it with integral rates.
     static func ratesMatch(_ a: Double, _ b: Double) -> Bool {
         a.isFinite && b.isFinite && a > 0 && b > 0 && abs(a - b) < 0.0015
@@ -666,9 +698,11 @@ struct SW_VLCRepeatedPictureFilter {
 final class SW_AV1FrameWriterContext: @unchecked Sendable {
     nonisolated(unsafe) private let writer: AVAssetWriter
     nonisolated(unsafe) private let videoInput: AVAssetWriterInput
-    nonisolated(unsafe) private let adaptor: AVAssetWriterInputPixelBufferAdaptor
+    nonisolated(unsafe) private let adaptor: AVAssetWriterInputPixelBufferAdaptor?
+    private let compressedSample: ((CVPixelBuffer, CMTime) throws -> CMSampleBuffer)?
     private let targetSize: CGSize
     private let decodeSize: CGSize
+    private let clockwiseRotation: Int
     /// The shape the decoded picture is meant to be shown with, which differs from `decodeSize` when the source
     /// has a sample aspect ratio other than 1:1 (anamorphic DV and VC-1, for example).
     private let sourceDisplaySize: CGSize
@@ -683,12 +717,28 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
     private let backpressureSleepMicroseconds: UInt32
     nonisolated(unsafe) private let progressHandler: (Double) -> Void
     private let stateLock = NSLock()
-    private let writerQueue = DispatchQueue(label: "com.taption.encoder.av1-software.writer")
+    #if os(iOS)
+    private var heatStart: TimeInterval?
+    private var lastSoftwarePictureStart: TimeInterval?
+    #endif
+    private let coolingCancellation: DispatchSemaphore?
+    private let writerQueue = DispatchQueue(label: "com.taption.encoder.av1-software.writer",
+                                            autoreleaseFrequency: .workItem)
     private let frameQueueSlots: DispatchSemaphore
 
     nonisolated(unsafe) private var decodePool: CVPixelBufferPool?
     nonisolated(unsafe) private var lastPixelBufferStorage: CVPixelBuffer?
     nonisolated(unsafe) private var currentFrameCountStorage = 0
+    private let preserveTrackStart: Bool
+    nonisolated(unsafe) private var videoStartStorage = CMTime.zero
+    // Mutated only by the serial writer. Read after finishVideoInput drains it.
+    private var cameraTimeline = SW_FrameTiming.CameraTimeline()
+    nonisolated var writtenVideoEndSeconds: Double {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        if let last = cameraTimeline.last { return CMTimeAdd(last, frameDuration).seconds }
+        return videoStartStorage.seconds + Double(currentFrameCountStorage) * frameDuration.seconds
+    }
     // Count each accepted frame once. A completed append may still be delivering its progress callback
     // when the decoder offers the next frame. Cancellation and writer failures end the run.
     nonisolated(unsafe) private var acceptedFrameCountStorage = 0
@@ -717,10 +767,13 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
     init(
         writer: AVAssetWriter,
         videoInput: AVAssetWriterInput,
-        adaptor: AVAssetWriterInputPixelBufferAdaptor,
+        adaptor: AVAssetWriterInputPixelBufferAdaptor?,
+        compressedSample: ((CVPixelBuffer, CMTime) throws -> CMSampleBuffer)? = nil,
+        preserveTrackStart: Bool = false,
         targetSize: CGSize,
         decodeSize: CGSize?,
         displaySize: CGSize? = nil,
+        clockwiseRotation: Int = 0,
         scaleMode: TaptionVideoScaleMode,
         frameDuration: CMTime,
         expectedFrameCount: Int,
@@ -735,11 +788,20 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
     ) {
         self.writer = writer
         self.videoInput = videoInput
+        precondition((adaptor == nil) != (compressedSample == nil))
         self.adaptor = adaptor
+        self.compressedSample = compressedSample
+        self.coolingCancellation = compressedSample == nil ? nil : DispatchSemaphore(value: 0)
+        self.preserveTrackStart = preserveTrackStart
         self.targetSize = targetSize
-        self.decodeSize = decodeSize ?? targetSize
+        // LibVLC fills the callbacks in coded orientation. Request the unrotated
+        // buffer shape, then orient its pixels before applying fit/fill/stretch.
+        let orientedSize = decodeSize ?? targetSize
+        self.clockwiseRotation = clockwiseRotation
+        self.decodeSize = clockwiseRotation == 90 || clockwiseRotation == 270
+            ? CGSize(width: orientedSize.height, height: orientedSize.width) : orientedSize
         self.sourceDisplaySize = displaySize ?? decodeSize ?? targetSize
-        self.needsFrameComposition = decodeSize != nil
+        self.needsFrameComposition = decodeSize != nil || clockwiseRotation != 0
         self.scaleMode = scaleMode
         self.decimationRatio = decimationRatio.isFinite
             ? min(max(decimationRatio, 0.01), 1)
@@ -803,8 +865,15 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
 
     nonisolated func requestCancellation() {
         stateLock.lock()
+        let firstRequest = !cancellationRequested
         cancellationRequested = true
         stateLock.unlock()
+        if firstRequest, let coolingCancellation {
+            coolingCancellation.signal()
+            // Cancellation is terminal. A woken producer rechecks the flag
+            // under stateLock before accepting another picture.
+            frameQueueSlots.signal()
+        }
     }
 
     nonisolated func clearDecodePool() {
@@ -884,7 +953,7 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
         guard needsFrameComposition else {
             return decoded
         }
-        guard let pool = adaptor.pixelBufferPool else {
+        guard let pool = adaptor?.pixelBufferPool else {
             return nil
         }
         var output: CVPixelBuffer?
@@ -919,14 +988,21 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
         )
         // Folding the sample aspect ratio into the scale lets the output declare square pixels, which is what
         // the frame it was asked for promises.
-        let scaleX = displayScaleX * (sourceDisplaySize.width / max(decodeSize.width, 1))
-        let scaleY = displayScaleY * (sourceDisplaySize.height / max(decodeSize.height, 1))
+        var image = CIImage(cvPixelBuffer: decoded)
+        switch clockwiseRotation {
+        case 90: image = image.oriented(.right)
+        case 180: image = image.oriented(.down)
+        case 270: image = image.oriented(.left)
+        default: break
+        }
+        let scaleX = displayScaleX * (sourceDisplaySize.width / max(image.extent.width, 1))
+        let scaleY = displayScaleY * (sourceDisplaySize.height / max(image.extent.height, 1))
         let transform = CGAffineTransform(scaleX: scaleX, y: scaleY)
             .concatenating(CGAffineTransform(
                 translationX: (targetSize.width - displayedSize.width) / 2,
                 y: (targetSize.height - displayedSize.height) / 2
             ))
-        let placed = CIImage(cvPixelBuffer: decoded).transformed(by: transform)
+        let placed = image.transformed(by: transform)
         // The backdrop is what shows through the bars, and what the `fill` overflow is cropped against.
         let backdrop = CIImage(color: .black).cropped(to: bounds)
         compositionContextForRendering().render(
@@ -1020,7 +1096,7 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
         }
     }
 
-    nonisolated func appendDecodedPixelBuffer(_ pixelBuffer: CVPixelBuffer) {
+    nonisolated func appendDecodedPixelBuffer(_ pixelBuffer: CVPixelBuffer, sourcePTS: Double = 0) {
         // A frame-rate cap is reached by dropping frames before they take a queue slot, so a 60 fps decode feeding
         // a 30 fps output does not double the duration.
         if decimationRatio < 1 {
@@ -1033,12 +1109,14 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
             }
         }
 
-        while frameQueueSlots.wait(timeout: .now() + .milliseconds(50)) != .success {
-            stateLock.lock()
-            let shouldAbort = cancellationRequested || pendingError != nil
-            stateLock.unlock()
-            if shouldAbort {
-                return
+        if coolingCancellation != nil {
+            frameQueueSlots.wait()
+        } else {
+            while frameQueueSlots.wait(timeout: .now() + .milliseconds(50)) != .success {
+                stateLock.lock()
+                let shouldAbort = cancellationRequested || pendingError != nil
+                stateLock.unlock()
+                if shouldAbort { return }
             }
         }
 
@@ -1046,6 +1124,10 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
         let reachedFrameLimit = limitsToExpectedFrameCount && acceptedFrameCountStorage >= expectedFrameCount
         let shouldAbort = cancellationRequested || pendingError != nil || reachedFrameLimit
         if !shouldAbort {
+            if preserveTrackStart, acceptedFrameCountStorage == 0, sourcePTS.isFinite, sourcePTS > 0 {
+                // Anchor the output cadence once. Decimation must not rebase the first picture.
+                videoStartStorage = CMTime(seconds: sourcePTS, preferredTimescale: frameDuration.timescale)
+            }
             acceptedFrameCountStorage += 1
         }
         stateLock.unlock()
@@ -1062,6 +1144,29 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
             let shouldAbort = cancellationRequested || pendingError != nil
             stateLock.unlock()
             guard !shouldAbort else { return }
+
+            #if os(iOS)
+            // The oversized RAW software encoder has a single queue slot. Keep it
+            // occupied during cooling so decoding slows too, without skipping frames.
+            if let coolingCancellation {
+                let state = ProcessInfo.processInfo.thermalState
+                let now = ProcessInfo.processInfo.systemUptime
+                if state == .serious || state == .critical {
+                    heatStart = heatStart ?? now
+                } else {
+                    heatStart = nil
+                }
+                let cooling = SoftwareHEVC.Cooling.policy(
+                    state, seconds: now - (heatStart ?? now),
+                    sinceLastStart: lastSoftwarePictureStart.map { now - $0 }
+                )
+                guard cooling.waitUnlessCancelled(wait: { milliseconds in
+                    coolingCancellation.wait(timeout: .now() + .milliseconds(milliseconds)) == .timedOut
+                }, state: { ProcessInfo.processInfo.thermalState }) else { return }
+                if cooling == .recover { heatStart = nil }
+                lastSoftwarePictureStart = ProcessInfo.processInfo.systemUptime
+            }
+            #endif
 
             let deadline = DispatchTime.now() + .seconds(120)
             while !videoInput.isReadyForMoreMediaData {
@@ -1082,10 +1187,6 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
                 usleep(backpressureSleepMicroseconds)
             }
 
-            stateLock.lock()
-            let frameIndex = currentFrameCountStorage
-            stateLock.unlock()
-
             guard let frame = frameForWriting(from: pixelBufferBox.pixelBuffer) else {
                 stateLock.lock()
                 pendingError = NSError(
@@ -1100,12 +1201,35 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
                 return
             }
 
-            let presentationTime = SW_FrameTiming.presentationTime(frameIndex: frameIndex, frameDuration: frameDuration)
-            guard adaptor.append(frame, withPresentationTime: presentationTime) else {
+            stateLock.lock()
+            let frameIndex = currentFrameCountStorage
+            let start = videoStartStorage
+            let presentationTime: CMTime
+            if compressedSample != nil, decimationRatio == 1 {
+                presentationTime = cameraTimeline.next(seconds: sourcePTS, start: start, duration: frameDuration)
+            } else {
+                presentationTime = CMTimeAdd(start, SW_FrameTiming.presentationTime(frameIndex: frameIndex, frameDuration: frameDuration))
+            }
+            stateLock.unlock()
+            let appended: Bool
+            do {
+                if let compressedSample {
+                    let sample = try compressedSample(frame, presentationTime)
+                    appended = videoInput.append(sample)
+                } else {
+                    appended = adaptor?.append(frame, withPresentationTime: presentationTime) == true
+                }
+            } catch {
+                stateLock.lock()
+                pendingError = error
+                stateLock.unlock()
+                return
+            }
+            guard appended else {
                 let error = writer.error ?? NSError(
                     domain: "TaptionEncoder",
                     code: -108,
-                    userInfo: [NSLocalizedDescriptionKey: "Failed to append a software-decoded AV1 frame."]
+                    userInfo: [NSLocalizedDescriptionKey: "Failed to append a software-decoded frame."]
                 )
                 stateLock.lock()
                 pendingError = error
@@ -1116,7 +1240,11 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
             stateLock.lock()
             currentFrameCountStorage += 1
             didWriteAnyFrame = true
-            lastPixelBufferStorage = frame
+            // A full-size RAW picture can occupy over 18 MiB. Only legacy
+            // duration padding needs a previous picture after append.
+            if allowsLegacyFrameHoldToPreserveDuration && limitsToExpectedFrameCount {
+                lastPixelBufferStorage = frame
+            }
             let progress = Double(currentFrameCountStorage) / Double(max(expectedFrameCount, 1))
             let shouldReportProgress = currentFrameCountStorage == 1
                 || currentFrameCountStorage % progressFrameStride == 0
@@ -1237,7 +1365,7 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
             stateLock.unlock()
 
             let presentationTime = SW_FrameTiming.presentationTime(frameIndex: frameIndex, frameDuration: frameDuration)
-            guard adaptor.append(pixelBuffer, withPresentationTime: presentationTime) else {
+            guard adaptor?.append(pixelBuffer, withPresentationTime: presentationTime) == true else {
                 let error = writer.error ?? NSError(
                     domain: "TaptionEncoder",
                     code: -119,
@@ -1382,6 +1510,39 @@ nonisolated func av1SoftwareVLCAudioDrainCallback(
 /// Decoding at the playback clock takes as long as the video plays. Without the clock the same decoder runs as fast
 /// as the device allows. The clocked path stays as the fallback for anything this one gets wrong.
 enum SW_ClockFreeDecode {
+    // VLC auto mode can display the first picture twice when it installs its
+    // deinterlacer. Only preselect the filter for confirmed interlaced MPEG-2.
+    nonisolated static func startsInterlaced(_ url: URL) -> Bool {
+        guard url.isFileURL, let file = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? file.close() }
+        guard let header = try? file.read(upToCount: 128 * 1024) else { return false }
+        return interlacedPictureHeader(header)
+    }
+
+    nonisolated static func interlacedPictureHeader(_ header: Data) -> Bool {
+        guard let sequence = header.range(of: Data([0, 0, 1, 0xb3])) else { return false }
+        let marker = Data([0, 0, 1, 0xb5])
+        var cursor = sequence.upperBound
+        while let range = header.range(of: marker, in: cursor..<header.endIndex) {
+            cursor = range.upperBound
+            guard header.endIndex - cursor >= 5 else { return false }
+            if header[cursor] >> 4 == 8 {
+                // ISO/IEC 13818-2 picture coding extension, progressive_frame bit.
+                return header[cursor + 4] & 0x80 == 0
+            }
+        }
+        return false
+    }
+
+    // A PNG sample is a complete image. Adam7 passes are not interlaced video fields.
+    nonisolated static func needsDeinterlacing(_ codec: TaptionVideoCodec, detected: Bool) -> Bool {
+        codec != .pngVideo && detected
+    }
+
+    nonisolated static func deferSingleGap(_ codec: TaptionVideoCodec, slots: Int) -> Bool {
+        slots == 1 && (codec == .mpeg1 || codec == .mpeg2)
+    }
+
     #if DEBUG
     /// `TAPTION_CLOCK_FREE_DECODE=0` converts at the clock, for comparing the two paths.
     nonisolated(unsafe) static var isEnabled = ProcessInfo.processInfo.environment["TAPTION_CLOCK_FREE_DECODE"] != "0"
@@ -1648,9 +1809,15 @@ enum SW_StreamStart {
     static func silenceBeforeSound(
         firstSoundMicroseconds: Int64,
         playbackOriginMicroseconds: Int64?,
-        sampleRate: Int
+        sampleRate: Int,
+        isAMR: Bool = false
     ) -> Int {
-        guard leadSeconds(of: firstSoundMicroseconds, after: playbackOriginMicroseconds) >= soundNoiseSeconds else {
+        let lead = leadSeconds(of: firstSoundMicroseconds, after: playbackOriginMicroseconds)
+        // VLC measures the playback position in milliseconds. A three-packet AMR
+        // lead can straddle 60 ms by a fraction of a tick. Compare at clock
+        // precision, but still write the sample count from the measured PTS.
+        let measured = isAMR ? (lead * 1_000).rounded() / 1_000 : lead
+        guard measured >= soundNoiseSeconds else {
             return 0
         }
         return leadingSilenceSamples(
@@ -1757,7 +1924,7 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
     /// Whether the stream output deinterlaces, as the clocked video output does for an interlaced source.
     let deinterlaces: Bool
     private let sourceCodec: TaptionVideoCodec
-    nonisolated(unsafe) private var pendingMPEG2Hold: CVPixelBuffer?
+    nonisolated(unsafe) private var pendingMPEGHold: CVPixelBuffer?
     let width: Int
     let height: Int
 
@@ -1933,6 +2100,11 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
         }
 
         var transcode = "vcodec=I420,width=\(width),height=\(height)"
+        if sourceCodec == .pngVideo, frameDurationSeconds.isFinite, frameDurationSeconds > 0 {
+            // The PNG decoder can omit the stream rate. Preserve the input cadence before
+            // the writer performs any requested frame-rate conversion.
+            transcode += ",fps=\(1.0 / frameDurationSeconds)"
+        }
         if deinterlaces {
             // `x`, the method the clocked video output picked for interlaced sources. libvlc's own `deinterlace`
             // flag on transcode takes `blend`, and `yadif` hands the encoder two pictures with one time stamp.
@@ -1985,11 +2157,12 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
         lock.lock()
         let heldFrames = slots.heldFramesBeforePicture(ptsMicroseconds: ptsMicroseconds)
         let previous = previousPicture
-        // MPEG-2 can timestamp the final reordered picture at the stream end.
+        // MPEG-1/2 can timestamp a reordered picture at the stream end. A hold here
+        // would displace the final picture recovered from the copy packetizer.
         // Defer a one-slot gap until a following picture proves it is internal.
-        let deferredHold = pendingMPEG2Hold
-        pendingMPEG2Hold = nil
-        let deferGap = sourceCodec == .mpeg2 && heldFrames == 1 && previous != nil
+        let deferredHold = pendingMPEGHold
+        pendingMPEGHold = nil
+        let deferGap = previous != nil && SW_ClockFreeDecode.deferSingleGap(sourceCodec, slots: heldFrames)
         let isFirstPicture = decodedPictureCountStorage == 0
         decodedPictureCountStorage += 1
         heldFrameCountStorage += (deferGap ? 0 : heldFrames) + (deferredHold == nil ? 0 : 1)
@@ -2048,15 +2221,15 @@ final class SW_ClockFreeDecodeFeed: @unchecked Sendable {
 
         lock.lock()
         previousPicture = pixelBuffer
-        if deferGap { pendingMPEG2Hold = previous }
+        if deferGap { pendingMPEGHold = previous }
         lock.unlock()
         if !deferGap { video.appendDecodedPixelBuffer(pixelBuffer) }
     }
 
-    nonisolated func flushLastMPEG2Picture() {
+    nonisolated func flushLastMPEGPicture() {
         lock.lock()
-        let last = pendingMPEG2Hold == nil ? nil : previousPicture
-        pendingMPEG2Hold = nil
+        let last = pendingMPEGHold == nil ? nil : previousPicture
+        pendingMPEGHold = nil
         lock.unlock()
         if let last { video.appendDecodedPixelBuffer(last) }
     }

@@ -600,6 +600,9 @@ enum TaptionVideoCodecExecutionReadinessReporter {
 struct SW_FFmpegDecodeBridgeVideoGeometry: Equatable {
     var codedSize: TaptionPixelSize
     var displaySize: TaptionPixelSize
+    var color = TaptionColorDescription()
+    var clockwiseDegrees = 0
+    var videoEndSeconds: Double?
 
     init(
         codedSize: TaptionPixelSize,
@@ -625,8 +628,41 @@ struct SW_FFmpegDecodeBridgeVideoGeometry: Equatable {
 }
 
 enum SW_FFmpegDecodeBridgeVideoGeometryProbe {
+    // ISO/IEC 23091-2 colour indices carried by AVCodecParameters. Unknown means
+    // no assertion about the source, including for codecs with no pixel format in their header.
+    static func colorDescription(primaries: Int32, transfer: Int32, matrix: Int32, depth: Int32) -> TaptionColorDescription {
+        let primariesMap: [Int32: TaptionColorPrimaries] = [1: .bt709, 6: .smpteC, 9: .bt2020, 12: .p3D65]
+        let transferMap: [Int32: TaptionColorTransfer] = [1: .bt709, 8: .linear, 13: .sRGB, 16: .pq, 18: .hlg]
+        let matrixMap: [Int32: TaptionColorMatrix] = [
+            0: .identity, 1: .bt709, 5: .bt601, 6: .bt601, 7: .smpte240M, 9: .bt2020NonConstantLuminance
+        ]
+        let curve = transferMap[transfer] ?? .unknown
+        return TaptionColorDescription(
+            primaries: primariesMap[primaries] ?? .unknown, transfer: curve,
+            matrix: matrixMap[matrix] ?? .unknown, bitDepth: (1...16).contains(depth) ? Int(depth) : nil,
+            isHDR: curve == .pq || curve == .hlg
+        )
+    }
+
     static func inspect(sourceURL: URL) -> SW_FFmpegDecodeBridgeVideoGeometry? {
         #if canImport(TaptionFFmpegDecodeBridge)
+        guard sourceURL.isFileURL else { return nil }
+        var header = TaptionFFmpegVideoHeader()
+        if sourceURL.path.withCString({ taption_ffmpeg_read_video_header($0, &header) }) == 0 {
+            var geometry = SW_FFmpegDecodeBridgeVideoGeometry(
+                codedSize: TaptionPixelSize(width: Int(header.width), height: Int(header.height)),
+                sampleAspectRatioHorizontalSpacing: Int(header.sarNumerator),
+                sampleAspectRatioVerticalSpacing: Int(header.sarDenominator)
+            )
+            geometry.clockwiseDegrees = Int(header.clockwiseDegrees)
+            geometry.color = colorDescription(
+                primaries: header.colorPrimaries, transfer: header.colorTransfer,
+                matrix: header.colorMatrix, depth: header.bitDepth
+            )
+            if header.videoEndSeconds > 0 { geometry.videoEndSeconds = header.videoEndSeconds }
+            return geometry
+        }
+        // Elementary streams such as raw VC-1 may only expose dimensions after decoding.
         var result = TaptionFFmpegDecodeBridgeProbeResult()
         var errorBuffer = [CChar](repeating: 0, count: 512)
         let status = sourceURL.path.withCString { sourcePath in

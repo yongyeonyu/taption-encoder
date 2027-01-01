@@ -33,6 +33,21 @@ enum MediaFileIdentity {
         }
     }
 
+    /// Caller has validated that this temporary output is separate from the input.
+    /// unlink is non-recursive and atomic. A concurrent cleanup may already have won.
+    static func removeTemporaryFileIfPresent(_ url: URL) throws {
+        guard url.isFileURL else { throw CocoaError(.fileWriteUnsupportedScheme) }
+        try url.withUnsafeFileSystemRepresentation { path in
+            guard let path else { throw CocoaError(.fileWriteInvalidFileName) }
+            if Darwin.unlink(path) != 0 {
+                let code = errno
+                guard code != ENOENT else { return }
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(code),
+                              userInfo: [NSFilePathErrorKey: url.path])
+            }
+        }
+    }
+
     static func uniqueURLs(_ urls: [URL]) -> [URL] {
         var seen: Set<URL> = []
         return urls.filter { seen.insert($0.isFileURL ? $0.standardizedFileURL : $0).inserted }
