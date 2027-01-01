@@ -1,0 +1,79 @@
+namespace gate
+
+// Normalized arguments only. Never pass credentials or media.
+priv fn frames(row: str) -> bool {
+    let c = row.split(",")
+    if c.len() != 11 { return false }
+    if c[3] != c[4] { return false }
+    if c[6] != "True" { return false }
+    if c[7] != "True" { return false }
+    match c[3] {
+        "22" | "30" | "32" | "360" => match c[10] {
+            "통과" | "기준 속도 통과" => true,
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+priv fn artifact(id: str, version: str, build: str) -> bool {
+    if version != "1.2.3" { return false }
+    if build != "75" { return false }
+    match id {
+        "com.taption.encoder" | "com.taption.encoder.liveactivity" | "com.taption.encoder.thumbnail" => true,
+        _ => false,
+    }
+}
+
+priv struct Preview { locale: str, device: str, file: str, state: str }
+
+priv fn preview(item: Preview) -> bool {
+    let device = item.device
+    if item.state != "COMPLETE" { return false }
+    let lang = if item.locale == "ko" { "ko" } else { "en" }
+    match device {
+        "phone" | "duo" | "ipad" | "mac" => item.file == "BOKKI-${device}-${lang}.mp4",
+        _ => false,
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let a = std.os.args()
+        if a.len() == 0 { return 2 }
+        match a[0] {
+            "frames" => {
+                if a.len() != 133 { return 2 }
+                for i in 1..a.len() {
+                    if !frames(a[i]) { return 1 }
+                }
+                0
+            },
+            "artifact" => {
+                if a.len() != 4 { return 2 }
+                if artifact(a[1], a[2], a[3]) { 0 } else { 1 }
+            },
+            "preview" => {
+                if a.len() != 5 { return 2 }
+                if preview(Preview { locale: a[1].clone(), device: a[2].clone(), file: a[3].clone(), state: a[4].clone() }) { 0 } else { 1 }
+            },
+            _ => 2,
+        }
+    }
+}
+
+test "reject replaced build" {
+    assert artifact("com.taption.encoder", "1.2.3", "75")
+    assert !artifact("com.taption.encoder", "1.2.3", "74")
+}
+test "frame and timestamp failures" {
+    assert frames("a,b,c,32,32,d,True,True,e,0,통과")
+    assert !frames("a,b,c,32,31,d,True,True,e,0,통과")
+    assert !frames("a,b,c,32,32,d,True,False,e,0,통과")
+    assert !frames("a,b")
+}
+test "preview language and processing" {
+    assert preview(Preview { locale: "ko", device: "duo", file: "BOKKI-duo-ko.mp4", state: "COMPLETE" })
+    assert !preview(Preview { locale: "ko", device: "duo", file: "BOKKI-duo-en.mp4", state: "COMPLETE" })
+    assert !preview(Preview { locale: "en-US", device: "mac", file: "BOKKI-mac-en.mp4", state: "PROCESSING" })
+}

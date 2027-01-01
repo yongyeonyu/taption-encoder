@@ -28,6 +28,7 @@ targets:
       - path: ../TaptionEncoder/Core
         excludes:
           - "Background/**"
+          - "Codecs/SoftwareHEVC.swift"
           - "Ads/AdMob*.swift"
       - path: ../TaptionEncoder/App/Stars.swift
       - path: ../TaptionEncoder/App/Purchases.swift
@@ -49,7 +50,7 @@ targets:
         DEVELOPMENT_TEAM: 4FWG8XXYM7
         CODE_SIGN_STYLE: Automatic
         MARKETING_VERSION: 1.2.3
-        CURRENT_PROJECT_VERSION: 74
+        CURRENT_PROJECT_VERSION: 75
         SWIFT_VERSION: "5.0"
         ARCHS: arm64
         GENERATE_INFOPLIST_FILE: YES

@@ -13,6 +13,19 @@ the bundle id `com.taption.encoder`, the team `4FWG8XXYM7`.
 
 ---
 
+## Build 75
+
+On 2027-01-01 KST, iOS and macOS 1.2.3 replaced build 74 with 75 in their
+existing review drafts. Both uploads were valid. App Store Connect confirmed
+`WAITING_FOR_REVIEW` and `AFTER_APPROVAL` for both platforms. iPhone and iPad
+share the iOS submission. The Apple silicon Mac app has its own review.
+
+After approval, verify the public version separately on each storefront
+device family. Until then, keep 1.2.2 (72) as the last confirmed public release.
+The submitted metadata includes the Korean privacy URL
+`https://bokkiyaw.com/ko/privacy/encoder/`, release notes in 18 locales and
+Korean previews for ko with English previews elsewhere.
+
 ## 1. What a release touches
 
 | Surface | Where | Count |

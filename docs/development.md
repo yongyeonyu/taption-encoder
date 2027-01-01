@@ -25,6 +25,19 @@ The shared encoder core remains the local `../bokki-encoder-kit` dependency.
 Package resolution needs authorized access to the private BYOA repository; never put
 credentials in the project, logs, or documentation.
 
+### Build 75 maintenance (2027-01-01 KST)
+
+Keep the Mac target's version and build in `MacApp/project.yml` aligned with
+the checked-in Xcode project. Exclude `Codecs/SoftwareHEVC.swift` from the
+Mac shared source list because it imports the iOS-only EncoderKvazaar module.
+When regenerating, review the target source list as well as the build number.
+
+The [Blood release checks](../scripts/encoder-release/README.md) run outside
+the app. Blood 0.0.29 passed three tests and lint. The release check matched
+132 historical codec records, both app archives, the iOS extensions and
+72 localized preview records. The codec records describe earlier tests.
+See the [release record](release.md#build-75) for submission status.
+
 ### Development checkout (2026-12-31 KST)
 
 On the physical iPhone 11 Pro the [RAW HQ comparison](prores-raw-iphone11-20261228.md#iphone-11-pro-raw-hq-comparison)

@@ -1,12 +1,20 @@
 # Next Encoder session
 
-## 2027-01-01 release candidate
+## 2027-01-01 App Store submission
 
-Local iOS and Mac projects use 1.2.3 (75). The isolated Mac settings,
-cancellation and three media checks passed. The signed iPad test host
-verified 71 fixtures. The wired iPad was locked before test installation.
-Coordinate a fresh handoff after unlock. App Store Connect still showed
-build 74 on both platforms at preparation time. Recheck before submission.
+At 13:50 KST App Store Connect confirmed WAITING_FOR_REVIEW for both
+1.2.3 (75) submissions after replacing 74. The iOS archive targets iPhone
+and iPad. The native Mac app requires Apple silicon. Do not resubmit.
+Both platforms were set to AFTER_APPROVAL and rechecked at 14:18 KST.
+Check availability independently after approval. No manual release is scheduled.
+The currently available version at submission was 1.2.2 (72).
+All 18 locales had release notes, complete screenshots and processed
+previews (72 total). Korean uses the localized privacy policy URL.
+
+Isolated Mac settings, cancellation and three media checks passed.
+The signed iPad host had 71 fixtures, but the device was locked before
+installation. Physical iPad testing is on hold at the owner's request.
+Keep VoiceOver speech, CAM handoff and live BYOA approval open.
 
 ## 2026-12-31 iPhone 11 Pro RAW HQ (KST)
 
