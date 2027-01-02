@@ -25,6 +25,28 @@ The shared encoder core is included in `Packages/bokki-encoder-kit`.
 Package resolution needs authorized access to the private BYOA repository; never put
 credentials in the project, logs, or documentation.
 
+### Local package integration check (2027-01-02 KST)
+
+Commit `1ff04d9` (merged `Packages/bokki-encoder-kit` history plus iOS/Mac
+local package paths) passed local verification and was pushed to `origin/main`
+through `.githooks/pre-push`:
+
+- `BokkiEncoderCore` SwiftPM tests: 16 executed, 16 passed, 0 failed.
+- `scripts/verify-bokki-handoff.sh`: MOV video and both audio stream hashes
+  matched; HLG (`arib-std-b67`) 60 frames with `0.33 ms` A/V end difference;
+  PQ (`smpte2084`) 18,000 frames with `15.67 ms` A/V end difference.
+- Isolated Mac Debug build (`com.bokki.encoder.settingscheck`, built with
+  CLI `CLANG_ENABLE_EXPLICIT_MODULES=NO` on the temporary sparse image before
+  its replacement): `MacApp/Tests/check-settings.sh` reported
+  `MAC_SETTINGS_OK` across 11 outputs; `MacApp/Tests/check-media-output.py`
+  passed `Long Subtitles.mkv`, `Rotation Tags.mkv` (max frame mean luma
+  difference `5.82`) and `Narrowband.3gp`.
+- Full iOS simulator suite (`scripts/verify.sh` on Xcode 27.2, `iOS-27-0`,
+  using a fixed-size `UDIF` HFS+J `.dmg` after the temporary `.sparseimage`
+  showed block corruption in `Darwin.pcm`): 752 executed, 736 passed,
+  16 skipped (14 standard hardware/fixture/render skips plus 2
+  `StoreKitPurchaseFlowTests` timeouts under concurrent host load), 0 failed.
+
 ### Build 75 maintenance (2027-01-01 KST)
 
 Keep the Mac target's version and build in `MacApp/project.yml` aligned with

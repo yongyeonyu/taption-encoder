@@ -2,9 +2,11 @@
 
 Only unfinished work lives here. When something is done it is deleted from this file, and anything
 lasting goes into [`development.md`](development.md), [`release.md`](release.md) or
-[`design-system.md`](design-system.md). On 2027-01-01 both iOS and macOS 1.2.2 (72) were available.
-Both 1.2.3 (75) submissions were waiting for review with automatic release
-on approval. Confirm public availability separately for iPhone, iPad and Mac. See [submission notes](next-session.md).
+[`design-system.md`](design-system.md). On 2027-01-02 KST, iOS 1.2.3 (75) is
+live (`READY_FOR_SALE`) on both iPhone and iPad (verified on KR and US
+storefronts). macOS 1.2.3 (75) remains `WAITING_FOR_REVIEW` (`AFTER_APPROVAL`),
+with `1.2.2 (72)` still public on Mac. Confirm public Mac availability after
+approval. See [release notes](release.md#build-75) and [handoff notes](next-session.md).
 
 ---
 

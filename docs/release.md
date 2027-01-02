@@ -20,11 +20,17 @@ existing review drafts. Both uploads were valid. App Store Connect confirmed
 `WAITING_FOR_REVIEW` and `AFTER_APPROVAL` for both platforms. iPhone and iPad
 share the iOS submission. The Apple silicon Mac app has its own review.
 
-After approval, verify the public version separately on each storefront
-device family. Until then, keep 1.2.2 (72) as the last confirmed public release.
-The submitted metadata includes the Korean privacy URL
-`https://bokkiyaw.com/ko/privacy/encoder/`, release notes in 18 locales and
-Korean previews for ko with English previews elsewhere.
+On 2027-01-02 KST, App Store Connect confirmed iOS 1.2.3 (75) is
+`READY_FOR_SALE` (`reviewSubmission` `COMPLETE`, public release timestamp
+`2027-01-02T02:48:57Z`). Both KR and US storefronts showed `1.2.3`
+(`2027-01-02`) for `platform=iphone` and `platform=ipad`. macOS 1.2.3 (75)
+remained `WAITING_FOR_REVIEW` (`AFTER_APPROVAL`, submitted
+`2027-01-01T04:50:33Z`), and public KR/US Mac App Store pages still showed
+`1.2.2` (`2026-12-10`). The Korean privacy URL
+`https://bokkiyaw.com/ko/privacy/encoder/` was verified saved in both
+`READY_FOR_SALE` and `WAITING_FOR_REVIEW` `ko` `appInfoLocalizations` and
+returned HTTP 200 live. The submitted metadata includes release notes in 18
+locales and Korean previews for ko with English previews elsewhere.
 
 ## 1. What a release touches
 
@@ -45,16 +51,6 @@ grep -c "CURRENT_PROJECT_VERSION = <build>;"  TaptionEncoder.xcodeproj/project.p
 ```
 
 ## 2. Check App Store Connect before bumping
-
-### Next release: Korean privacy policy URL
-
-- [ ] When the next iOS/macOS version record is created, change the **Korean** App Store Connect
-  privacy policy URL for Encoder (app id `6780777838`) to
-  `https://bokkiyaw.com/ko/privacy/encoder/`. The owner requested this explicitly; the current
-  published version's privacy policy URL is locked until a new version is created.
-- [ ] Verify that the Korean URL opens the intended policy, re-read the saved Korean localization
-  in App Store Connect, and record the result before review submission. Keep other locales' URLs
-  as they are unless separately reviewed and requested.
 
 A version record may already exist (an earlier version once sat in `PREPARE_FOR_SUBMISSION` with no
 build, no `whatsNew` and stale review notes). If one exists, `CFBundleShortVersionString` has to equal

@@ -1,5 +1,37 @@
 # Next Encoder session
 
+## 2027-01-02 local package verification and 1.2.3 release check (KST)
+
+Commit `1ff04d9` (local `Packages/bokki-encoder-kit` integration) passed
+`BokkiEncoderCore` SwiftPM tests (16/16), `verify-bokki-handoff.sh`, isolated
+Mac build/settings/media checks (`MAC_SETTINGS_OK`, 11 outputs, 3 fixtures,
+`Rotation Tags.mkv` max luma diff `5.82`), and the full iOS `scripts/verify.sh`
+simulator suite (752 executed, 736 passed, 16 skipped including 2 StoreKit
+timeouts under host load, 0 failed), and was pushed to `origin/main`. See
+[development verification notes](development.md#local-package-integration-check-2027-01-02-kst).
+
+App Store Connect and public KR/US storefront check:
+
+- iOS 1.2.3 (75) is `READY_FOR_SALE` (`reviewSubmission` `COMPLETE`, released
+  `2027-01-02T02:48:57Z`) and confirmed live as `1.2.3` on both iPhone and
+  iPad in KR and US.
+- macOS 1.2.3 (75) remains `WAITING_FOR_REVIEW` (`AFTER_APPROVAL`, submitted
+  `2027-01-01T04:50:33Z`); KR and US Mac storefronts still show `1.2.2`.
+- Korean privacy policy URL `https://bokkiyaw.com/ko/privacy/encoder/` is
+  saved on both `READY_FOR_SALE` and `WAITING_FOR_REVIEW` `ko`
+  `appInfoLocalizations` and returned HTTP 200 live.
+
+Disk note: `/Volumes/TaptionEncoderWork2` had only 427 MiB free (left
+untouched). A temporary `.sparseimage` suffered block corruption (`Darwin.pcm`
+containing stale `AppKit` data), so the final iOS verify ran on a temporary
+fixed-size 8 GiB `UDIF` HFS+J `.dmg` that was ejected and removed afterwards.
+
+Still open: macOS 1.2.3 approval and storefront check, physical iPad Pro
+testing (on hold pending explicit owner resumption), owner-assisted Korean
+VoiceOver (4 labels), CAM Creator handoff, live BYOA `list_presets` approval
+and deep link, Mac StoreKit check, and pending bridge item
+`pickle-bridge/inbox/20261215-1303-family-release-prep.md`.
+
 ## 2027-01-01 App Store submission
 
 At 13:50 KST App Store Connect confirmed WAITING_FOR_REVIEW for both
