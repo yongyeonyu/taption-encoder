@@ -25,39 +25,52 @@ The shared encoder core is included in `Packages/bokki-encoder-kit`.
 Package resolution needs authorized access to the private BYOA repository; never put
 credentials in the project, logs, or documentation.
 
-### Core optimizations and iPad Pro verification (2027-01-02 KST)
+### Core optimizations and dual-device verification (2027-01-02 KST)
 
 Commits `5c7063e` (`LosslessCopy` chunk scoping and batched property loads) and
 `59d1f28` (batched `AVAssetTrack.load` calls in `MediaInspector`,
 `HW_AppleHEVCCodecAlgorithm`, and `SourceTrim`, per-frame `autoreleasepool` in
 `SW_AV1HEVCTranscodePipeline`, and contiguous Y-plane copy plus direct
 `CMBlockBuffer` AVCC packaging in `SoftwareHEVC`) passed `BokkiEncoderCore`
-SwiftPM tests (`17/17`) and the full iOS simulator suite (`scripts/verify.sh`
-on `59d1f28`: 753 executed, 737 passed, 16 skipped, 0 failed).
+SwiftPM tests (`17/17`), isolated `MacApp` checks (`verify-bokki-handoff.sh`,
+`MAC_SETTINGS_OK`, and 3 media fixtures), and the full iOS simulator suite
+(`scripts/verify.sh` on `59d1f28`: 753 executed, 737 passed, 16 skipped, 0
+failed).
 
-Physical M2 iPad Pro (`iPad14,6`, isolated host `com.bokki.encoder.pad0102`
-with no custom URL schemes, uninstalled afterwards) verified `59d1f28`:
+Using isolated host `com.bokki.encoder.qa0102` (custom URL schemes stripped,
+uninstalled after completion leaving `com.taption.encoder` and existing QA
+hosts intact), `272930d` (`59d1f28` code) passed on both physical devices and
+passed offline `ffprobe`/`ffmpeg` + `check-media-output.py` output audits:
 
-- Runtime codec capability report (`apple_ipad_pro_m1_m2_prores`): hardware
-  decode for `h264`, `hevc`, `hevcWithAlpha`, `dolbyVisionHEVC`, `proRes`,
-  `proResRaw`, `jpeg`, `motionJPEG`; hardware encode for `h264`, `hevc`,
-  `hevcWithAlpha`, `proRes`, `h263`, `jpeg`, `motionJPEG` (no hardware AV1).
-- `Matrix1227`: 132 non-RAW outputs (6,168 frames, `0.0000 ms` max relative
-  PTS deviation, exact `pngAudio` PCM) and 2 `rawCamera` outputs (`3840×2032`,
-  25 frames) in `95.52 s` at `nominal` thermal state.
-- `PadPerf0102` (`short28.mov` ProRes RAW → `4112×2176` `SoftwareHEVC` + 4-ch
-  PCM): inspected in `8 ms`; encoded 26 frames in `3.321 s` (`132.14 MiB`
-  footprint, `nominal` thermal state, exact 49,920×4ch PCM).
-- `Extra30` (`Long Subtitles.mkv`, `Rotation Tags.mkv` max luma diff `5.76`,
-  `Narrowband.3gp`, `Surround.mov` 6-ch `[310, 480, 620, 70, 830, 960]` Hz),
-  `DeviceRelease` (29.97 resize, rotated 3GP/MOV, HDR merge, landscape/portrait
-  merge), `HardwareEncode` scale/bitrate, `SizedWriter` 10-bit HDR,
-  `LosslessCopy`, and `testMPEG1AndPNGPreserveEveryPicture` all passed.
-  (`testRealDeviceBundledAMRWBH263SampleEncodesHEVCWithAACAudio` and
-  `testRealDeviceBundledTheoraOpusSampleEncodesHEVCWithAACAudio` failed in the
-  XCTest host only because `TestVideos` was staged under `OpenSourceNotices/`
-  rather than top-level `TestVideos/`; both clips then passed end-to-end via
-  `TAPTION_AUTO_START_ENCODING=1` app launches and `ffprobe` inspection.)
+- **Physical M2 iPad Pro (`iPad14,6`, `22/22` in `125.242 s`, `nominal` thermal)**:
+  `Matrix1227` (`1.500 s` `testCamera` writing `3840×2032` `rawCamera` +
+  `92.690 s` `testFrames`; 132 non-RAW outputs = 6,168 frames, `0.0000 ms` max
+  relative PTS deviation, exact `pngAudio` PCM), `PadPerf0102` (`short28.mov`
+  5 ms inspect; `SoftwareHEVC` `4112×2176` 26 frames + exact 4-ch PCM in
+  `3.267 s`, `3.207 s` CPU, `120.81 MiB` footprint), `Extra30` (4/4: `Long
+  Subtitles.mkv`, `Rotation Tags.mkv` max luma diff `5.76`, `Narrowband.3gp`,
+  6-ch `Surround.mp4` `[310, 480, 620, 70, 830, 960]` Hz), `DeviceRelease`
+  (4/4), `HardwareEncode` (2/2), `SizedWriter` 10-bit HDR, `LosslessCopy`,
+  MPEG-1/PNG, bridge track offsets, deinterlaced frames, bundled
+  `AMR-WB`/`Theora` (`7.074 s` / `0.361 s`), and runtime codec report (140
+  exported outputs audited).
+- **Physical iPhone 11 Pro (`iPhone12,3`, `23/23` across `36.999 s` + `170.884 s`, `0` failed)**:
+  Batch 1 (`19/19`, cooling `serious` -> `fair`) and Batch 2 (`4/4`
+  `Matrix1227` + `PadPerf0102` + `Thermal30`, `serious` thermal): `Matrix1227`
+  (`45.041 s` `testCamera` via `SoftwareHEVC` `4112×2176` 25 frames +
+  `102.926 s` `testFrames`; 132 non-RAW outputs = 6,168 frames, `0.0000 ms` max
+  relative PTS deviation), `PadPerf0102` (`short28.mov` 8 ms inspect;
+  `SoftwareHEVC` `4112×2176` 26 frames + exact 4-ch PCM in `22.887 s`,
+  `16.016 s` CPU, `39.00 MiB` footprint), plus `Extra30`, `DeviceRelease`,
+  `HardwareEncode`, `SizedWriter`, `LosslessCopy`, MPEG-1/PNG, bridge track
+  offsets, deinterlaced frames, and bundled `AMR-WB`/`Theora` (140 exported
+  outputs audited).
+
+(Earlier on `59d1f28` alone, iPad Pro host `com.bokki.encoder.pad0102` also
+recorded `apple_ipad_pro_m1_m2_prores` codec capabilities, `95.52 s`
+`Matrix1227`, `3.321 s` / `132.14 MiB` `PadPerf0102`, and standalone
+`TAPTION_AUTO_START_ENCODING=1` app-launch verification for `Theora.ogv` and
+`AMR-WB H.263.3gp`.)
 
 ### Local package integration check (2027-01-02 KST)
 

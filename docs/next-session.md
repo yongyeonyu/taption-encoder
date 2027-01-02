@@ -1,34 +1,44 @@
 # Next Encoder session
 
-## 2027-01-02 iPad Pro verification and core optimizations (KST)
+## 2027-01-02 Dual-device verification and core optimizations (KST)
 
 Commits `5c7063e` (`BokkiEncoderCore` `LosslessCopy` chunk scoping and batched
 loads; SwiftPM `17/17`) and `59d1f28` (batched `AVAssetTrack.load` calls in
 `MediaInspector`, `HW_AppleHEVCCodecAlgorithm`, and `SourceTrim`, per-frame
 `autoreleasepool` in `SW_AV1HEVCTranscodePipeline`, and contiguous Y-plane
-copy + direct `CMBlockBuffer` AVCC packaging in `SoftwareHEVC`) passed the
+copy plus direct `CMBlockBuffer` AVCC packaging in `SoftwareHEVC`) passed the
 full iOS simulator suite (`753` executed, `737` passed, `16` skipped, `0`
-failed) and were pushed to `origin/main`.
+failed) and were pushed to `origin/main`, alongside isolated `MacApp` checks
+(`17/17` SwiftPM, `verify-bokki-handoff.sh`, `MAC_SETTINGS_OK`, and 3 media
+output checks).
 
-On M2 iPad Pro (`iPad14,6`, isolated host `com.bokki.encoder.pad0102` with
-no custom URL schemes, uninstalled afterwards leaving `com.taption.encoder`
-and existing QA hosts untouched):
+With schedule announcements in `/tmp/device-queue.md` and isolated host
+`com.bokki.encoder.qa0102` (no custom URL schemes, uninstalled afterwards
+leaving `com.taption.encoder` and existing QA hosts untouched), `272930d`
+(`59d1f28` code) passed on both physical devices:
 
-- **Matrix (`Matrix1227`)**: all 132 non-RAW outputs (6,168 frames, `0.0000 ms`
-  max relative PTS deviation, exact `pngAudio` PCM) and both `rawCamera`
-  outputs (`3840×2032`, 25 frames) completed in `95.52 s` at `nominal`
-  thermal state (`0` failures).
-- **ProRes RAW & media checks**: `short28.mov` inspected in `8 ms` and
-  encoded via `SoftwareHEVC` (`4112×2176`, 26 frames, exact 4-ch PCM) in
-  `3.321 s` (`132.14 MiB` physical footprint, `nominal`). `Extra30` (subtitles,
-  rotation max luma diff `5.76`, AMR-NB, 5.1 surround `[310, 480, 620, 70,
-  830, 960]` Hz), `DeviceRelease` (29.97 resize, portrait 3GP/MOV, HDR merge,
-  landscape/portrait merge), `HardwareEncode`, `SizedWriter` 10-bit HDR,
-  `LosslessCopy`, and `testMPEG1AndPNGPreserveEveryPicture` all passed.
-- **Live app end-to-end (`TAPTION_AUTO_START_ENCODING=1`)**: `Theora.ogv`
-  (`320×240` HEVC, 150 frames, 48 kHz 2-ch AAC, `5.0 s`) and `AMR-WB
-  H.263.3gp` (clocked 1x fallback, `176×144` HEVC, 75 frames, 48 kHz 1-ch
-  AAC, `5.0 s`) completed and passed `ffprobe` checks.
+- **M2 iPad Pro (`iPad14,6`) — `22/22` in `125.242 s` (`nominal`)**:
+  `Matrix1227` (`1.500 s` `testCamera` + `92.690 s` `testFrames`; 132 non-RAW
+  outputs = 6,168 frames, `0.0000 ms` max PTS diff, exact `pngAudio` PCM, plus
+  2 `3840×2032` 25f `rawCamera` outputs), `PadPerf0102` (`short28.mov` 5 ms
+  inspect; `SoftwareHEVC` `4112×2176` 26f + 4-ch PCM in `3.267 s`, `3.207 s`
+  CPU, `120.81 MiB` footprint, `nominal`), `Extra30` (4/4), `DeviceRelease`
+  (4/4), `HardwareEncode` (2/2), `SizedWriter` 10-bit HDR, `LosslessCopy`,
+  MPEG-1/PNG, bridge track offsets, deinterlaced frames, and bundled
+  `AMR-WB`/`Theora` XCTest runs (`7.074 s` / `0.361 s`) — 140 exported media
+  outputs audited.
+- **iPhone 11 Pro (`iPhone12,3`) — `23/23` (`36.999 s` + `170.884 s`, `0` failed)**:
+  Batch 1 (`19/19` at `serious` -> `fair` thermal) and Batch 2 (`4/4`
+  `Matrix1227` + `PadPerf0102` + `Thermal30` at `serious` thermal):
+  `Matrix1227` (`45.041 s` `testCamera` via `SoftwareHEVC` `4112×2176` 25f +
+  `102.926 s` `testFrames`; 132 non-RAW outputs = 6,168 frames, `0.0000 ms` max
+  PTS diff), `PadPerf0102` (`short28.mov` 8 ms inspect; `SoftwareHEVC`
+  `4112×2176` 26f + 4-ch PCM in `22.887 s`, `16.016 s` CPU, `39.00 MiB`
+  footprint, `serious`), `Extra30` (4/4), `DeviceRelease`, `HardwareEncode`,
+  `SizedWriter`, `LosslessCopy`, MPEG-1/PNG, bridge track offsets,
+  deinterlaced frames, and bundled `AMR-WB`/`Theora` — 140 exported media
+  outputs audited (`Long Subtitles.mkv`, `Rotation Tags.mkv` max luma diff
+  `5.76`, `Narrowband.3gp`, 6-ch `Surround.mp4`).
 
 Still open: macOS 1.2.3 approval and storefront check, owner-assisted Korean
 VoiceOver (4 labels), CAM Creator handoff, live BYOA `list_presets` approval
