@@ -16,7 +16,7 @@ approval. See [release notes](release.md#build-75) and [handoff notes](next-sess
 - **SDK 1.0.1 verification.** The iOS app resolves `ce54ac7145f9438af4bbacdb42cc4beaf59ca562`. Recheck the installed and missing manager flows and approval on a device. See [the handoff](next-session.md) for current verification.
 - **Manager deep link:** `bokki-byoa-encoder://connect` is registered in source and opens only the BYOA settings sheet. Confirm opening it from the installed manager on a new Encoder build before release.
 - **Creator clip handoff:** the Encoder-side single-video link is implemented. Verify a CAM-produced link, the user's Photos selection, and an actual saved output on a device. The CAM source patch in `docs/cam-clip-share.patch` is a proposal, not an applied CAM change.
-- **iPhone 11 Pro and iPad Pro.** Repeat the [December 30 codec checks](iphone11-codec-check-20261230.md) on iPad after the owner resumes access. The iPhone run used an isolated host. Preserve the earlier host's pending save and recheck conversion state before any replacement.
+- **iPad Pro (completed on `59d1f28`, 2027-01-02 KST) and iPhone 11 Pro.** The [December 30 codec checks](iphone11-codec-check-20261230.md) were repeated on M2 iPad Pro (`iPad14,6`, isolated host `com.bokki.encoder.pad0102` with no custom URL schemes): 132 non-RAW matrix outputs (6,168 frames, 0.0000 ms max relative PTS deviation, exact `pngAudio` PCM) plus 2 `rawCamera` outputs (`3840×2032`, 25 frames), `short28.mov` ProRes RAW (`4112×2176`, 26 frames, exact 4-ch PCM, `3.32 s`, `132.14 MiB` footprint), `Extra30` (subtitles, rotation max luma diff `5.76`, AMR-NB, 5.1 surround), `DeviceRelease` + hardware/HDR/MPEG-1+PNG checks, and live app conversions for `Theora.ogv` and `AMR-WB H.263.3gp` all passed at nominal thermal state. The isolated host was uninstalled after verification, leaving `com.taption.encoder` and earlier QA hosts untouched. Keep checking conversion state before any replacement on iPhone 11 Pro.
 
 ---
 
@@ -105,14 +105,13 @@ Each item was found in review and left alone on purpose, because a fix needs a d
   The header reader reports the demuxer's colour, bit depth when available and unmirrored
   quarter turns. A missing header can still require a decode for legacy elementary streams.
   Synthetic metadata does not establish HDR pixel fidelity or support for mirrored transforms.
-- **AMR.** Repeat the 11 Pro's 8 kHz NB and 16 kHz WB conversions on iPad. Apple and VLC writer settings now use
-  the same rate resolver. A decoder capability check is distinct from a finished conversion.
+- **AMR.** 8 kHz NB (`Narrowband.3gp`) and 16 kHz WB (`AMR-WB H.263.3gp` end-to-end app run) conversions are verified on both iPhone 11 Pro and iPad Pro (`iPad14,6`). Apple and VLC writer settings share the same rate resolver. Keep verifying non-3GP or multi-channel AMR variants separately if encountered.
 - **Audio the software paths cannot write** (checked on generated files in the simulator). Three or more
   channels are refused with a message, because the writer settings carry no channel layout; adding one needs
   the channel order of each decoder verified. On the VLC video path ADPCM and DTS stay unsupported (only part
   of the track was written), and WMA and E-AC-3 in AVI produced no samples or no audio. Output verification
   checks that an audio track exists, not how long it is. The Apple writer's six-channel bitmap
-  passed the 11 Pro tone-order check. Repeat on iPad and check other supported layouts.
+  passed the 11 Pro and iPad Pro (`iPad14,6`) tone-order check (`[310, 480, 620, 70, 830, 960]` Hz). Other multi-channel layouts still need checks as added.
 - **The clocked VLC decode cannot keep up with some sources that have sound.** Since `612c571` the clock-free
   decode runs first and is not tied to the playback clock, so this now matters only for files that fall back:
   any the clock-free decode fails on (interlaced ones too until `09db900`, which deinterlaces them on it). Re-measured on the iPhone 11 Pro on 2026-12-05 with the

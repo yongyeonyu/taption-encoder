@@ -25,6 +25,40 @@ The shared encoder core is included in `Packages/bokki-encoder-kit`.
 Package resolution needs authorized access to the private BYOA repository; never put
 credentials in the project, logs, or documentation.
 
+### Core optimizations and iPad Pro verification (2027-01-02 KST)
+
+Commits `5c7063e` (`LosslessCopy` chunk scoping and batched property loads) and
+`59d1f28` (batched `AVAssetTrack.load` calls in `MediaInspector`,
+`HW_AppleHEVCCodecAlgorithm`, and `SourceTrim`, per-frame `autoreleasepool` in
+`SW_AV1HEVCTranscodePipeline`, and contiguous Y-plane copy plus direct
+`CMBlockBuffer` AVCC packaging in `SoftwareHEVC`) passed `BokkiEncoderCore`
+SwiftPM tests (`17/17`) and the full iOS simulator suite (`scripts/verify.sh`
+on `59d1f28`: 753 executed, 737 passed, 16 skipped, 0 failed).
+
+Physical M2 iPad Pro (`iPad14,6`, isolated host `com.bokki.encoder.pad0102`
+with no custom URL schemes, uninstalled afterwards) verified `59d1f28`:
+
+- Runtime codec capability report (`apple_ipad_pro_m1_m2_prores`): hardware
+  decode for `h264`, `hevc`, `hevcWithAlpha`, `dolbyVisionHEVC`, `proRes`,
+  `proResRaw`, `jpeg`, `motionJPEG`; hardware encode for `h264`, `hevc`,
+  `hevcWithAlpha`, `proRes`, `h263`, `jpeg`, `motionJPEG` (no hardware AV1).
+- `Matrix1227`: 132 non-RAW outputs (6,168 frames, `0.0000 ms` max relative
+  PTS deviation, exact `pngAudio` PCM) and 2 `rawCamera` outputs (`3840×2032`,
+  25 frames) in `95.52 s` at `nominal` thermal state.
+- `PadPerf0102` (`short28.mov` ProRes RAW → `4112×2176` `SoftwareHEVC` + 4-ch
+  PCM): inspected in `8 ms`; encoded 26 frames in `3.321 s` (`132.14 MiB`
+  footprint, `nominal` thermal state, exact 49,920×4ch PCM).
+- `Extra30` (`Long Subtitles.mkv`, `Rotation Tags.mkv` max luma diff `5.76`,
+  `Narrowband.3gp`, `Surround.mov` 6-ch `[310, 480, 620, 70, 830, 960]` Hz),
+  `DeviceRelease` (29.97 resize, rotated 3GP/MOV, HDR merge, landscape/portrait
+  merge), `HardwareEncode` scale/bitrate, `SizedWriter` 10-bit HDR,
+  `LosslessCopy`, and `testMPEG1AndPNGPreserveEveryPicture` all passed.
+  (`testRealDeviceBundledAMRWBH263SampleEncodesHEVCWithAACAudio` and
+  `testRealDeviceBundledTheoraOpusSampleEncodesHEVCWithAACAudio` failed in the
+  XCTest host only because `TestVideos` was staged under `OpenSourceNotices/`
+  rather than top-level `TestVideos/`; both clips then passed end-to-end via
+  `TAPTION_AUTO_START_ENCODING=1` app launches and `ffprobe` inspection.)
+
 ### Local package integration check (2027-01-02 KST)
 
 Commit `1ff04d9` (merged `Packages/bokki-encoder-kit` history plus iOS/Mac

@@ -1,5 +1,41 @@
 # Next Encoder session
 
+## 2027-01-02 iPad Pro verification and core optimizations (KST)
+
+Commits `5c7063e` (`BokkiEncoderCore` `LosslessCopy` chunk scoping and batched
+loads; SwiftPM `17/17`) and `59d1f28` (batched `AVAssetTrack.load` calls in
+`MediaInspector`, `HW_AppleHEVCCodecAlgorithm`, and `SourceTrim`, per-frame
+`autoreleasepool` in `SW_AV1HEVCTranscodePipeline`, and contiguous Y-plane
+copy + direct `CMBlockBuffer` AVCC packaging in `SoftwareHEVC`) passed the
+full iOS simulator suite (`753` executed, `737` passed, `16` skipped, `0`
+failed) and were pushed to `origin/main`.
+
+On M2 iPad Pro (`iPad14,6`, isolated host `com.bokki.encoder.pad0102` with
+no custom URL schemes, uninstalled afterwards leaving `com.taption.encoder`
+and existing QA hosts untouched):
+
+- **Matrix (`Matrix1227`)**: all 132 non-RAW outputs (6,168 frames, `0.0000 ms`
+  max relative PTS deviation, exact `pngAudio` PCM) and both `rawCamera`
+  outputs (`3840×2032`, 25 frames) completed in `95.52 s` at `nominal`
+  thermal state (`0` failures).
+- **ProRes RAW & media checks**: `short28.mov` inspected in `8 ms` and
+  encoded via `SoftwareHEVC` (`4112×2176`, 26 frames, exact 4-ch PCM) in
+  `3.321 s` (`132.14 MiB` physical footprint, `nominal`). `Extra30` (subtitles,
+  rotation max luma diff `5.76`, AMR-NB, 5.1 surround `[310, 480, 620, 70,
+  830, 960]` Hz), `DeviceRelease` (29.97 resize, portrait 3GP/MOV, HDR merge,
+  landscape/portrait merge), `HardwareEncode`, `SizedWriter` 10-bit HDR,
+  `LosslessCopy`, and `testMPEG1AndPNGPreserveEveryPicture` all passed.
+- **Live app end-to-end (`TAPTION_AUTO_START_ENCODING=1`)**: `Theora.ogv`
+  (`320×240` HEVC, 150 frames, 48 kHz 2-ch AAC, `5.0 s`) and `AMR-WB
+  H.263.3gp` (clocked 1x fallback, `176×144` HEVC, 75 frames, 48 kHz 1-ch
+  AAC, `5.0 s`) completed and passed `ffprobe` checks.
+
+Still open: macOS 1.2.3 approval and storefront check, owner-assisted Korean
+VoiceOver (4 labels), CAM Creator handoff, live BYOA `list_presets` approval
+and deep link, Mac StoreKit check, hardware AV1 device verification (`A17 Pro`
+/ `M3`+), real HDR colour fidelity, long uninterrupted ProRes RAW recording,
+and pending bridge item `pickle-bridge/inbox/20261215-1303-family-release-prep.md`.
+
 ## 2027-01-02 local package verification and 1.2.3 release check (KST)
 
 Commit `1ff04d9` (local `Packages/bokki-encoder-kit` integration) passed
