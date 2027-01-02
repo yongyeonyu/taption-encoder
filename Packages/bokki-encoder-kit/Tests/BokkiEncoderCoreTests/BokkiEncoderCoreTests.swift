@@ -202,6 +202,33 @@ extension BokkiEncoderCoreTests {
 }
 
 extension BokkiEncoderCoreTests {
+    func testMultiChunkOriginalCopyAndCancellation() async throws {
+        let movie = try await makeMovie()
+        let files = FileManager.default
+        defer { try? files.removeItem(at: movie) }
+        // A valid 5 MiB free atom spans multiple reads and leaves a partial final chunk.
+        var original = try Data(contentsOf: movie)
+        original.append(contentsOf: [0, 0x50, 0, 0, 0x66, 0x72, 0x65, 0x65])
+        original.append(Data(repeating: 0xa5, count: 5 * 1024 * 1024 - 8))
+        try original.write(to: movie)
+        let folder = movie.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+        try files.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: folder) }
+        let output = folder.appendingPathComponent("output.mov")
+        let options = LosslessCopy.Options(preservesOriginalContainer: true)
+        try await LosslessCopy.copy(source: movie, destination: output, fileType: .mov, options: options)
+        XCTAssertEqual(try Data(contentsOf: output), original)
+        try files.removeItem(at: output)
+        do {
+            try await LosslessCopy.copy(source: movie, destination: output, fileType: .mov, options: options) { _ in
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+            XCTFail("Expected cancellation")
+        } catch is CancellationError {}
+        XCTAssertTrue(try files.contentsOfDirectory(atPath: folder.path).isEmpty)
+        XCTAssertEqual(try Data(contentsOf: movie), original)
+    }
+
     func testOriginalContainerChecksBrandAndNotFileExtension() async throws {
         let movie = try await makeMovie()
         defer { try? FileManager.default.removeItem(at: movie) }

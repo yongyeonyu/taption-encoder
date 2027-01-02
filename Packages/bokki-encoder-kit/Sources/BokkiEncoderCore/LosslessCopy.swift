@@ -50,8 +50,7 @@ public enum LosslessCopy {
             .appendingPathComponent(UUID().uuidString).appendingPathExtension(destination.pathExtension)
         defer { try? files.removeItem(at: staging) }
         let asset = AVURLAsset(url: source)
-        let tracks = try await asset.load(.tracks)
-        let assetDuration = try await asset.load(.duration)
+        let (tracks, assetDuration) = try await asset.load(.tracks, .duration)
         let isQuickTime = fileType == .mov
 
         guard tracks.contains(where: { $0.mediaType == .video || $0.mediaType == .audio }) else {
@@ -83,9 +82,9 @@ public enum LosslessCopy {
             let input = AVAssetWriterInput(mediaType: type, outputSettings: nil, sourceFormatHint: formats.first)
             input.expectsMediaDataInRealTime = false
             if type == .video {
-                let timescale = try await track.load(.naturalTimeScale)
+                let (timescale, transform) = try await track.load(.naturalTimeScale, .preferredTransform)
                 if timescale > 0 { input.mediaTimeScale = timescale }
-                input.transform = try await track.load(.preferredTransform)
+                input.transform = transform
             }
             if let tag = try? await track.load(.extendedLanguageTag) { input.extendedLanguageTag = tag }
             guard writer.canAdd(input) else { throw Failure.cannotStartWriting(writer.error?.localizedDescription) }
@@ -174,11 +173,15 @@ public enum LosslessCopy {
         var copied: UInt64 = 0
         while copied < length {
             try Task.checkCancellation()
-            guard let chunk = try input.read(upToCount: 2 * 1024 * 1024), !chunk.isEmpty else {
-                throw Failure.readFailed(nil)
+            // FileHandle may autorelease each read buffer until this synchronous loop returns.
+            let count = try autoreleasepool {
+                guard let chunk = try input.read(upToCount: 2 * 1024 * 1024), !chunk.isEmpty else {
+                    throw Failure.readFailed(nil)
+                }
+                try output.write(contentsOf: chunk)
+                return chunk.count
             }
-            try output.write(contentsOf: chunk)
-            copied += UInt64(chunk.count)
+            copied += UInt64(count)
             if seconds.isFinite { progress(seconds * Double(copied) / Double(length)) }
         }
         guard copied == length, try input.seekToEnd() == length else { throw Failure.readFailed(nil) }
