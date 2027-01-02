@@ -51,6 +51,34 @@ final class RefactoringRegressionTests: XCTestCase {
         }
     }
 
+    func testSoftwareHEVCPackagesDirectAVCCBlockBufferWithBigEndianLengths() throws {
+        let vps: [UInt8] = [64, 1, 12, 1, 255]
+        let idr: [UInt8] = [38, 1, 170, 187]
+        let nonIdr: [UInt8] = [2, 1, 9]
+
+        let syncUnits = try SoftwareHEVC.splitAnnexB([0, 0, 1] + vps + [0, 0, 0, 1] + idr)
+        let syncResult = try SoftwareHEVC.makeAVCCBlockBuffer(from: syncUnits)
+        XCTAssertTrue(syncResult.isSync)
+        XCTAssertEqual(syncResult.length, 4 + vps.count + 4 + idr.count)
+
+        var syncBytes = [UInt8](repeating: 0, count: syncResult.length)
+        XCTAssertEqual(
+            CMBlockBufferCopyDataBytes(syncResult.block, atOffset: 0, dataLength: syncResult.length, destination: &syncBytes),
+            noErr
+        )
+        XCTAssertEqual(syncBytes, [0, 0, 0, UInt8(vps.count)] + vps + [0, 0, 0, UInt8(idr.count)] + idr)
+
+        let interUnits = try SoftwareHEVC.splitAnnexB([0, 0, 1] + nonIdr)
+        let interResult = try SoftwareHEVC.makeAVCCBlockBuffer(from: interUnits)
+        XCTAssertFalse(interResult.isSync)
+        var interBytes = [UInt8](repeating: 0, count: interResult.length)
+        XCTAssertEqual(
+            CMBlockBufferCopyDataBytes(interResult.block, atOffset: 0, dataLength: interResult.length, destination: &interBytes),
+            noErr
+        )
+        XCTAssertEqual(interBytes, [0, 0, 0, UInt8(nonIdr.count)] + nonIdr)
+    }
+
     func testSoftwareHEVCPacingCreditsSlowFramesAndDoesNotAccumulateDebt() {
         typealias Cooling = SoftwareHEVC.Cooling
         XCTAssertEqual(Cooling.policy(.nominal, seconds: 0, sinceLastStart: nil), .none)

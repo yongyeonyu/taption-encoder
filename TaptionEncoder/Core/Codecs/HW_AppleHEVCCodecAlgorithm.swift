@@ -385,11 +385,13 @@ enum HW_AppleHEVCCodecAlgorithm {
               let videoTrack = videoTracks.first else {
             return nil
         }
-        let naturalSize = try await videoTrack.load(.naturalSize)
-        let preferredTransform = try await videoTrack.load(.preferredTransform)
-        let nominalFrameRate = try await videoTrack.load(.nominalFrameRate)
-        let timeRange = try await videoTrack.load(.timeRange)
-        let formatDescriptions = try await videoTrack.load(.formatDescriptions)
+        let (naturalSize, preferredTransform, nominalFrameRate, timeRange, formatDescriptions) = try await videoTrack.load(
+            .naturalSize,
+            .preferredTransform,
+            .nominalFrameRate,
+            .timeRange,
+            .formatDescriptions
+        )
         guard !formatDescriptions.contains(where: formatDescriptionIsHDR) else {
             return nil
         }
@@ -702,12 +704,14 @@ enum HW_AppleHEVCCodecAlgorithm {
             return nil
         }
 
-        let naturalSize = try await videoTrack.load(.naturalSize)
-        let preferredTransform = try await videoTrack.load(.preferredTransform)
-        let nominalFrameRate = try await videoTrack.load(.nominalFrameRate)
-        let timeRange = try await videoTrack.load(.timeRange)
+        let (naturalSize, preferredTransform, nominalFrameRate, timeRange, formatDescriptions) = try await videoTrack.load(
+            .naturalSize,
+            .preferredTransform,
+            .nominalFrameRate,
+            .timeRange,
+            .formatDescriptions
+        )
         let sourceTimeScale = (try? await videoTrack.load(.naturalTimeScale)) ?? 0
-        let formatDescriptions = try await videoTrack.load(.formatDescriptions)
         let sourceColor = TaptionVideoColorDescriptionProbe.colorDescription(from: formatDescriptions)
 
         let displayedRect = CGRect(origin: .zero, size: naturalSize).applying(preferredTransform)
@@ -1230,8 +1234,7 @@ enum HW_AppleHEVCCodecAlgorithm {
                 throw TaptionVideoCoreError.exportFailed("The Apple native still-image video has no video track.")
             }
             videoTrack = track
-            naturalSize = try await track.load(.naturalSize)
-            preferredTransform = try await track.load(.preferredTransform)
+            (naturalSize, preferredTransform) = try await track.load(.naturalSize, .preferredTransform)
         }
         guard naturalSize.width > 0,
               naturalSize.height > 0 else {
@@ -1676,9 +1679,11 @@ enum HW_AppleHEVCCodecAlgorithm {
             return nil
         }
 
-        let naturalSize = try await videoTrack.load(.naturalSize)
-        let preferredTransform = try await videoTrack.load(.preferredTransform)
-        let nominalFrameRate = try await videoTrack.load(.nominalFrameRate)
+        let (naturalSize, preferredTransform, nominalFrameRate) = try await videoTrack.load(
+            .naturalSize,
+            .preferredTransform,
+            .nominalFrameRate
+        )
         let minFrameDuration = try? await videoTrack.load(.minFrameDuration)
         let duration = try await asset.load(.duration)
         let displayedRect = CGRect(origin: .zero, size: naturalSize)
@@ -1789,8 +1794,7 @@ enum HW_AppleHEVCCodecAlgorithm {
             return nil
         }
 
-        let naturalSize = try await videoTrack.load(.naturalSize)
-        let preferredTransform = try await videoTrack.load(.preferredTransform)
+        let (naturalSize, preferredTransform) = try await videoTrack.load(.naturalSize, .preferredTransform)
         let displayedRect = CGRect(origin: .zero, size: naturalSize)
             .applying(preferredTransform)
         let width = abs(displayedRect.width)

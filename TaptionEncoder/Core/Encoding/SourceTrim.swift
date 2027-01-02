@@ -391,11 +391,14 @@ struct AVFoundationSourceTrimExporter: TaptionSourceTrimExporting {
         // Several cuts of the same take still describe the same camera and pixels.
         writer.metadata = try await asset.load(.metadata)
         writer.movieTimeScale = Self.timescale
-        let videoFormats = try await sourceVideo.load(.formatDescriptions)
+        let (videoFormats, scale, preferredTransform) = try await sourceVideo.load(
+            .formatDescriptions,
+            .naturalTimeScale,
+            .preferredTransform
+        )
         let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: videoFormats.first)
-        let scale = try await sourceVideo.load(.naturalTimeScale)
         if scale > 0 { videoInput.mediaTimeScale = scale }
-        videoInput.transform = try await sourceVideo.load(.preferredTransform)
+        videoInput.transform = preferredTransform
         videoInput.expectsMediaDataInRealTime = false
         guard writer.canAdd(videoInput) else {
             throw TaptionVideoCoreError.exportFailed("The video writer could not be configured.")

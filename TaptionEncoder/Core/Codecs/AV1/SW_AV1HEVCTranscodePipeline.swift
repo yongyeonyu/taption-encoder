@@ -1187,20 +1187,6 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
                 usleep(backpressureSleepMicroseconds)
             }
 
-            guard let frame = frameForWriting(from: pixelBufferBox.pixelBuffer) else {
-                stateLock.lock()
-                pendingError = NSError(
-                    domain: "TaptionEncoder",
-                    code: -112,
-                    userInfo: [
-                        NSLocalizedDescriptionKey:
-                            "Failed to place a software-decoded frame in the output frame."
-                    ]
-                )
-                stateLock.unlock()
-                return
-            }
-
             stateLock.lock()
             let frameIndex = currentFrameCountStorage
             let start = videoStartStorage
@@ -1211,31 +1197,51 @@ final class SW_AV1FrameWriterContext: @unchecked Sendable {
                 presentationTime = CMTimeAdd(start, SW_FrameTiming.presentationTime(frameIndex: frameIndex, frameDuration: frameDuration))
             }
             stateLock.unlock()
-            let appended: Bool
-            do {
-                if let compressedSample {
-                    let sample = try compressedSample(frame, presentationTime)
-                    appended = videoInput.append(sample)
-                } else {
-                    appended = adaptor?.append(frame, withPresentationTime: presentationTime) == true
+
+            let (frame, appendError): (CVPixelBuffer?, Error?) = autoreleasepool {
+                guard let frame = frameForWriting(from: pixelBufferBox.pixelBuffer) else {
+                    return (
+                        nil,
+                        NSError(
+                            domain: "TaptionEncoder",
+                            code: -112,
+                            userInfo: [
+                                NSLocalizedDescriptionKey:
+                                    "Failed to place a software-decoded frame in the output frame."
+                            ]
+                        )
+                    )
                 }
-            } catch {
+                do {
+                    let appended: Bool
+                    if let compressedSample {
+                        let sample = try compressedSample(frame, presentationTime)
+                        appended = videoInput.append(sample)
+                    } else {
+                        appended = adaptor?.append(frame, withPresentationTime: presentationTime) == true
+                    }
+                    if appended {
+                        return (frame, nil)
+                    }
+                    return (
+                        nil,
+                        writer.error ?? NSError(
+                            domain: "TaptionEncoder",
+                            code: -108,
+                            userInfo: [NSLocalizedDescriptionKey: "Failed to append a software-decoded frame."]
+                        )
+                    )
+                } catch {
+                    return (nil, error)
+                }
+            }
+            if let appendError {
                 stateLock.lock()
-                pendingError = error
+                pendingError = appendError
                 stateLock.unlock()
                 return
             }
-            guard appended else {
-                let error = writer.error ?? NSError(
-                    domain: "TaptionEncoder",
-                    code: -108,
-                    userInfo: [NSLocalizedDescriptionKey: "Failed to append a software-decoded frame."]
-                )
-                stateLock.lock()
-                pendingError = error
-                stateLock.unlock()
-                return
-            }
+            guard let frame else { return }
 
             stateLock.lock()
             currentFrameCountStorage += 1

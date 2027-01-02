@@ -230,8 +230,12 @@ final class SoftwareHEVC {
         let stride = Int(image.pointee.stride)
         let yPitch = CVPixelBufferGetBytesPerRowOfPlane(frame, 0)
         let uvPitch = CVPixelBufferGetBytesPerRowOfPlane(frame, 1)
-        for row in 0..<height {
-            memcpy(image.pointee.y.advanced(by: row * stride), y.advanced(by: row * yPitch), width)
+        if stride == yPitch, height > 0 {
+            memcpy(image.pointee.y, y, stride * (height - 1) + width)
+        } else {
+            for row in 0..<height {
+                memcpy(image.pointee.y.advanced(by: row * stride), y.advanced(by: row * yPitch), width)
+            }
         }
         guard Self.splitChroma(uv, uvPitch, image.pointee.u, image.pointee.v,
                                stride / 2, width, height) == kvImageNoError else {
@@ -252,28 +256,13 @@ final class SoftwareHEVC {
             throw Self.failure("HEVC encoding failed.")
         }
         let units = try Self.units(chunks, count: count)
-        var data = Data(capacity: Int(count) + units.count)
-        var sync = false
-        for unit in units {
-            if (16...23).contains((unit[unit.startIndex] >> 1) & 63) { sync = true }
-            var length = UInt32(unit.count).bigEndian
-            withUnsafeBytes(of: &length) { data.append(contentsOf: $0) }
-            data.append(contentsOf: unit)
-        }
-        var block: CMBlockBuffer?
-        var size = data.count
-        guard CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: size,
-            blockAllocator: nil, customBlockSource: nil, offsetToData: 0, dataLength: size,
-            flags: 0, blockBufferOut: &block) == noErr, let block,
-            data.withUnsafeBytes({ CMBlockBufferReplaceDataBytes(with: $0.baseAddress!, blockBuffer: block,
-                offsetIntoDestination: 0, dataLength: size) }) == noErr else {
-            throw Self.failure("Cannot allocate HEVC sample.")
-        }
+        let (block, size, sync) = try Self.makeAVCCBlockBuffer(from: units)
+        var sizeOut = size
         var timing = CMSampleTimingInfo(duration: duration, presentationTimeStamp: time, decodeTimeStamp: time)
         var sample: CMSampleBuffer?
         guard CMSampleBufferCreateReady(allocator: nil, dataBuffer: block, formatDescription: format,
             sampleCount: 1, sampleTimingEntryCount: 1, sampleTimingArray: &timing,
-            sampleSizeEntryCount: 1, sampleSizeArray: &size, sampleBufferOut: &sample) == noErr, let sample else {
+            sampleSizeEntryCount: 1, sampleSizeArray: &sizeOut, sampleBufferOut: &sample) == noErr, let sample else {
             throw Self.failure("Cannot package HEVC sample.")
         }
         if !sync {
@@ -284,5 +273,60 @@ final class SoftwareHEVC {
             entry[kCMSampleAttachmentKey_NotSync] = true
         }
         return sample
+    }
+
+    /// Packages Annex B NAL slices directly into a length-prefixed AVCC CMBlockBuffer without an intermediate Data copy.
+    static func makeAVCCBlockBuffer(from units: [ArraySlice<UInt8>]) throws -> (block: CMBlockBuffer, length: Int, isSync: Bool) {
+        var totalBytes: Int64 = 0
+        var sync = false
+        for unit in units {
+            if let header = unit.first, (16...23).contains((header >> 1) & 63) { sync = true }
+            totalBytes += 4 + Int64(unit.count)
+            guard totalBytes <= Int64(Int.max), unit.count <= Int(UInt32.max) else {
+                throw failure("HEVC sample exceeds supported buffer size.")
+            }
+        }
+        let size = Int(totalBytes)
+        var block: CMBlockBuffer?
+        guard size > 0,
+              CMBlockBufferCreateWithMemoryBlock(
+                  allocator: nil,
+                  memoryBlock: nil,
+                  blockLength: size,
+                  blockAllocator: nil,
+                  customBlockSource: nil,
+                  offsetToData: 0,
+                  dataLength: size,
+                  flags: CMBlockBufferFlags(kCMBlockBufferAssureMemoryNowFlag),
+                  blockBufferOut: &block
+              ) == noErr,
+              let block else {
+            throw failure("Cannot allocate HEVC sample.")
+        }
+        var dataPointer: UnsafeMutablePointer<CChar>?
+        guard CMBlockBufferGetDataPointer(
+            block,
+            atOffset: 0,
+            lengthAtOffsetOut: nil,
+            totalLengthOut: nil,
+            dataPointerOut: &dataPointer
+        ) == noErr, let dataPointer else {
+            throw failure("Cannot access HEVC sample buffer.")
+        }
+        var offset = 0
+        for unit in units {
+            var length = UInt32(unit.count).bigEndian
+            withUnsafeBytes(of: &length) { lengthBytes in
+                memcpy(dataPointer.advanced(by: offset), lengthBytes.baseAddress!, 4)
+            }
+            offset += 4
+            unit.withUnsafeBytes { unitBytes in
+                if let baseAddress = unitBytes.baseAddress, !unit.isEmpty {
+                    memcpy(dataPointer.advanced(by: offset), baseAddress, unit.count)
+                }
+            }
+            offset += unit.count
+        }
+        return (block, size, sync)
     }
 }

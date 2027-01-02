@@ -45,9 +45,15 @@ struct AVFoundationMediaInspector: MediaInspecting {
     private func inspectContainer(at url: URL) async throws -> TaptionVideoAsset {
         do {
             let asset = AVURLAsset(url: url)
-            let duration = try await asset.load(.duration).seconds
-            let videoTracks = try await asset.loadTracks(withMediaType: .video)
-            let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+            async let durationLoad = asset.load(.duration)
+            async let videoTracksLoad = asset.loadTracks(withMediaType: .video)
+            async let audioTracksLoad = asset.loadTracks(withMediaType: .audio)
+            let (durationCMTime, videoTracks, audioTracks) = try await (
+                durationLoad,
+                videoTracksLoad,
+                audioTracksLoad
+            )
+            let duration = durationCMTime.seconds
             let videoTrack: TaptionVideoTrackInfo?
             if let firstVideoTrack = videoTracks.first {
                 videoTrack = try await inspectVideoTrack(firstVideoTrack, sourceURL: url)
@@ -123,11 +129,13 @@ struct AVFoundationMediaInspector: MediaInspecting {
         _ track: AVAssetTrack,
         sourceURL: URL
     ) async throws -> TaptionVideoTrackInfo {
-        let naturalSize = try await track.load(.naturalSize)
-        let preferredTransform = try await track.load(.preferredTransform)
-        let nominalFrameRate = try await track.load(.nominalFrameRate)
-        let estimatedDataRate = try await track.load(.estimatedDataRate)
-        let formatDescriptions = try await track.load(.formatDescriptions)
+        let (naturalSize, preferredTransform, nominalFrameRate, estimatedDataRate, formatDescriptions) = try await track.load(
+            .naturalSize,
+            .preferredTransform,
+            .nominalFrameRate,
+            .estimatedDataRate,
+            .formatDescriptions
+        )
         let codec = codec(from: formatDescriptions)
         let usesBundledBridgeGeometry = TaptionCodecRegistry.bundledFFmpegDecodeBridgeSourceCodecs.contains(codec)
             || SW_AV1HEVCTranscoder.bundledDecodeBridgePreferredSourceCodecs.contains(codec)
@@ -162,8 +170,10 @@ struct AVFoundationMediaInspector: MediaInspecting {
     }
 
     private func inspectAudioTrack(_ track: AVAssetTrack) async throws -> TaptionAudioTrackInfo {
-        let estimatedDataRate = try await track.load(.estimatedDataRate)
-        let formatDescriptions = try await track.load(.formatDescriptions)
+        let (estimatedDataRate, formatDescriptions) = try await track.load(
+            .estimatedDataRate,
+            .formatDescriptions
+        )
         let estimatedBitrate = Self.safeBitrate(estimatedDataRate)
         return TaptionAudioFormatDescriptionParser.trackInfo(
             from: formatDescriptions,
